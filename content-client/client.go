@@ -4,9 +4,11 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
+	"runtime"
 	"time"
 
 	"github.com/goplease-game/client/config"
@@ -14,7 +16,12 @@ import (
 	"github.com/shirou/gopsutil/v3/host"
 )
 
-const defaultTimeout = 10 * time.Second
+const (
+	defaultTimeout = 10 * time.Second
+
+	// sessionCookieName is the cookie the content server reads the session token from.
+	sessionCookieName = "session"
+)
 
 type Client struct {
 	baseURL string
@@ -105,6 +112,51 @@ func (c *Client) ConsumeDeviceAuthRequest(ctx context.Context, deviceCode string
 	}
 	return &out, nil
 }
+
+// SignOut invalidates the session identified by token on the server.
+//
+// The server only exposes sign-out as a web route that reads the session
+// from a cookie, so the token is sent as one. On success it redirects (302)
+// to "/"; if the session is already gone it renders the sign-in page (200).
+// Both mean the session is no longer valid, so both count as success.
+// Redirects are not followed, so the status reflects the sign-out itself.
+//
+// In the browser (js/wasm) a manually set Cookie header is silently dropped
+// by fetch, so the request could not carry the session; it is skipped and
+// ErrSignOutUnsupported is returned.
+func (c *Client) SignOut(ctx context.Context, token string) error {
+	if runtime.GOOS == "js" {
+		return ErrSignOutUnsupported
+	}
+
+	req, err := c.newRequest(ctx, http.MethodGet, "/users/sign-out/", nil)
+	if err != nil {
+		return err
+	}
+	req.AddCookie(&http.Cookie{Name: sessionCookieName, Value: token})
+
+	noRedirect := *c.cl
+	noRedirect.CheckRedirect = func(*http.Request, []*http.Request) error {
+		return http.ErrUseLastResponse
+	}
+
+	resp, err := noRedirect.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+
+	switch resp.StatusCode {
+	case http.StatusFound, http.StatusOK:
+		return nil
+	default:
+		return fmt.Errorf("sign out: unexpected status %d", resp.StatusCode)
+	}
+}
+
+// ErrSignOutUnsupported is returned by SignOut on platforms that cannot send
+// the session cookie (the browser build).
+var ErrSignOutUnsupported = errors.New("server sign-out is not supported on this platform")
 
 // userAgent builds the User-Agent header for native clients: a
 // human-readable string, ready to display as-is on the device-auth

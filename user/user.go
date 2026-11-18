@@ -2,7 +2,9 @@ package user
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"log"
 	"sync"
 	"time"
 
@@ -21,6 +23,7 @@ const (
 	pollInterval    = 5 * time.Second
 	deviceAuthTTL   = 10 * time.Minute
 	maxPollInterval = 30 * time.Second
+	logoutTimeout   = 10 * time.Second
 )
 
 // User holds client-side auth state: guest, mid-login, or authenticated.
@@ -195,13 +198,30 @@ func (u *User) failLogin(err error) {
 	}
 }
 
-// Logout clears the session, both in memory and in persisted storage.
+// Logout clears the session, both in memory and in persisted storage, and
+// asks the server to invalidate it. The local state is reset immediately;
+// the server request is best-effort and runs in the background.
 func (u *User) Logout() {
 	u.mu.Lock()
+	token := u.token
 	u.token = ""
 	u.username = ""
 	u.status = StatusGuest
 	u.mu.Unlock()
 
 	clearPersistedSession()
+
+	if token == "" {
+		return
+	}
+
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), logoutTimeout)
+		defer cancel()
+
+		err := u.cl.SignOut(ctx, token)
+		if err != nil && !errors.Is(err, contentclient.ErrSignOutUnsupported) {
+			log.Printf("sign out: %v", err)
+		}
+	}()
 }
