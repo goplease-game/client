@@ -54,6 +54,11 @@ linters:
         linters:
           - unparam
         text: "is always nil"
+      # Package user never imports os/user, so the names do not clash.
+      - path: "^user/"
+        linters:
+          - revive
+        text: "avoid package names that conflict with Go standard library"
 
 run:
   timeout: 5m

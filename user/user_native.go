@@ -33,7 +33,8 @@ func loadPersistedSession() (token, username string, ok bool) {
 	}
 
 	var sf sessionFile
-	if err := json.Unmarshal(data, &sf); err != nil {
+	err = json.Unmarshal(data, &sf)
+	if err != nil {
 		return "", "", false
 	}
 
@@ -46,11 +47,15 @@ func persistSession(token, username string) {
 		return
 	}
 
-	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+	err = os.MkdirAll(filepath.Dir(path), 0700)
+	if err != nil {
 		return
 	}
 
-	data, _ := json.Marshal(sessionFile{Token: token, Username: username})
+	data, err := json.Marshal(sessionFile{Token: token, Username: username})
+	if err != nil {
+		return
+	}
 	_ = os.WriteFile(path, data, 0600)
 }
 
