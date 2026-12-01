@@ -314,6 +314,8 @@ func (s *Screen) setPulseHexTargets(widgets []*ui.HexCellWidget) {
 	s.pulseTick = 0
 }
 
+// unitByID finds a unit in the queue or a corpse. Corpses already gone from the
+// board are still found, so visuals pending for them have a target.
 func (s *Screen) unitByID(id string) *ds.Unit {
 	for _, u := range s.unitsQueue {
 		if u.ID == id {
@@ -321,7 +323,43 @@ func (s *Screen) unitByID(id string) *ds.Unit {
 		}
 	}
 
+	if u := s.corpses[id]; u != nil {
+		return u
+	}
+
+	// Corpses restored from a snapshot are only on the board.
+	for _, cell := range s.board.Cells {
+		if cell != nil && cell.Unit != nil && cell.Unit.IsDead && cell.Unit.ID == id {
+			s.addCorpse(cell.Unit)
+			return cell.Unit
+		}
+	}
+
 	return nil
+}
+
+func (s *Screen) addCorpse(u *ds.Unit) {
+	if s.corpses == nil {
+		s.corpses = map[string]*ds.Unit{}
+	}
+	s.corpses[u.ID] = u
+}
+
+// isGoneCorpse reports whether the unit is a corpse already removed from the board.
+func (s *Screen) isGoneCorpse(u *ds.Unit) bool {
+	return s.goneCorpses[u.ID]
+}
+
+// unitCellColor returns the board cell background for a cell occupied by u.
+func unitCellColor(u *ds.Unit) color.Color {
+	switch {
+	case u.IsDead:
+		return unitKilledBgColor
+	case u.IsOpponent:
+		return unitEnemyBgColor
+	default:
+		return unitFriendlyBgColor
+	}
 }
 
 // unitImage loads the portrait for the given template ID at the specified size.
@@ -435,10 +473,11 @@ func (s *Screen) unitAtCoord(coord ds.HexCoord) *ds.Unit {
 func (s *Screen) killUnit(u *ds.Unit) {
 	u.IsDead = true
 
+	// The server moves the turn on by itself when the acting unit dies.
 	if u.ID == s.activeUnitID {
 		s.activeUnitID = ""
-		// TODO server should control queue!!!
-		s.server.Send(ws.OutMessage{Action: ws.EndTurnAction})
+		s.hideAbilityPanel()
+		s.stopTurnTimer()
 	}
 
 	// Remove from queue.
@@ -449,27 +488,45 @@ func (s *Screen) killUnit(u *ds.Unit) {
 		}
 	}
 
-	// Update board cell — remove unit card, show dead overlay.
-	w := s.boardCellWidgets[u.Pos]
-	if w == nil {
-		return
+	// The unit stays on the board as a corpse until its HP runs out.
+	u.CurrentShield = 0
+	u.Statuses = nil
+	s.addCorpse(u)
+
+	// Update board cell — replace unit card with the corpse card.
+	if w := s.boardCellWidgets[u.Pos]; w != nil {
+		w.RemoveChildren()
+		w.SetColor(unitCellColor(u))
+		s.buildBoardCard(w, u)
 	}
-	w.RemoveChildren()
-
-	w.SetColor(unitKilledBgColor)
-
-	deadImg := asset.Image(unitKilledPic, unitIconSize)
-	w.AddToUnitLayer(widget.NewGraphic(
-		widget.GraphicOpts.Image(deadImg),
-		widget.GraphicOpts.WidgetOpts(
-			widget.WidgetOpts.LayoutData(widget.AnchorLayoutData{
-				HorizontalPosition: widget.AnchorLayoutPositionCenter,
-				VerticalPosition:   widget.AnchorLayoutPositionCenter,
-			}),
-		),
-	))
+	s.occupySafeZoneCell(u.Pos, unitCellColor(u))
 
 	s.rebuildQueuePanel()
+}
+
+// removeCorpse clears the corpse's board cell. The corpse stays in s.corpses
+// so visuals still pending for it (floating damage) can find it.
+func (s *Screen) removeCorpse(u *ds.Unit) {
+	if s.goneCorpses == nil {
+		s.goneCorpses = map[string]bool{}
+	}
+	s.goneCorpses[u.ID] = true
+
+	cell := s.board.Cells[u.Pos]
+	if cell == nil || cell.Unit == nil || cell.Unit.ID != u.ID {
+		return
+	}
+	cell.Unit = nil
+
+	if s.infoPanelUnit != nil && s.infoPanelUnit.ID == u.ID {
+		s.hideInfoPanel()
+	}
+
+	if w := s.boardCellWidgets[u.Pos]; w != nil {
+		w.RemoveChildren()
+		w.SetColor(boardCellBgColor)
+	}
+	s.restoreDropZoneCell(u.Pos)
 }
 
 // addUnitStatus adds a status effect to the unit and refreshes its board card.

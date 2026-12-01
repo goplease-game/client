@@ -12,6 +12,7 @@ import (
 	"github.com/goplease-game/client/ui"
 	"github.com/goplease-game/game-server/ability/status"
 	"github.com/hajimehoshi/ebiten/v2"
+	"github.com/hajimehoshi/ebiten/v2/colorm"
 	"golang.org/x/image/colornames"
 )
 
@@ -54,9 +55,12 @@ func buildHandCard(c *widget.Container, u *ds.Unit) UnitCardRefs {
 // If canMove is true, a walk indicator badge is also added.
 func (s *Screen) buildBoardCard(c ChildAdder, u *ds.Unit) {
 	var img *ebiten.Image
-	if u.HasStatus(status.Stunned) {
+	switch {
+	case u.IsDead:
+		img = asset.Image(unitKilledPic, unitIconSize)
+	case u.HasStatus(status.Stunned):
 		img = asset.Image(unitStunnedPic, unitIconSize)
-	} else {
+	default:
 		img = unitImage(u.TemplateID, unitIconSize)
 	}
 
@@ -73,9 +77,13 @@ func (s *Screen) buildBoardCard(c ChildAdder, u *ds.Unit) {
 	c.AddToUnitLayer(icon)
 	u.Graphic = icon
 
-	c.AddToHUDLayer(hpBadge(u.CurrentHP, 36, -6))
+	if u.IsDead {
+		c.AddToHUDLayer(corpseHPBadge(u.CurrentHP, 36, -6))
+	} else {
+		c.AddToHUDLayer(hpBadge(u.CurrentHP, 36, -6))
+	}
 
-	if u.CurrentShield > 0 {
+	if u.CurrentShield > 0 && !u.IsDead {
 		c.AddToHUDLayer(shieldBadge(u.CurrentShield, 16, -6))
 	}
 }
@@ -163,18 +171,46 @@ func (s *Screen) drawAPMarkers(screen *ebiten.Image, u *ds.Unit, cell *ui.HexCel
 // hpBadge returns a small container that displays a heart icon with the HP
 // value overlaid, anchored slightly outside the top-left corner of the hex cell.
 func hpBadge(hp, top, left int) *widget.Container {
-	return badgeContainer(hp, top, left, "heart_o.png")
+	return badgeContainer(hp, top, left, asset.Image("heart_o.png", badgeIconSize))
+}
+
+// corpseHPBadge is hpBadge with a graphite heart, used for corpses.
+func corpseHPBadge(hp, top, left int) *widget.Container {
+	return badgeContainer(hp, top, left, graphiteHeart())
 }
 
 // shieldBadge returns a small container displaying a shield icon with the shield
 // value overlaid, anchored next to the HP badge at the top of the hex cell.
 func shieldBadge(value, top, left int) *widget.Container {
-	return badgeContainer(value, top, left, "shield_o.png")
+	return badgeContainer(value, top, left, asset.Image("shield_o.png", badgeIconSize))
+}
+
+const badgeIconSize = 30
+
+var graphiteHeartImg *ebiten.Image
+
+// graphiteHeart returns the HP heart recolored to dark graphite grey:
+// desaturated, darkened and slightly cooled, keeping the outline darker than the fill.
+func graphiteHeart() *ebiten.Image {
+	if graphiteHeartImg != nil {
+		return graphiteHeartImg
+	}
+
+	src := asset.Image("heart_o.png", badgeIconSize)
+	img := ebiten.NewImage(src.Bounds().Dx(), src.Bounds().Dy())
+
+	var cm colorm.ColorM
+	cm.ChangeHSV(0, 0, 1)     // grey by luminance
+	cm.Scale(0.85, 0.9, 1, 1) // darken with a cool tint
+	colorm.DrawImage(img, src, cm, &colorm.DrawImageOptions{})
+
+	graphiteHeartImg = img
+	return img
 }
 
 // badgeContainer returns a small container displaying a shield or heart.
-func badgeContainer(value, top, left int, img string) *widget.Container {
-	const iconSize = 30
+func badgeContainer(value, top, left int, img *ebiten.Image) *widget.Container {
+	const iconSize = badgeIconSize
 
 	badge := widget.NewContainer(
 		widget.ContainerOpts.Layout(widget.NewAnchorLayout()),
@@ -189,7 +225,7 @@ func badgeContainer(value, top, left int, img string) *widget.Container {
 	)
 
 	badge.AddChild(widget.NewGraphic(
-		widget.GraphicOpts.Image(asset.Image(img, iconSize)),
+		widget.GraphicOpts.Image(img),
 		widget.GraphicOpts.WidgetOpts(
 			widget.WidgetOpts.LayoutData(widget.AnchorLayoutData{
 				HorizontalPosition: widget.AnchorLayoutPositionCenter,

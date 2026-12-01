@@ -50,11 +50,7 @@ func (s *Screen) deselectUnit() {
 
 		bg := boardCellBgColor
 		if cell != nil && cell.Unit != nil {
-			if cell.Unit.IsOpponent {
-				bg = unitEnemyBgColor
-			} else {
-				bg = unitFriendlyBgColor
-			}
+			bg = unitCellColor(cell.Unit)
 		}
 
 		if w := s.boardCellWidgets[pos]; w != nil {

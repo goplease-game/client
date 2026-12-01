@@ -128,6 +128,22 @@ func (s *Scenario) placeEnemyAt(from *server.Player, unitID, atQ, atR int) *serv
 	return unit
 }
 
+// placeCorpseAt puts a dead unit of the given player on the board. It is not in the queue.
+// hp is the corpse HP once round 1 starts: scenarios begin before round 1, and the start
+// of every round (round 1 included) takes 1 HP from each corpse.
+func (s *Scenario) placeCorpseAt(from *server.Player, unitID, atQ, atR, hp int) {
+	unit := s.placeUnitAt(from, unitID, atQ, atR)
+	if unit == nil {
+		return
+	}
+
+	s.Queue = s.Queue[:len(s.Queue)-1] // placeUnitAt appended it last
+	unit.IsDead = true
+	unit.CurrentHP = hp + 1
+	unit.CurrentShield = 0
+	unit.IsOpponent = from == s.P2
+}
+
 // pickUnitByTemplateID finds the first unit with the given template ID,
 // removes it from the slice and returns it alongside the updated slice.
 // Calls log.Fatalf if no unit with the given ID is found.

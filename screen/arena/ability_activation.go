@@ -66,6 +66,22 @@ func (s *Screen) onCellClickedWithAbility(coord ds.HexCoord) bool {
 	return true
 }
 
+// isValidCorpseTarget reports whether caster can use ab on a corpse, friendly or enemy.
+// A provoked unit still has to aim its direct damage at the provoker.
+func (s *Screen) isValidCorpseTarget(ab ability.Ability, caster *ds.Unit) bool {
+	if !ab.TargetsCorpses {
+		return false
+	}
+
+	if ab.IsDirectDamage() {
+		if p := s.unitByID(getProvokingUnitID(caster)); p != nil && !p.IsDead {
+			return false
+		}
+	}
+
+	return true
+}
+
 // isValidAbilityTarget checks whether coord is a valid target for ab.
 func (s *Screen) isValidAbilityTarget(ab ability.Ability, coord ds.HexCoord) bool {
 	caster := s.unitByID(s.activeUnitID)
@@ -93,7 +109,7 @@ func (s *Screen) isValidAbilityTarget(ab ability.Ability, coord ds.HexCoord) boo
 	}
 
 	if u.IsDead {
-		return false
+		return s.isValidCorpseTarget(ab, caster)
 	}
 
 	// Only alive units left in here
