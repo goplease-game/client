@@ -30,9 +30,9 @@ func main() {
 
 	sfx.SetVolume(conf.Volume)
 
-	serverCl := ws.NewClientProvider()
 	contentCl := contentclient.New()
 	usr := user.Load(contentCl)
+	serverCl := ws.NewClientProvider(usr.GameTicket)
 
 	ctx := &game.Context{
 		Server:  serverCl,

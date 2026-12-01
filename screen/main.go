@@ -299,6 +299,12 @@ func (s *MainScreen) mainMenu(ctx *game.Context) *widget.Container {
 			s.nextScreen = newScenarioScreen(ctx)
 		})
 
+	leaderboardButton := s.mainMenuButtonWithDesc("Leaderboard", 16,
+		"Best ranked wins of the day, week, month and year.",
+		func(_ *widget.ButtonClickedEventArgs) {
+			s.nextScreen = NewLeaderboardScreen(ctx, s)
+		})
+
 	settButton := s.mainMenuButtonWithDesc("Settings", 16, "", func(_ *widget.ButtonClickedEventArgs) {
 		s.nextScreen = NewSettingsScreen(s)
 	})
@@ -325,6 +331,7 @@ func (s *MainScreen) mainMenu(ctx *game.Context) *widget.Container {
 	menuC.AddChild(playButton)
 	menuC.AddChild(pwfButton)
 	menuC.AddChild(practiceButton)
+	menuC.AddChild(leaderboardButton)
 	menuC.AddChild(settButton)
 	menuC.AddChild(aboutButton)
 

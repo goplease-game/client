@@ -198,6 +198,30 @@ func (u *User) failLogin(err error) {
 	}
 }
 
+// GameTicket returns a fresh ticket for connecting to the game server, or ""
+// for a guest. Tickets are single-use, so call it before every connection
+// attempt.
+//
+// If the content server rejects the session, it is dropped locally and the
+// user becomes a guest, so the UI stops showing them as signed in.
+func (u *User) GameTicket(ctx context.Context) (string, error) {
+	token := u.Token()
+	if token == "" || u.Status() != StatusAuthenticated {
+		return "", nil
+	}
+
+	ticket, err := u.cl.CreateGameTicket(ctx, token)
+	if errors.Is(err, contentclient.ErrUnauthorized) {
+		u.dropSession(token)
+		return "", fmt.Errorf("session expired, signed out: %w", err)
+	}
+	if err != nil {
+		return "", fmt.Errorf("get game ticket: %w", err)
+	}
+
+	return ticket, nil
+}
+
 // Logout clears the session, both in memory and in persisted storage, and
 // asks the server to invalidate it. The local state is reset immediately;
 // the server request is best-effort and runs in the background.
@@ -224,4 +248,20 @@ func (u *User) Logout() {
 			log.Printf("sign out: %v", err)
 		}
 	}()
+}
+
+// dropSession forgets token if it is still the current one. Unlike Logout,
+// it does not call the server: the server already considers it invalid.
+func (u *User) dropSession(token string) {
+	u.mu.Lock()
+	if u.token != token {
+		u.mu.Unlock()
+		return
+	}
+	u.token = ""
+	u.username = ""
+	u.status = StatusGuest
+	u.mu.Unlock()
+
+	clearPersistedSession()
 }

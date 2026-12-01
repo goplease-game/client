@@ -253,6 +253,11 @@ func (s *SearchScreen) Draw(screen *ebiten.Image) {
 	}
 }
 
+// Resize updates the backdrop dimensions when the window is resized.
+func (s *SearchScreen) Resize(width, height int) {
+	s.bg.Resize(width, height)
+}
+
 // spawnUnit initialises a new unitAnim from the current placeholder bounds and appends it to the active list.
 func (s *SearchScreen) spawnUnit() {
 	rect := s.animPlaceholder.GetWidget().Rect
