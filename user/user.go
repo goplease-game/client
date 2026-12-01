@@ -1,3 +1,4 @@
+// Package user keeps the player's sign-in state and the persisted session.
 package user
 
 import (
@@ -11,12 +12,23 @@ import (
 	"github.com/goplease-game/client/content-client"
 )
 
+// Status is where the player is in the sign-in flow.
 type Status int
 
+// Sign-in states.
 const (
 	StatusGuest Status = iota
 	StatusPendingAuth
 	StatusAuthenticated
+)
+
+var (
+	errLoginTimedOut = errors.New("device auth timed out or was cancelled")
+	errNoToken       = errors.New("server approved request but returned no token")
+	errNoUser        = errors.New("server approved request but returned no user")
+	errLoginDenied   = errors.New("login was denied")
+	errLoginExpired  = errors.New("login code expired")
+	errBadStatus     = errors.New("unexpected device auth status")
 )
 
 const (
@@ -63,18 +75,21 @@ func Load(cl *contentclient.Client) *User {
 	return u
 }
 
+// Status returns the current sign-in state.
 func (u *User) Status() Status {
 	u.mu.RLock()
 	defer u.mu.RUnlock()
 	return u.status
 }
 
+// Username returns the signed-in username, or "" for a guest.
 func (u *User) Username() string {
 	u.mu.RLock()
 	defer u.mu.RUnlock()
 	return u.username
 }
 
+// Token returns the session token, or "" for a guest.
 func (u *User) Token() string {
 	u.mu.RLock()
 	defer u.mu.RUnlock()
@@ -113,88 +128,6 @@ func (u *User) CancelLogin() {
 	}
 	if u.status == StatusPendingAuth {
 		u.status = StatusGuest
-	}
-}
-
-func (u *User) runLogin(ctx context.Context) {
-	authReq, err := u.cl.CreateDeviceAuthRequest(ctx)
-	if err != nil {
-		u.failLogin(fmt.Errorf("start device auth: %w", err))
-		return
-	}
-
-	if u.OnVerificationURI != nil {
-		u.OnVerificationURI(authReq.VerificationURI, authReq.UserCode)
-	}
-
-	interval := pollInterval
-	ticker := time.NewTicker(interval)
-	defer ticker.Stop()
-
-	for {
-		select {
-		case <-ctx.Done():
-			u.failLogin(fmt.Errorf("device auth timed out or was cancelled"))
-			return
-		case <-ticker.C:
-		}
-
-		res, err := u.cl.ConsumeDeviceAuthRequest(ctx, authReq.DeviceCode)
-		if err != nil {
-			// Transient network error — keep polling rather than aborting
-			// the whole login on one failed request.
-			continue
-		}
-
-		switch res.Status {
-		case "pending":
-			continue
-		case "approved":
-			if res.AuthToken == nil {
-				u.failLogin(fmt.Errorf("server approved request but returned no token"))
-				return
-			}
-			if res.User == nil {
-				u.failLogin(fmt.Errorf("server approved request but returned no user"))
-				return
-			}
-			u.completeLogin(*res.AuthToken, res.User.Username)
-			return
-		case "denied":
-			u.failLogin(fmt.Errorf("login was denied"))
-			return
-		case "expired":
-			u.failLogin(fmt.Errorf("login code expired"))
-			return
-		case "slow_down":
-			interval = min(interval*2, maxPollInterval)
-			ticker.Reset(interval)
-		default:
-			u.failLogin(fmt.Errorf("unexpected device auth status: %s", res.Status))
-			return
-		}
-	}
-}
-
-func (u *User) completeLogin(token, username string) {
-	persistSession(token, username)
-
-	u.mu.Lock()
-	u.token = token
-	u.username = username
-	u.status = StatusAuthenticated
-	u.cancelPoll = nil
-	u.mu.Unlock()
-}
-
-func (u *User) failLogin(err error) {
-	u.mu.Lock()
-	u.status = StatusGuest
-	u.cancelPoll = nil
-	u.mu.Unlock()
-
-	if u.OnAuthError != nil {
-		u.OnAuthError(err)
 	}
 }
 
@@ -264,4 +197,86 @@ func (u *User) dropSession(token string) {
 	u.mu.Unlock()
 
 	clearPersistedSession()
+}
+
+func (u *User) runLogin(ctx context.Context) {
+	authReq, err := u.cl.CreateDeviceAuthRequest(ctx)
+	if err != nil {
+		u.failLogin(fmt.Errorf("start device auth: %w", err))
+		return
+	}
+
+	if u.OnVerificationURI != nil {
+		u.OnVerificationURI(authReq.VerificationURI, authReq.UserCode)
+	}
+
+	interval := pollInterval
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+
+	for {
+		select {
+		case <-ctx.Done():
+			u.failLogin(errLoginTimedOut)
+			return
+		case <-ticker.C:
+		}
+
+		res, err := u.cl.ConsumeDeviceAuthRequest(ctx, authReq.DeviceCode)
+		if err != nil {
+			// Transient network error — keep polling rather than aborting
+			// the whole login on one failed request.
+			continue
+		}
+
+		switch res.Status {
+		case "pending":
+			continue
+		case "approved":
+			if res.AuthToken == nil {
+				u.failLogin(errNoToken)
+				return
+			}
+			if res.User == nil {
+				u.failLogin(errNoUser)
+				return
+			}
+			u.completeLogin(*res.AuthToken, res.User.Username)
+			return
+		case "denied":
+			u.failLogin(errLoginDenied)
+			return
+		case "expired":
+			u.failLogin(errLoginExpired)
+			return
+		case "slow_down":
+			interval = min(interval*2, maxPollInterval)
+			ticker.Reset(interval)
+		default:
+			u.failLogin(fmt.Errorf("%w: %s", errBadStatus, res.Status))
+			return
+		}
+	}
+}
+
+func (u *User) completeLogin(token, username string) {
+	persistSession(token, username)
+
+	u.mu.Lock()
+	u.token = token
+	u.username = username
+	u.status = StatusAuthenticated
+	u.cancelPoll = nil
+	u.mu.Unlock()
+}
+
+func (u *User) failLogin(err error) {
+	u.mu.Lock()
+	u.status = StatusGuest
+	u.cancelPoll = nil
+	u.mu.Unlock()
+
+	if u.OnAuthError != nil {
+		u.OnAuthError(err)
+	}
 }

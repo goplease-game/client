@@ -1,6 +1,6 @@
 //go:build js
 
-package user
+package user //nolint:revive // no clash: os/user is never imported here
 
 import "syscall/js"
 

@@ -637,7 +637,8 @@ func (s *MainScreen) onLoginClicked() {
 	s.loginPending = true
 
 	s.usr.OnVerificationURI = func(uri, userCode string) {
-		if err := game.OpenURL(uri); err != nil {
+		err := game.OpenURL(uri)
+		if err != nil {
 			log.Printf("open device auth URL: %v (code: %s)", err, userCode)
 		}
 	}
