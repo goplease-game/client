@@ -377,13 +377,16 @@ func (s *Screen) applyStateImmediate(target *ds.Unit, st ds.ApplyState) {
 	if st.IsDead {
 		s.killUnit(target)
 	}
+	if st.RemoveCorpse {
+		s.removeCorpse(target)
+	}
 }
 
 // applyStateVisuals shows floating text and refreshes board card.
 // Called only after fx animation has finished.
 func (s *Screen) applyStateVisuals(target *ds.Unit, st ds.ApplyState) {
-	if st.IsDead {
-		return // death visuals handled in killUnit
+	if st.IsDead || st.RemoveCorpse {
+		return // handled in killUnit / removeCorpse
 	}
 
 	if st.ShowText != nil {
@@ -410,7 +413,9 @@ func (s *Screen) applyStateVisuals(target *ds.Unit, st ds.ApplyState) {
 		s.handleUseAbility(pl)
 	}
 
-	s.showUnitOnBoard(target)
+	if !s.isGoneCorpse(target) {
+		s.showUnitOnBoard(target)
+	}
 	s.rebuildQueuePanel()
 	if target.ID == s.activeUnitID {
 		s.showAbilityPanel(target)
@@ -423,7 +428,8 @@ func (s *Screen) endTurn() {
 	}
 	s.stopEndTurnPulse()
 
-	if u := s.unitByID(s.activeUnitID); u != nil {
+	unitID := s.activeUnitID
+	if u := s.unitByID(unitID); u != nil {
 		if bc := s.boardCellWidget(u); bc != nil {
 			bc.RemoveChildren()
 			s.buildBoardCard(bc, u)
@@ -433,5 +439,10 @@ func (s *Screen) endTurn() {
 
 	s.setPulseHexTargets(nil)
 	s.stopTurnTimer()
-	s.server.Send(ws.OutMessage{Action: ws.EndTurnAction})
+	s.sendEndTurn(unitID)
+}
+
+// sendEndTurn asks the server to end unitID's turn.
+func (s *Screen) sendEndTurn(unitID string) {
+	s.server.Send(ws.OutMessage{Action: ws.EndTurnAction, Data: ds.EndTurnPayload{UnitID: unitID}})
 }

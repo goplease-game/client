@@ -6,7 +6,7 @@ require (
 	github.com/coder/websocket v1.8.15
 	github.com/ebitenui/ebitenui v0.7.3
 	github.com/google/uuid v1.6.0
-	github.com/goplease-game/game-server v0.0.0-20261201081616-d97a7e2b2fc7
+	github.com/goplease-game/game-server v0.0.0-20261201163711-db2f460a423a
 	github.com/hajimehoshi/ebiten/v2 v2.9.9
 	github.com/pkg/browser v0.0.0-20240102092130-5ac0b6a4141c
 	github.com/setanarut/anim v1.4.0

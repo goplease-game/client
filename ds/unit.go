@@ -187,6 +187,12 @@ type UnitPlacedPayload struct {
 	TemplateID int      `json:"template_id"`
 }
 
+// EndTurnPayload is sent to end a turn. UnitID names the unit whose turn ends, so the
+// server ignores an end_turn that arrives after that turn is already over.
+type EndTurnPayload struct {
+	UnitID string `json:"unit_id,omitempty"`
+}
+
 // ActiveUnitChangedPayload is the payload broadcast when the active unit changes.
 type ActiveUnitChangedPayload struct {
 	UnitID string `json:"unit_id"`

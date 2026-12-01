@@ -3,6 +3,7 @@ package arena
 import (
 	"image"
 
+	"github.com/goplease-game/client/asset"
 	"github.com/goplease-game/client/ds"
 	"github.com/goplease-game/client/sfx"
 	"github.com/hajimehoshi/ebiten/v2"
@@ -14,8 +15,13 @@ const moveDuration = 30 // frames
 // Note: This function only constructs the action object; it does NOT play the animation.
 // To play the animation, you must add it to the queue: s.addMoveAnim(s.moveUnitAnim(u, to)).
 func (s *Screen) moveUnitAnim(u *ds.Unit, to ds.HexCoord) unitMoveAnimAction {
+	img := unitImage(u.TemplateID)
+	if u.IsDead {
+		img = asset.Image(unitKilledPic, 64)
+	}
+
 	return unitMoveAnimAction{
-		anim:   newMoveAnim(unitImage(u.TemplateID), s.cellCentrePx(u.Pos), s.cellCentrePx(to)),
+		anim:   newMoveAnim(img, s.cellCentrePx(u.Pos), s.cellCentrePx(to)),
 		unitID: u.ID,
 		from:   u.Pos,
 		to:     to,
@@ -117,6 +123,9 @@ func (s *Screen) updateMoveAnimations() {
 		for _, action := range currentGroup {
 			u := s.unitByID(action.unitID)
 			u.Pos = action.to
+			if s.isGoneCorpse(u) { // destroyed right after being moved
+				continue
+			}
 			if cell := s.board.Cells[action.to]; cell != nil {
 				cell.Unit = u
 			}
@@ -125,6 +134,9 @@ func (s *Screen) updateMoveAnimations() {
 		// Fourth pass: update game logic and render on destination.
 		for _, action := range currentGroup {
 			u := s.unitByID(action.unitID)
+			if s.isGoneCorpse(u) {
+				continue
+			}
 
 			if s.selectedUnitID == u.ID || !u.IsOpponent {
 				s.rebuildQueuePanel()
@@ -133,10 +145,7 @@ func (s *Screen) updateMoveAnimations() {
 			}
 
 			if toW := s.boardCellWidgets[action.to]; toW != nil {
-				targetBg := unitFriendlyBgColor
-				if u.IsOpponent {
-					targetBg = unitEnemyBgColor
-				}
+				targetBg := unitCellColor(u)
 				toW.SetColor(targetBg)
 				toW.RemoveChildren()
 				s.buildBoardCard(toW, u)

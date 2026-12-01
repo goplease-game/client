@@ -44,6 +44,8 @@ type Screen struct {
 	opponentName       string
 	isMyTurn           bool
 	unitsQueue         []*ds.Unit
+	corpses            map[string]*ds.Unit // dead units by ID, including ones already gone from the board
+	goneCorpses        map[string]bool     // IDs of corpses removed from the board
 	activeUnitID       string
 	prevActiveUnitID   string
 	roundNumber        int
@@ -186,6 +188,7 @@ func NewScreen(snap ds.GameSnapshot, server ws.Client) *Screen {
 	initDropPointAnim()
 	s.setupUI()
 	s.setupTutorial()
+	s.linkBoardUnits()
 	s.restoreBoardVisuals()
 	s.rebuildQueuePanel()
 
@@ -587,6 +590,26 @@ func (s *Screen) restoreSnapshot(snap ds.GameSnapshot) game.Screen {
 	return NewScreen(snap, s.server)
 }
 
+// linkBoardUnits makes board cells point to the same unit objects as the queue.
+// A snapshot decodes the board and the queue separately, so without this a unit
+// that hasn't moved yet is two objects, and updates to one (death, HP) miss the other.
+// Corpses are only on the board, so they keep the board's object.
+func (s *Screen) linkBoardUnits() {
+	byID := make(map[string]*ds.Unit, len(s.unitsQueue))
+	for _, u := range s.unitsQueue {
+		byID[u.ID] = u
+	}
+
+	for _, cell := range s.board.Cells {
+		if cell == nil || cell.Unit == nil {
+			continue
+		}
+		if u := byID[cell.Unit.ID]; u != nil {
+			cell.Unit = u
+		}
+	}
+}
+
 // restoreBoardVisuals re-renders unit cards on the board after a snapshot restore.
 // Called once during NewScreen before the first Draw.
 func (s *Screen) restoreBoardVisuals() {
@@ -602,10 +625,7 @@ func (s *Screen) restoreBoardVisuals() {
 			continue
 		}
 
-		bg := unitFriendlyBgColor
-		if u.IsOpponent {
-			bg = unitEnemyBgColor
-		}
+		bg := unitCellColor(u)
 
 		w.SetColor(bg)
 		s.buildBoardCard(w, u)
@@ -624,7 +644,7 @@ func (s *Screen) updateTurnControls() {
 	canAct := s.unitCanAct(u)
 
 	if !u.CanMove() && !canAct {
-		s.server.Send(ws.OutMessage{Action: ws.EndTurnAction})
+		s.sendEndTurn(u.ID)
 		return
 	}
 

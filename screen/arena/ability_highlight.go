@@ -55,17 +55,12 @@ func (s *Screen) highlightAbilityRange(ab ability.Ability) {
 		if cell == nil {
 			continue
 		}
-		u := cell.Unit
-		if u != nil && u.IsDead {
-			continue
-		}
-
 		switch {
 		case cell.Unit == nil:
 			w.SetColor(abilityRangeCellColor)
 		case s.isValidAbilityTarget(ab, pos):
 			col := abilityAllyTargetCellColor
-			if cell.Unit.IsEnemy(caster) {
+			if cell.Unit.IsDead || cell.Unit.IsEnemy(caster) {
 				col = abilityEnemyTargetCellColor
 			}
 
@@ -87,11 +82,7 @@ func (s *Screen) clearAbilityHighlight() {
 
 		bg := boardCellBgColor
 		if cell != nil && cell.Unit != nil {
-			if cell.Unit.IsOpponent {
-				bg = unitEnemyBgColor
-			} else {
-				bg = unitFriendlyBgColor
-			}
+			bg = unitCellColor(cell.Unit)
 		}
 
 		w.SetColor(bg)
