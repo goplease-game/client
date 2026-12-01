@@ -3,13 +3,14 @@ package ws
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"log"
+	"net/url"
 	"os"
 	"sync"
 	"time"
 
 	"github.com/coder/websocket"
-	game "github.com/goplease-game/client"
 	"github.com/goplease-game/client/config"
 )
 
@@ -35,22 +36,43 @@ type WSClient struct { //nolint:revive
 	stop     chan struct{}
 
 	msgLogger *log.Logger
+
+	tickets TicketFunc
 }
 
-// wsURL returns the WebSocket server address from config.
-func wsURL() string {
-	return game.ServerWS(playPath)
+// TicketFunc returns a game ticket for a signed-in user, or "" for a guest.
+// It is called before every connection attempt, since tickets are single-use.
+type TicketFunc func(ctx context.Context) (string, error)
+
+// wsURL returns the WebSocket server address from config. A non-empty
+// ticket is passed as a query parameter: browsers cannot set headers on
+// WebSocket requests.
+func wsURL(ticket string) string {
+	conf := config.Get()
+	scheme := "ws"
+	if conf.GameServer.Secure {
+		scheme = "wss"
+	}
+
+	u := fmt.Sprintf("%s://%s/%s", scheme, conf.GameServer.Addr, playPath)
+	if ticket != "" {
+		u += "?ticket=" + url.QueryEscape(ticket)
+	}
+
+	return u
 }
 
 // NewWSClient creates a new WSClient, enabling protocol logging to a file
-// when dev mode and log protocol are turned on in config.
-func NewWSClient() *WSClient {
+// when dev mode and log protocol are turned on in config. tickets may be nil,
+// in which case the client always connects as a guest.
+func NewWSClient(tickets TicketFunc) *WSClient {
 	c := &WSClient{
 		inbox:     make(chan InMessage, 128), //nolint:mnd
 		outbox:    make(chan []byte, 128),    //nolint:mnd
 		stop:      make(chan struct{}),
 		status:    StatusDisconnected,
 		msgLogger: nil,
+		tickets:   tickets,
 	}
 
 	dev := config.Get().DevMode
@@ -114,7 +136,7 @@ func (c *WSClient) dial(playerID string) {
 	// Retry loop with backoff (3 attempts).
 	for attempt := range 3 {
 		ctx, cancel := context.WithTimeout(context.Background(), dialTimeout)
-		conn, _, err = websocket.Dial(ctx, wsURL(), nil)
+		conn, _, err = websocket.Dial(ctx, wsURL(c.ticket(ctx)), nil)
 		cancel()
 		if err == nil {
 			break
@@ -141,6 +163,43 @@ func (c *WSClient) dial(playerID string) {
 	go c.writeLoop(conn)
 }
 
+// ticket fetches a game ticket, falling back to a guest connection when
+// there is none or it cannot be obtained.
+func (c *WSClient) ticket(ctx context.Context) string {
+	if c.tickets == nil {
+		return ""
+	}
+
+	t, err := c.tickets(ctx)
+	if err != nil {
+		log.Printf("[ws] connecting as guest: %v", err)
+		return ""
+	}
+
+	return t
+}
+
+// logConnected reports who the game server took us for.
+func logConnected(data json.RawMessage) {
+	var info struct {
+		PlayerID  string `json:"player_id"`
+		Username  string `json:"username"`
+		AuthError string `json:"auth_error"`
+	}
+	if json.Unmarshal(data, &info) != nil {
+		return
+	}
+
+	switch {
+	case info.AuthError != "":
+		log.Printf("[ws] game ticket rejected, playing as guest %s: %s", info.PlayerID, info.AuthError)
+	case info.Username != "":
+		log.Printf("[ws] playing as %s (player %s)", info.Username, info.PlayerID)
+	default:
+		log.Printf("[ws] playing as guest %s", info.PlayerID)
+	}
+}
+
 // readLoop reads incoming messages from conn and forwards them to the
 // inbox until the connection errors or closes.
 func (c *WSClient) readLoop(conn *websocket.Conn) {
@@ -163,6 +222,9 @@ func (c *WSClient) readLoop(conn *websocket.Conn) {
 		if err != nil {
 			log.Printf("[ws] bad JSON: %v", err)
 			continue
+		}
+		if msg.Action == ConnectedAction {
+			logConnected(msg.Data)
 		}
 		select {
 		case c.inbox <- msg:

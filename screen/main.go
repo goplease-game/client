@@ -4,12 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	stdImage "image"
 	"image/color"
 	"log"
 	"net/http"
 	"time"
 
 	"github.com/ebitenui/ebitenui"
+	"github.com/ebitenui/ebitenui/image"
 	"github.com/ebitenui/ebitenui/widget"
 	game "github.com/goplease-game/client"
 	"github.com/goplease-game/client/asset"
@@ -19,6 +21,7 @@ import (
 	"github.com/goplease-game/client/scenario"
 	"github.com/goplease-game/client/sfx"
 	"github.com/goplease-game/client/ui"
+	"github.com/goplease-game/client/user"
 	"github.com/goplease-game/client/ws"
 	server "github.com/goplease-game/game-server"
 	"github.com/goplease-game/game-server/bot"
@@ -38,25 +41,39 @@ var (
 // MainScreen is the entry screen with the "Play" button.
 type MainScreen struct {
 	serverCl   *ws.ClientProvider
+	usr        *user.User
 	ui         *ebitenui.UI
 	bg         backdrop.Backdrop
 	nextScreen game.Screen
 	exit       bool
 	descText   *widget.Text
 	music      *sfx.MusicTrack
+
+	userBarC      *widget.Container
+	guestIcon     *widget.Graphic   // user icon left of "Guest"
+	userBarText   *widget.Text      // "Guest" label
+	userBarButton *widget.Button    // Login button
+	userNameBtn   *widget.Button    // authenticated username, opens the user menu
+	userIcon      *widget.Button    // user icon left of the username, opens the user menu
+	userBox       *widget.Container // icon + username, shown when authenticated
+	loginPending  bool
+
+	userMenuClose  widget.RemoveWindowFunc
+	userMenuClosed time.Time
 }
 
 // NewMainScreen creates the main menu screen with Play, Practice, Settings,
 // About, and (on non-WASM builds) Exit buttons.
-func NewMainScreen(serverCl *ws.ClientProvider) *MainScreen {
-	serverCl.SwitchToReal()
+func NewMainScreen(ctx *game.Context) *MainScreen {
+	ctx.Server.SwitchToReal()
 
 	sfx.StopAll()
 	mainTune := sfx.PlayMusic(mainMusicTheme, true, time.Second*5)
 
 	conf := config.Get()
 	s := &MainScreen{
-		serverCl: serverCl,
+		serverCl: ctx.Server,
+		usr:      ctx.User,
 		bg:       backdrop.RandomOf(backdrop.MainScreen, conf.WindowW, conf.WindowH),
 		music:    mainTune,
 	}
@@ -125,7 +142,7 @@ func NewMainScreen(serverCl *ws.ClientProvider) *MainScreen {
 	game.SetLinksTheme(clientV.GetWidget())
 	game.SetLinksTheme(serverV.GetWidget())
 
-	go fetchVersion(game.ServerAPI("version/"), serverV)
+	go fetchVersion(game.GameServerAPI("version/"), serverV)
 
 	versions.AddChild(clientV)
 	versions.AddChild(serverV)
@@ -152,7 +169,8 @@ func NewMainScreen(serverCl *ws.ClientProvider) *MainScreen {
 	footer.AddChild(versions)
 	footer.AddChild(discordLink)
 
-	root.AddChild(s.mainMenu())
+	root.AddChild(s.userBar())
+	root.AddChild(s.mainMenu(ctx))
 	root.AddChild(footer)
 
 	s.ui = &ebitenui.UI{Container: root}
@@ -166,6 +184,8 @@ func (s *MainScreen) Update(_ *game.Game) (game.Screen, error) {
 	if s.exit {
 		return nil, ebiten.Termination
 	}
+
+	s.refreshUserBar()
 
 	s.bg.Update()
 	s.ui.Update()
@@ -191,7 +211,7 @@ func (s *MainScreen) Resize(width, height int) {
 }
 
 // mainMenu builds the title and menu button column shown on the main screen.
-func (s *MainScreen) mainMenu() *widget.Container {
+func (s *MainScreen) mainMenu(ctx *game.Context) *widget.Container {
 	c := widget.NewContainer(
 		widget.ContainerOpts.Layout(widget.NewAnchorLayout()),
 		widget.ContainerOpts.WidgetOpts(
@@ -263,20 +283,26 @@ func (s *MainScreen) mainMenu() *widget.Container {
 	playButton := s.mainMenuButtonWithDesc("PLAY", 30, "Challenge other players online",
 		func(_ *widget.ButtonClickedEventArgs) {
 			s.music.FadeOut(5 * time.Second)
-			s.nextScreen = NewSearchScreen(s.serverCl, s)
+			s.nextScreen = NewSearchScreen(ctx, s)
 		})
 
 	pwfButton := s.mainMenuButtonWithDesc("Play with friend", 16,
 		"Challenge a friend using a join code.",
 		func(_ *widget.ButtonClickedEventArgs) {
-			s.nextScreen = NewPlayWithFriendScreen(s.serverCl, s)
+			s.nextScreen = NewPlayWithFriendScreen(ctx, s)
 		})
 
 	practiceButton := s.mainMenuButtonWithDesc("Practice", 16,
 		"Learn the basics and play local matches against Richard the Bot. No internet connection required.",
 		func(_ *widget.ButtonClickedEventArgs) {
 			s.music.FadeOut(3 * time.Second)
-			s.nextScreen = newScenarioScreen(s.serverCl)
+			s.nextScreen = newScenarioScreen(ctx)
+		})
+
+	leaderboardButton := s.mainMenuButtonWithDesc("Leaderboard", 16,
+		"Best ranked wins of the day, week, month and year.",
+		func(_ *widget.ButtonClickedEventArgs) {
+			s.nextScreen = NewLeaderboardScreen(ctx, s)
 		})
 
 	settButton := s.mainMenuButtonWithDesc("Settings", 16, "", func(_ *widget.ButtonClickedEventArgs) {
@@ -305,6 +331,7 @@ func (s *MainScreen) mainMenu() *widget.Container {
 	menuC.AddChild(playButton)
 	menuC.AddChild(pwfButton)
 	menuC.AddChild(practiceButton)
+	menuC.AddChild(leaderboardButton)
 	menuC.AddChild(settButton)
 	menuC.AddChild(aboutButton)
 
@@ -382,7 +409,7 @@ func (s *MainScreen) mainMenuButtonWithDesc(text string, size float64, desc stri
 
 // newScenarioScreen loads the default scenario and starts an arena screen
 // backed by a connected mock client.
-func newScenarioScreen(serverCl *ws.ClientProvider) game.Screen {
+func newScenarioScreen(ctx *game.Context) game.Screen {
 	sc := scenario.Load(scenario.Default)
 	session := server.NewSessionFromSnapshot(sc.Arena())
 
@@ -391,7 +418,7 @@ func newScenarioScreen(serverCl *ws.ClientProvider) game.Screen {
 		go b.Run()
 	}
 
-	mockCl := serverCl.SwitchToMock(session, sc.P1.ID)
+	mockCl := ctx.Server.SwitchToMock(session, sc.P1.ID)
 	session.Start()
 
 	for msg := range mockCl.Inbox() {
@@ -412,7 +439,7 @@ func newScenarioScreen(serverCl *ws.ClientProvider) game.Screen {
 				MaxPhantomAPPerUnitPerTurn: data.MaxPhantomAPPerUnitPerTurn,
 				Tutorial:                   sc.Tutorial,
 			}
-			return NewArenaScreen(snap, serverCl, true)
+			return NewArenaScreen(ctx, snap, true)
 		}
 	}
 
@@ -453,4 +480,223 @@ func fetchVersion(url string, out *widget.Text) {
 	}
 
 	out.Label = "Server: [link=source-server]" + v.Commit + " @ " + date + "[/link]"
+}
+
+// userBar builds the full-width translucent strip at the top of the screen
+// showing "Guest [Login]" or the authenticated username. Refreshed every frame in Update() via refreshUserBar.
+func (s *MainScreen) userBar() *widget.Container {
+	c := widget.NewContainer(
+		widget.ContainerOpts.BackgroundImage(image.NewNineSliceColor(color.NRGBA{R: 255, G: 255, B: 255, A: 50})),
+		widget.ContainerOpts.Layout(widget.NewRowLayout(
+			widget.RowLayoutOpts.Direction(widget.DirectionHorizontal),
+			widget.RowLayoutOpts.Spacing(12),
+			widget.RowLayoutOpts.Padding(widget.NewInsetsSimple(8)),
+		)),
+		widget.ContainerOpts.WidgetOpts(
+			widget.WidgetOpts.LayoutData(widget.AnchorLayoutData{
+				HorizontalPosition: widget.AnchorLayoutPositionStart,
+				VerticalPosition:   widget.AnchorLayoutPositionStart,
+				StretchHorizontal:  true,
+			}),
+		),
+	)
+
+	tf := ui.TextFace(16)
+	centered := widget.WidgetOpts.LayoutData(widget.RowLayoutData{Position: widget.RowLayoutPositionCenter})
+
+	s.guestIcon = widget.NewGraphic(
+		widget.GraphicOpts.Image(ui.UserIcon(24, color.White)),
+		widget.GraphicOpts.WidgetOpts(centered),
+	)
+
+	s.userBarText = widget.NewText(
+		widget.TextOpts.Text("", &tf, color.White),
+		widget.TextOpts.Position(widget.TextPositionStart, widget.TextPositionCenter),
+		widget.TextOpts.WidgetOpts(centered),
+	)
+
+	s.userBarButton = widget.NewButton(
+		widget.ButtonOpts.Image(ui.ButtonImage()),
+		widget.ButtonOpts.Text("Login", &tf, &widget.ButtonTextColor{
+			Idle:    ui.MenuButtonTextColor,
+			Hover:   ui.MenuButtonHoverTextColor,
+			Pressed: ui.MenuButtonTextColor,
+		}),
+		widget.ButtonOpts.TextPadding(widget.NewInsetsSimple(5)),
+		widget.ButtonOpts.ClickedHandler(func(_ *widget.ButtonClickedEventArgs) {
+			s.onLoginClicked()
+		}),
+	)
+
+	transparent := image.NewNineSliceColor(color.NRGBA{})
+	s.userNameBtn = widget.NewButton(
+		widget.ButtonOpts.Image(&widget.ButtonImage{Idle: transparent, Hover: transparent, Pressed: transparent}),
+		widget.ButtonOpts.Text("", &tf, &widget.ButtonTextColor{
+			Idle:    nameColor,
+			Hover:   ui.LightenRGB(nameColor, 35),
+			Pressed: nameColor,
+		}),
+		widget.ButtonOpts.TextPadding(&widget.Insets{Right: 4}),
+		widget.ButtonOpts.WidgetOpts(centered),
+		widget.ButtonOpts.ClickedHandler(func(_ *widget.ButtonClickedEventArgs) {
+			s.toggleUserMenu()
+		}),
+	)
+
+	// The icon is its own transparent button (ebitenui's text+image button
+	// always puts the image right of the text) that opens the same menu.
+	icon := ui.UserIcon(24, nameColor)
+	s.userIcon = widget.NewButton(
+		widget.ButtonOpts.Image(&widget.ButtonImage{Idle: transparent, Hover: transparent, Pressed: transparent}),
+		widget.ButtonOpts.Graphic(&widget.GraphicImage{
+			Idle:    icon,
+			Hover:   ui.UserIcon(24, ui.LightenRGB(nameColor, 35)),
+			Pressed: icon,
+		}),
+		widget.ButtonOpts.WidgetOpts(centered),
+		widget.ButtonOpts.ClickedHandler(func(_ *widget.ButtonClickedEventArgs) {
+			s.toggleUserMenu()
+		}),
+	)
+
+	s.userBarC = c
+	c.AddChild(s.guestIcon)
+	c.AddChild(s.userBarText)
+	c.AddChild(s.userBarButton)
+	// Icon and name sit in their own row so the gap between them is tighter
+	// than the bar's spacing.
+	s.userBox = widget.NewContainer(
+		widget.ContainerOpts.Layout(widget.NewRowLayout(
+			widget.RowLayoutOpts.Direction(widget.DirectionHorizontal),
+			widget.RowLayoutOpts.Spacing(4),
+		)),
+		widget.ContainerOpts.WidgetOpts(centered),
+	)
+	s.userBox.AddChild(s.userIcon)
+	s.userBox.AddChild(s.userNameBtn)
+	c.AddChild(s.userBox)
+
+	return c
+}
+
+// toggleUserMenu opens the dropdown under the username, or closes it if it
+// is already open.
+func (s *MainScreen) toggleUserMenu() {
+	// A click outside the menu closes it on press; the same click then lands
+	// on the username button on release. Treat that as "close", not "reopen".
+	if time.Since(s.userMenuClosed) < 200*time.Millisecond {
+		return
+	}
+
+	menu := widget.NewContainer(
+		widget.ContainerOpts.BackgroundImage(image.NewBorderedNineSliceColor(
+			color.NRGBA{R: 255, G: 255, B: 255, A: 235},
+			color.NRGBA{R: 0, G: 0, B: 0, A: 80},
+			1,
+		)),
+		widget.ContainerOpts.Layout(widget.NewRowLayout(
+			widget.RowLayoutOpts.Direction(widget.DirectionVertical),
+			widget.RowLayoutOpts.Spacing(4),
+			widget.RowLayoutOpts.Padding(widget.NewInsetsSimple(6)),
+		)),
+	)
+
+	var closeMenu widget.RemoveWindowFunc
+	logout := ui.SecondaryButton("Logout", 16, func(_ *widget.ButtonClickedEventArgs) {
+		s.usr.Logout()
+		if closeMenu != nil {
+			closeMenu()
+		}
+	})
+	ui.StretchButton(logout)
+	menu.AddChild(logout)
+
+	// Anchor the menu under the icon + username pair.
+	btn := s.userIcon.GetWidget().Rect.Union(s.userNameBtn.GetWidget().Rect)
+	w, h := menu.PreferredSize()
+	w = max(w, btn.Dx())
+
+	win := widget.NewWindow(
+		widget.WindowOpts.Contents(menu),
+		widget.WindowOpts.CloseMode(widget.CLICK_OUT),
+		widget.WindowOpts.Location(stdImage.Rect(btn.Min.X, btn.Max.Y, btn.Min.X+w, btn.Max.Y+h)),
+		widget.WindowOpts.ClosedHandler(func(_ *widget.WindowClosedEventArgs) {
+			s.userMenuClosed = time.Now()
+			s.userMenuClose = nil
+		}),
+	)
+
+	closeMenu = s.ui.AddWindow(win)
+	s.userMenuClose = closeMenu
+}
+
+func (s *MainScreen) onLoginClicked() {
+	if s.loginPending {
+		return
+	}
+	s.loginPending = true
+
+	s.usr.OnVerificationURI = func(uri, userCode string) {
+		err := game.OpenURL(uri)
+		if err != nil {
+			log.Printf("open device auth URL: %v (code: %s)", err, userCode)
+		}
+	}
+	s.usr.OnAuthError = func(err error) {
+		s.loginPending = false
+		log.Printf("device auth failed: %v", err)
+	}
+
+	s.usr.StartLogin()
+}
+
+// refreshUserBar syncs the top bar with the current auth state. Cheap
+// enough to call unconditionally every frame from Update().
+func (s *MainScreen) refreshUserBar() {
+	switch s.usr.Status() {
+	case user.StatusAuthenticated:
+		s.loginPending = false
+		s.setUserBarButtonText(s.userNameBtn, s.usr.Username())
+		s.setUserBarAuthenticated(true)
+	case user.StatusPendingAuth:
+		s.setUserBarButtonText(s.userBarButton, "Waiting...")
+		s.userBarButton.GetWidget().Disabled = true
+		s.setUserBarAuthenticated(false)
+	default: // StatusGuest
+		s.setUserBarButtonText(s.userBarButton, "Login")
+		s.userBarButton.GetWidget().Disabled = false
+		s.setUserBarAuthenticated(false)
+	}
+}
+
+// setUserBarButtonText changes a user-bar button's label and, if it actually
+// changed, re-lays out the bar. ebitenui's Button.SetText only swaps the
+// label, so without a relayout the button keeps the size of its old text.
+func (s *MainScreen) setUserBarButtonText(b *widget.Button, text string) {
+	if t := b.Text(); t != nil && t.Label == text {
+		return
+	}
+	b.SetText(text)
+	s.userBarC.RequestRelayout()
+}
+
+// setUserBarAuthenticated switches the bar between "Guest [Login]" and
+// "[icon] username", closing the user menu when leaving the latter.
+func (s *MainScreen) setUserBarAuthenticated(authenticated bool) {
+	vis := func(show bool) widget.Visibility {
+		if show {
+			return widget.Visibility_Show
+		}
+		return widget.Visibility_Hide
+	}
+
+	s.userBarText.Label = "Guest"
+	s.guestIcon.GetWidget().SetVisibility(vis(!authenticated))
+	s.userBarText.GetWidget().SetVisibility(vis(!authenticated))
+	s.userBarButton.GetWidget().SetVisibility(vis(!authenticated))
+	s.userBox.GetWidget().SetVisibility(vis(authenticated))
+
+	if !authenticated && s.userMenuClose != nil {
+		s.userMenuClose()
+	}
 }

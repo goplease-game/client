@@ -100,3 +100,8 @@ func (s *AboutScreen) Draw(screen *ebiten.Image) {
 	s.bg.Draw(screen)
 	s.ui.Draw(screen)
 }
+
+// Resize updates the backdrop dimensions when the window is resized.
+func (s *AboutScreen) Resize(width, height int) {
+	s.bg.Resize(width, height)
+}

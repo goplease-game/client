@@ -13,12 +13,14 @@ import (
 type ClientProvider struct {
 	mu      sync.Mutex
 	current Client
+	tickets TicketFunc
 }
 
 // NewClientProvider returns a provider with no active client.
 // SwitchToReal is called by MainScreen on every entry.
-func NewClientProvider() *ClientProvider {
-	return &ClientProvider{}
+// Real clients use tickets to sign in to the game server; nil means guest.
+func NewClientProvider(tickets TicketFunc) *ClientProvider {
+	return &ClientProvider{tickets: tickets}
 }
 
 // Get returns the current client.
@@ -39,7 +41,7 @@ func (p *ClientProvider) SwitchToReal() {
 	if p.current != nil {
 		p.current.Disconnect()
 	}
-	p.current = NewWSClient()
+	p.current = NewWSClient(p.tickets)
 }
 
 // SwitchToMock disconnects the current client and installs a MockClient

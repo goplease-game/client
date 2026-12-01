@@ -18,6 +18,7 @@ const (
 	panelTitleTextColor  = "244463"
 	panelWidth           = 400
 	panelContentBgColor  = "5d7b9b"
+	panelContentPadding  = 25
 	panelControlsBgColor = "547292"
 
 	panelBorderWidth = 5
@@ -64,17 +65,7 @@ func NewPanel(titleOpt ...string) *Panel {
 		p.titleText = titleText
 	}
 
-	// Content
-	contentOuter, contentInner := NoiseContainer(
-		panelContentBgColor,
-		widget.ContainerOpts.Layout(widget.NewRowLayout(
-			widget.RowLayoutOpts.Direction(widget.DirectionVertical),
-			widget.RowLayoutOpts.Spacing(5),
-			widget.RowLayoutOpts.Padding(widget.NewInsetsSimple(25)),
-		)),
-	)
-	p.content = contentOuter
-	p.contentInner = contentInner
+	p.content, p.contentInner = newPanelContent(panelContentPadding)
 
 	// Controls
 	controlsOuter, controlsInner := NoiseContainer(
@@ -88,6 +79,24 @@ func NewPanel(titleOpt ...string) *Panel {
 	p.controlsInner = controlsInner
 
 	return p
+}
+
+// ContentPadding changes the padding around the content area (25 by default).
+// Call it before AddContent: it replaces the content area.
+func (p *Panel) ContentPadding(padding int) {
+	p.content, p.contentInner = newPanelContent(padding)
+}
+
+// newPanelContent creates the content area with the given padding.
+func newPanelContent(padding int) (outer, inner *widget.Container) {
+	return NoiseContainer(
+		panelContentBgColor,
+		widget.ContainerOpts.Layout(widget.NewRowLayout(
+			widget.RowLayoutOpts.Direction(widget.DirectionVertical),
+			widget.RowLayoutOpts.Spacing(5),
+			widget.RowLayoutOpts.Padding(widget.NewInsetsSimple(padding)),
+		)),
+	)
 }
 
 // AddContent appends the given widgets to the panel's content area.
