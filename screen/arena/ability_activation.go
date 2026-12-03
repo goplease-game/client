@@ -11,6 +11,7 @@ import (
 	"github.com/goplease-game/client/sfx"
 	"github.com/goplease-game/client/ws"
 	"github.com/goplease-game/game-server/ability"
+	"github.com/goplease-game/game-server/ability/status"
 )
 
 // onAbilityCardClicked is called when the player clicks an ability card.
@@ -84,6 +85,24 @@ func (s *Screen) isValidCorpseTarget(ab ability.Ability, caster *ds.Unit) bool {
 
 // isValidAbilityTarget checks whether coord is a valid target for ab.
 func (s *Screen) isValidAbilityTarget(ab ability.Ability, coord ds.HexCoord) bool {
+	cell := s.board.Cells[coord]
+	hasUnit := cell != nil && cell.Unit != nil
+
+	// Haste does not stack.
+	if ab.ID == ability.Haste && hasUnit && cell.Unit.HasStatus(status.Hasted) {
+		return false
+	}
+
+	// Corpse-only abilities ignore living units and empty cells.
+	if ab.TargetMode == ability.TargetCorpses && (!hasUnit || !cell.Unit.IsDead) {
+		return false
+	}
+
+	return s.isValidTargetFor(ab, coord)
+}
+
+// isValidTargetFor checks range and target mode of ab against coord.
+func (s *Screen) isValidTargetFor(ab ability.Ability, coord ds.HexCoord) bool {
 	caster := s.unitByID(s.activeUnitID)
 	if caster == nil {
 		return false

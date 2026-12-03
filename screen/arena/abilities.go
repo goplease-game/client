@@ -18,6 +18,7 @@ import (
 	"github.com/goplease-game/client/sfx"
 	"github.com/goplease-game/client/ui"
 	"github.com/goplease-game/game-server/ability"
+	"github.com/goplease-game/game-server/ability/status"
 	"github.com/hajimehoshi/ebiten/v2"
 	"golang.org/x/image/colornames"
 )
@@ -97,7 +98,7 @@ func (s *Screen) buildAbilityCard(ab ability.Ability, slot int) (*widget.Contain
 	bgColor := AbilityCardBgColor(ab)
 	u := s.unitByID(s.activeUnitID)
 	onCooldown := u != nil && !u.AbilityReady(ab.ID)
-	disabled := !onCooldown && u != nil && !ab.IsPassive && !s.unitCanAct(u)
+	disabled := !onCooldown && u != nil && !ab.IsPassive && (!s.unitCanAct(u) || disruptedFor(u, ab))
 	blocked := onCooldown || disabled
 
 	iconGraphic := s.buildAbilityIcon(ab)
@@ -393,7 +394,7 @@ func (s *Screen) buildKeyHint(key *ebiten.Key) *widget.Container {
 func (s *Screen) activateAbilitySlot(ab ability.Ability, card *widget.Container, bgColor color.Color, iconGraphic *widget.Graphic) {
 	u := s.unitByID(s.activeUnitID)
 	onCooldown := u != nil && !u.AbilityReady(ab.ID)
-	disabled := !onCooldown && u != nil && !ab.IsPassive && !s.unitCanAct(u)
+	disabled := !onCooldown && u != nil && !ab.IsPassive && (!s.unitCanAct(u) || disruptedFor(u, ab))
 	if onCooldown || disabled {
 		sfx.Play(selectError)
 		return
@@ -528,4 +529,10 @@ func abilityKeyForSlot(slot int) *ebiten.Key {
 	default:
 		return nil
 	}
+}
+
+// disruptedFor reports whether Disrupt keeps u from using ab: a disrupted
+// unit has only its basic attack.
+func disruptedFor(u *ds.Unit, ab ability.Ability) bool {
+	return u.HasStatus(status.Disrupted) && !ab.IsBasicAttack()
 }

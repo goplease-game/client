@@ -298,7 +298,11 @@ func buildStatusTooltip(u *ds.Unit) *widget.Container {
 		}
 
 		var durText string
-		if us.Duration > 0 {
+		switch {
+		case st == status.Poisoned:
+			// A poison's duration is its strength: the damage of the next tick.
+			durText = fmt.Sprintf("\n[color=%s]Strength: %d[/color]", statusDurationColor, us.Duration)
+		case us.Duration > 0:
 			durText = fmt.Sprintf("\n[color=%s]Duration: %d turns[/color]", statusDurationColor, us.Duration)
 		}
 

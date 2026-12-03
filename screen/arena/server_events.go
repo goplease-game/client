@@ -349,6 +349,9 @@ func (s *Screen) applyStateImmediate(target *ds.Unit, st ds.ApplyState) {
 	if st.SetMP != nil {
 		target.CurrentMP = *st.SetMP
 	}
+	if st.SetBaseMP != nil {
+		target.BaseMP = *st.SetBaseMP
+	}
 	if st.SetShield != nil {
 		target.CurrentShield = *st.SetShield
 	}

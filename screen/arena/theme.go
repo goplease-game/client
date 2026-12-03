@@ -66,6 +66,7 @@ var (
 	abilityEnemyTargetCellColor = ui.RGBFromHex("D70654")
 	abilityAllyTargetCellColor  = ui.RGBFromHex("08CB00")
 	abilityRangeCellColor       = ui.RGBFromHex("7c9493")
+	abilityBlastCellColor       = ui.RGBFromHex("FF8C00") // cells an area ability would hit
 	// pulse colors for selected ability card.
 	activeAbilityBgColor        = ui.RGBFromHex("48A111")
 	activeAbilityFgColor        = ui.RGBFromHex("f5df4d")
