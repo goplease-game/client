@@ -109,7 +109,7 @@ func NewUnitScreen(ctx *game.Context, partyScr *PartyScreen, slot int) *UnitScre
 	} else {
 		s.unit = party.Unit{
 			Slot:        slot,
-			Portrait:    party.Portraits[(slot-1)%len(party.Portraits)],
+			Portrait:    newUnitPortrait(slot),
 			AttackType:  party.Melee,
 			AttackStyle: party.Physical,
 			HP:          party.BaseHP,

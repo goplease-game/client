@@ -1,7 +1,6 @@
 package backdrop
 
 import (
-	"fmt"
 	"image"
 	"image/color"
 	"math"
@@ -249,8 +248,7 @@ func (phf *CrystalHexField) spawnHexAt(q, r int) *AnimatedHex {
 	lx, ly := axialToPixel(q, r, phf.sharedRadius)
 
 	imgSize := max(int(phf.sharedRadius)-hexImageMargin, hexImageMinPx)
-	idx := phf.rnd.IntN(hexUnitPicCount) + 1
-	img := asset.Image(fmt.Sprintf("units/unit_%d_pic.png", idx), imgSize)
+	img := asset.Image(randomPortrait(phf.rnd), imgSize)
 
 	h := &AnimatedHex{
 		q:            q,

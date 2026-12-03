@@ -10,7 +10,6 @@ import (
 	"github.com/goplease-game/client/sfx"
 	"github.com/goplease-game/client/ui"
 	"github.com/goplease-game/game-server/ability"
-	"github.com/goplease-game/game-server/party"
 	"github.com/hajimehoshi/ebiten/v2"
 	"golang.org/x/image/colornames"
 )
@@ -147,6 +146,17 @@ func (s *UnitScreen) abilityItem(a contentclient.Ability) *widget.Container {
 	return item
 }
 
+// newUnitPortrait is the portrait a new hero in slot starts with: the
+// portraits go round the slots in the order ui.Portraits gives them.
+func newUnitPortrait(slot int) string {
+	keys := ui.Portraits()
+	if len(keys) == 0 {
+		return ""
+	}
+
+	return keys[(slot-1)%len(keys)]
+}
+
 // openPortraitPicker shows every portrait in a window; a click on one
 // takes it and closes the window.
 func (s *UnitScreen) openPortraitPicker() {
@@ -154,12 +164,13 @@ func (s *UnitScreen) openPortraitPicker() {
 		return
 	}
 	m := &modal{}
+	keys := ui.Portraits()
 
-	grid := widget.NewContainer(widget.ContainerOpts.Layout(widget.NewGridLayout(
-		widget.GridLayoutOpts.Columns(min(portraitPickerColumns, len(party.Portraits))),
+	grid :=widget.NewContainer(widget.ContainerOpts.Layout(widget.NewGridLayout(
+		widget.GridLayoutOpts.Columns(min(portraitPickerColumns, len(keys))),
 		widget.GridLayoutOpts.Spacing(portraitPickerGap, portraitPickerGap),
 	)))
-	for _, key := range party.Portraits {
+	for _, key := range keys {
 		grid.AddChild(iconButton(ui.PortraitImage(key, portraitPickerSize), key == s.unit.Portrait, false, func() {
 			s.unit.Portrait = key
 			s.renderPortrait()

@@ -1,7 +1,6 @@
 package backdrop
 
 import (
-	"fmt"
 	"image/color"
 	"math"
 	"math/rand/v2"
@@ -117,9 +116,11 @@ func axialToPixel(q, r int, radius float64) (float64, float64) {
 	return x, y
 }
 
-// hexUnitPicCount is how many units/unit_N_pic.png variants exist to pick
-// from; keep in sync with the asset set.
-const hexUnitPicCount = 6
+// randomPortrait returns the asset path of a random unit portrait.
+func randomPortrait(rnd *rand.Rand) string {
+	keys := asset.Portraits()
+	return asset.PortraitPath(keys[rnd.IntN(len(keys))])
+}
 
 // hexMember is one hexagon's fixed offset from its group's center, computed
 // once at generation time; the group only ever moves and rotates as a
@@ -157,8 +158,7 @@ func newHexGroup(width, height int, rnd *rand.Rand) hexGroup {
 
 	for i, cell := range cells {
 		lx, ly := axialToPixel(cell[0], cell[1], radius)
-		idx := rnd.IntN(hexUnitPicCount) + 1
-		img := asset.Image(fmt.Sprintf("units/unit_%d_pic.png", idx), imgSize)
+		img := asset.Image(randomPortrait(rnd), imgSize)
 		members[i] = hexMember{localX: lx, localY: ly, img: img}
 		if d := math.Hypot(lx, ly) + radius; d > boundingRadius {
 			boundingRadius = d

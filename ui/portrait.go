@@ -1,7 +1,6 @@
 package ui
 
 import (
-	"fmt"
 	"path"
 	"slices"
 
@@ -10,16 +9,43 @@ import (
 	"github.com/hajimehoshi/ebiten/v2"
 )
 
-// PortraitPath returns the asset path of a unit portrait. Portraits are
-// stored by number, in the order of party.Portraits; fallback is the number
-// to use for a key that is not known (0 for none).
-func PortraitPath(portrait string, fallback int) string {
-	n := fallback
-	if i := slices.Index(party.Portraits, portrait); i >= 0 {
-		n = i + 1
+// Portraits returns every portrait a unit can take: the default party's
+// first, in slot order, then the rest of asset.Portraits.
+func Portraits() []string {
+	all := asset.Portraits()
+
+	keys := make([]string, 0, len(all))
+	for _, u := range party.Default().Units {
+		if asset.HasPortrait(u.Portrait) {
+			keys = append(keys, u.Portrait)
+		}
+	}
+	for _, k := range all {
+		if !slices.Contains(keys, k) {
+			keys = append(keys, k)
+		}
 	}
 
-	return path.Join("units", fmt.Sprintf("unit_%d_pic.png", n))
+	return keys
+}
+
+// PortraitPath returns the asset path of a unit portrait. A key the assets
+// do not have falls back to the portrait of the default party's hero in
+// slot fallback, or to the first portrait.
+func PortraitPath(portrait string, fallback int) string {
+	if asset.HasPortrait(portrait) {
+		return asset.PortraitPath(portrait)
+	}
+
+	if units := party.Default().Units; fallback >= 1 && fallback <= len(units) {
+		return asset.PortraitPath(units[fallback-1].Portrait)
+	}
+
+	if keys := Portraits(); len(keys) > 0 {
+		return asset.PortraitPath(keys[0])
+	}
+
+	return asset.PortraitPath(portrait)
 }
 
 // PortraitImage loads a unit portrait at the given size.
