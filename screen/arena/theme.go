@@ -37,6 +37,7 @@ var (
 	ttBorderColor = ui.LightenRGB(ttBgColor, 50)
 	ttTitleColor  = ui.RGBFromHex("f5df4d")
 	ttTextColor   = colornames.Ghostwhite
+	ttHintColor   = ui.RGBFromHex("b8c7d6")
 
 	// HUD colours.
 	hpColor                 = colornames.Tomato

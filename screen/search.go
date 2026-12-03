@@ -316,7 +316,7 @@ func (s *SearchScreen) handleMessage(msg ws.InMessage) game.Screen {
 			TurnTimeSeconds:            data.TurnTimeSeconds,
 			MaxPhantomAPPerUnitPerTurn: data.MaxPhantomAPPerUnitPerTurn,
 		}
-		return NewArenaScreen(s.ctx, snap, false)
+		return NewArenaScreen(s.ctx, snap, nil)
 	case ws.ErrorAction:
 		var e ds.ErrorResponse
 		_ = json.Unmarshal(msg.Data, &e)

@@ -1,5 +1,5 @@
-// Package contentclient talks to the content server: sign-in, game tickets
-// and the leaderboard.
+// Package contentclient talks to the content server: sign-in, game tickets,
+// parties and the leaderboard.
 package contentclient
 
 import (

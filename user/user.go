@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/goplease-game/client/content-client"
+	"github.com/goplease-game/game-server/party"
 )
 
 // Status is where the player is in the sign-in flow.
@@ -46,6 +47,11 @@ type User struct {
 	status   Status
 	username string
 	token    string
+	// partyID is the party the user plays, "" for the default party.
+	partyID string
+	// lineup is that party's heroes as they were when chosen, for games
+	// played locally (Practice); nil for the default party.
+	lineup *party.Party
 
 	cl         *contentclient.Client
 	cancelPoll context.CancelFunc
@@ -137,13 +143,25 @@ func (u *User) CancelLogin() {
 //
 // If the content server rejects the session, it is dropped locally and the
 // user becomes a guest, so the UI stops showing them as signed in.
+//
+// The ticket carries the party chosen with SetParty. If that party is gone
+// or not ready for battle, the user plays the default party instead rather
+// than lose their sign-in for the match; a party that is gone is forgotten.
 func (u *User) GameTicket(ctx context.Context) (string, error) {
 	token := u.Token()
 	if token == "" || u.Status() != StatusAuthenticated {
 		return "", nil
 	}
 
-	ticket, err := u.cl.CreateGameTicket(ctx, token)
+	partyID := u.Party()
+	ticket, err := u.cl.CreateGameTicket(ctx, token, partyID)
+	if partyID != "" && (errors.Is(err, contentclient.ErrNotFound) || errors.Is(err, contentclient.ErrPartyNotReady)) {
+		log.Printf("[user] playing the default party: %v", err)
+		if errors.Is(err, contentclient.ErrNotFound) {
+			u.forgetParty(partyID)
+		}
+		ticket, err = u.cl.CreateGameTicket(ctx, token, "")
+	}
 	if errors.Is(err, contentclient.ErrUnauthorized) {
 		u.dropSession(token)
 		return "", fmt.Errorf("session expired, signed out: %w", err)
@@ -155,6 +173,44 @@ func (u *User) GameTicket(ctx context.Context) (string, error) {
 	return ticket, nil
 }
 
+// Party returns the ID of the party the user plays, "" for the default one.
+func (u *User) Party() string {
+	u.mu.RLock()
+	defer u.mu.RUnlock()
+
+	return u.partyID
+}
+
+// Lineup returns the heroes of the party the user plays, for games played
+// locally. Online games get the party from the content server instead.
+func (u *User) Lineup() party.Party {
+	u.mu.RLock()
+	defer u.mu.RUnlock()
+
+	if u.lineup == nil {
+		return party.Default()
+	}
+
+	return *u.lineup
+}
+
+// SetParty chooses the party the user plays from the next game on; nil or
+// the default party picks the default one. Only a valid party of the
+// user's own can be played (see contentclient.Party.Valid). Call it again
+// when the chosen party changes, so local games get its new heroes.
+func (u *User) SetParty(p *contentclient.Party) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+
+	if p == nil || p.IsDefault {
+		u.partyID, u.lineup = "", nil
+		return
+	}
+
+	lineup := p.Lineup()
+	u.partyID, u.lineup = p.ID, &lineup
+}
+
 // Logout clears the session, both in memory and in persisted storage, and
 // asks the server to invalidate it. The local state is reset immediately;
 // the server request is best-effort and runs in the background.
@@ -163,6 +219,7 @@ func (u *User) Logout() {
 	token := u.token
 	u.token = ""
 	u.username = ""
+	u.partyID, u.lineup = "", nil
 	u.status = StatusGuest
 	u.mu.Unlock()
 
@@ -193,6 +250,7 @@ func (u *User) dropSession(token string) {
 	}
 	u.token = ""
 	u.username = ""
+	u.partyID, u.lineup = "", nil
 	u.status = StatusGuest
 	u.mu.Unlock()
 
@@ -278,5 +336,16 @@ func (u *User) failLogin(err error) {
 
 	if u.OnAuthError != nil {
 		u.OnAuthError(err)
+	}
+}
+
+// forgetParty resets the choice to the default party, unless the user has
+// already chosen another one meanwhile.
+func (u *User) forgetParty(partyID string) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+
+	if u.partyID == partyID {
+		u.partyID, u.lineup = "", nil
 	}
 }

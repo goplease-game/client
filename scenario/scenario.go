@@ -9,6 +9,7 @@ import (
 	server "github.com/goplease-game/game-server"
 	"github.com/goplease-game/game-server/bot"
 	sds "github.com/goplease-game/game-server/ds"
+	"github.com/goplease-game/game-server/party"
 )
 
 // Default represents the fallback or standard arena scenario.
@@ -61,8 +62,8 @@ func NewSimpleScenario() *Scenario {
 	p1ID := sds.NewID()
 	p2ID := sds.NewID()
 
-	p1 := server.NewPlayer(p1ID, "Player 1", 0, server.StartingUnits(p1ID))
-	p2 := server.NewPlayer(p2ID, bot.PlayerName(), 1, server.StartingUnits(p2ID))
+	p1 := server.NewPlayer(p1ID, "Player 1", 0, server.StartingUnits(p1ID, party.Default()))
+	p2 := server.NewPlayer(p2ID, bot.PlayerName(), 1, server.StartingUnits(p2ID, party.Default()))
 
 	s := &Scenario{
 		ID:    sds.NewID(),
@@ -72,6 +73,13 @@ func NewSimpleScenario() *Scenario {
 		Board: server.NewBoard(),
 	}
 
+	return s
+}
+
+// PlayParty gives the first player the heroes of p instead of the default
+// party. Call it before the scenario places any of P1's units.
+func (s *Scenario) PlayParty(p party.Party) *Scenario {
+	s.P1.Units = server.StartingUnits(s.P1.ID, p)
 	return s
 }
 
