@@ -140,6 +140,10 @@ type Screen struct {
 	OnExitScreen    func() game.Screen
 	OnRestartScreen func() game.Screen
 
+	// PlayerName is the signed-in user's name, "" for a guest. The game
+	// server names players generically, so it comes from the client.
+	PlayerName string
+
 	nextActionHourglass *widget.Graphic
 
 	logWindow   *gameLogWindow

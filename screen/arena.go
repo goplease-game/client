@@ -20,6 +20,9 @@ type ArenaScreen struct {
 // for a real match.
 func NewArenaScreen(ctx *game.Context, snap ds.GameSnapshot, practice *party.Party) game.Screen {
 	ar := arena.NewScreen(snap, ctx.Server.Get())
+	if ctx.User != nil {
+		ar.PlayerName = ctx.User.Username()
+	}
 	ar.OnExitScreen = func() game.Screen {
 		return NewMainScreen(ctx)
 	}

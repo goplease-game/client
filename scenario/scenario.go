@@ -16,10 +16,11 @@ import (
 const Default = ClassicFairArena
 
 // Scenarios maps scenario names to their respective initialization functions.
-var Scenarios = map[Name]func() *Scenario{}
+var Scenarios = map[Name]func(p1 party.Party) *Scenario{}
 
 // addScenario registers a new scenario factory function under the given name.
-func addScenario(name Name, scenario func() *Scenario) {
+// The factory gets the party the player plays.
+func addScenario(name Name, scenario func(p1 party.Party) *Scenario) {
 	Scenarios[name] = scenario
 }
 
@@ -36,10 +37,10 @@ const (
 // Name defines a unique string identifier for a scenario configuration.
 type Name string
 
-// Load returns a new Scenario instance for the given name.
-// Panics if name is not registered in Scenarios.
-func Load(name Name) *Scenario {
-	return Scenarios[name]()
+// Load returns a new Scenario instance for the given name, with the heroes
+// of p1 for the player. Panics if name is not registered in Scenarios.
+func Load(name Name, p1 party.Party) *Scenario {
+	return Scenarios[name](p1)
 }
 
 // Scenario holds the pre-configured initial state of a game arena,
@@ -56,13 +57,14 @@ type Scenario struct {
 	Tutorial        tutorial.Chapter
 }
 
-// NewSimpleScenario initializes and returns a default Scenario with two players,
-// their starting units, and an empty board.
-func NewSimpleScenario() *Scenario {
+// NewSimpleScenario initializes and returns a Scenario with two players and
+// an empty board: the player with the heroes of p1 in hand, the bot with the
+// default party. Scenarios place units from these hands, by slot.
+func NewSimpleScenario(p1Party party.Party) *Scenario {
 	p1ID := sds.NewID()
 	p2ID := sds.NewID()
 
-	p1 := server.NewPlayer(p1ID, "Player 1", 0, server.StartingUnits(p1ID, party.Default()))
+	p1 := server.NewPlayer(p1ID, "Player 1", 0, server.StartingUnits(p1ID, p1Party))
 	p2 := server.NewPlayer(p2ID, bot.PlayerName(), 1, server.StartingUnits(p2ID, party.Default()))
 
 	s := &Scenario{
@@ -73,13 +75,6 @@ func NewSimpleScenario() *Scenario {
 		Board: server.NewBoard(),
 	}
 
-	return s
-}
-
-// PlayParty gives the first player the heroes of p instead of the default
-// party. Call it before the scenario places any of P1's units.
-func (s *Scenario) PlayParty(p party.Party) *Scenario {
-	s.P1.Units = server.StartingUnits(s.P1.ID, p)
 	return s
 }
 

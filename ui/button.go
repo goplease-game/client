@@ -74,8 +74,19 @@ func PaddedButton(text string, size float64, padding widget.Insets, clickHandler
 func secondaryButton(
 	text string, size float64, padding *widget.Insets, clickHandler widget.ButtonClickedHandlerFunc,
 ) *widget.Button {
-	tf := TextFace(size)
+	return styledButton(text, TextFace(size), padding, ButtonImage(), &widget.ButtonTextColor{
+		Idle:     MenuButtonTextColor,
+		Hover:    MenuButtonHoverTextColor,
+		Pressed:  MenuButtonTextColor,
+		Disabled: DisabledButtonTextColor,
+	}, clickHandler)
+}
 
+// styledButton builds a menu button with the given look.
+func styledButton(
+	text string, tf text.Face, padding *widget.Insets, img *widget.ButtonImage, textColor *widget.ButtonTextColor,
+	clickHandler widget.ButtonClickedHandlerFunc,
+) *widget.Button {
 	var button *widget.Button
 	button = widget.NewButton(
 		widget.ButtonOpts.WidgetOpts(
@@ -84,13 +95,8 @@ func secondaryButton(
 				VerticalPosition:   widget.AnchorLayoutPositionCenter,
 			}),
 		),
-		widget.ButtonOpts.Image(ButtonImage()),
-		widget.ButtonOpts.Text(text, &tf, &widget.ButtonTextColor{
-			Idle:    MenuButtonTextColor,
-			Hover:   MenuButtonHoverTextColor,
-			Pressed:  MenuButtonTextColor,
-			Disabled: DisabledButtonTextColor,
-		}),
+		widget.ButtonOpts.Image(img),
+		widget.ButtonOpts.Text(text, &tf, textColor),
 		widget.ButtonOpts.TextPadding(padding),
 		widget.ButtonOpts.PressedHandler(func(_ *widget.ButtonPressedEventArgs) {
 			button.Text().SetPadding(&widget.Insets{Top: 1, Bottom: -1})
@@ -171,4 +177,29 @@ func TextFace(size float64) text.Face {
 // TextFaceBold returns a bold-weight text face at the given size.
 func TextFaceBold(size float64) text.Face {
 	return &text.GoTextFace{Source: boldSource, Size: size}
+}
+
+// Colours of the primary button, the one action a screen suggests first.
+var (
+	PrimaryButtonBgColor   = RGBFromHex("F2C14E")
+	PrimaryButtonTextColor = RGBFromHex("2b3a4a")
+)
+
+// PrimaryButton is a SecondaryButton in the highlight colour, with a bold
+// label, for the action a screen suggests first, like Play Again.
+func PrimaryButton(text string, size float64, clickHandler widget.ButtonClickedHandlerFunc) *widget.Button {
+	return styledButton(text, TextFaceBold(size), &widget.Insets{Left: 32, Right: 32, Top: 10, Bottom: 10}, //nolint:mnd
+		&widget.ButtonImage{
+			Idle:     image.NewBorderedNineSliceColor(PrimaryButtonBgColor, DarkenRGB(PrimaryButtonBgColor, 25), 2), //nolint:mnd
+			Hover:    image.NewNineSliceColor(LightenRGB(PrimaryButtonBgColor, 20)),                                 //nolint:mnd
+			Pressed:  image.NewNineSliceColor(DarkenRGB(PrimaryButtonBgColor, 10)),                                  //nolint:mnd
+			Disabled: image.NewNineSliceColor(DisabledButtonBgColor),
+		},
+		&widget.ButtonTextColor{
+			Idle:     PrimaryButtonTextColor,
+			Hover:    PrimaryButtonTextColor,
+			Pressed:  PrimaryButtonTextColor,
+			Disabled: DisabledButtonTextColor,
+		},
+		clickHandler)
 }

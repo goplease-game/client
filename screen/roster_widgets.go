@@ -232,10 +232,10 @@ func rosterInput(placeholder string, maxLen, width int, onChange func(string)) *
 // others are clickable.
 func choiceButton(label string, chosen bool, onClick func()) widget.PreferredSizeLocateableWidget {
 	if chosen {
-		return activeTab(label)
+		return activeTab(label, leaderboardTabSize, leaderboardTabPadding)
 	}
 
-	return inactiveTab(label, onClick)
+	return inactiveTab(label, leaderboardTabSize, leaderboardTabPadding, onClick)
 }
 
 // iconButton is a clickable icon. A selected one gets a gold frame; a

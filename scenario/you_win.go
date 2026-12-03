@@ -1,5 +1,7 @@
 package scenario
 
+import "github.com/goplease-game/game-server/party"
+
 // YouWin ...
 const YouWin = "You win"
 
@@ -7,8 +9,8 @@ func init() {
 	addScenario(YouWin, youWinScenario)
 }
 
-func youWinScenario() *Scenario {
-	s := NewSimpleScenario()
+func youWinScenario(p1 party.Party) *Scenario {
+	s := NewSimpleScenario(p1)
 
 	s.placeUnitAt(s.P1, BasID, 0, 0)
 	s.placeUnitAt(s.P1, GritID, 0, -1)

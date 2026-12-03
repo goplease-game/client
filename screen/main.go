@@ -422,7 +422,7 @@ const practiceMusicFade = 3 * time.Second
 // newScenarioScreen loads the default scenario with the given party for
 // the player and starts an arena screen backed by a connected mock client.
 func newScenarioScreen(ctx *game.Context, lineup party.Party) game.Screen {
-	sc := scenario.Load(scenario.Default).PlayParty(lineup)
+	sc := scenario.Load(scenario.Default, lineup)
 	session := server.NewSessionFromSnapshot(sc.Arena())
 
 	if !sc.DisableBot {

@@ -295,3 +295,25 @@ func StretchButton(b *widget.Button) {
 
 	StretchWidget(b.GetWidget())
 }
+
+// CenterControls lines the controls up in the middle of the controls bar
+// instead of at its start. Call it before AddControl: it replaces the bar.
+func (p *Panel) CenterControls() {
+	outer, inner := NoiseContainer(
+		panelControlsBgColor,
+		widget.ContainerOpts.Layout(widget.NewAnchorLayout(
+			widget.AnchorLayoutOpts.Padding(widget.NewInsetsSimple(15)), //nolint:mnd
+		)),
+	)
+
+	row := widget.NewContainer(
+		widget.ContainerOpts.Layout(widget.NewRowLayout(widget.RowLayoutOpts.Spacing(10))), //nolint:mnd
+		widget.ContainerOpts.WidgetOpts(widget.WidgetOpts.LayoutData(widget.AnchorLayoutData{
+			HorizontalPosition: widget.AnchorLayoutPositionCenter,
+			VerticalPosition:   widget.AnchorLayoutPositionCenter,
+		})),
+	)
+	inner.AddChild(row)
+
+	p.controls, p.controlsInner = outer, row
+}

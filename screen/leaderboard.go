@@ -176,6 +176,13 @@ type LeaderboardScreen struct {
 	// quickly switching tabs never shows the wrong period.
 	seq     int
 	results chan leaderboardResult
+
+	// matches delivers matches loaded for the match window.
+	matches chan matchLoad
+	// match is the open match window, nil when there is none.
+	match            *modal
+	loadingMatch     bool
+	screenW, screenH int
 }
 
 // NewLeaderboardScreen creates the leaderboard screen and starts loading
@@ -187,6 +194,7 @@ func NewLeaderboardScreen(ctx *game.Context, prevScreen *MainScreen) *Leaderboar
 		content:    ctx.Content,
 		usr:        ctx.User,
 		results:    make(chan leaderboardResult, len(leaderboardPeriods)),
+		matches:    make(chan matchLoad, 1),
 	}
 
 	panel := ui.NewPanel("Leaderboard")
@@ -216,10 +224,19 @@ func (s *LeaderboardScreen) Update(_ *game.Game) (game.Screen, error) {
 	default:
 	}
 
+	select {
+	case m := <-s.matches:
+		s.showMatch(m)
+	default:
+	}
+
 	s.ui.Update()
 
 	if inpututil.IsKeyJustPressed(ebiten.KeyEscape) {
-		return s.prevScreen, nil
+		if s.match == nil {
+			return s.prevScreen, nil
+		}
+		s.match.close()
 	}
 
 	if s.nextScreen != nil {
@@ -240,6 +257,7 @@ func (s *LeaderboardScreen) Draw(screen *ebiten.Image) {
 // Resize updates the backdrop dimensions when the window is resized.
 func (s *LeaderboardScreen) Resize(width, height int) {
 	s.bg.Resize(width, height)
+	s.screenW, s.screenH = width, height
 }
 
 // selectPeriod highlights the tab and loads its results in the background.
@@ -278,11 +296,11 @@ func (s *LeaderboardScreen) renderTabs() {
 
 	for i, p := range leaderboardPeriods {
 		if i == s.selected {
-			s.tabs.AddChild(activeTab(p.label))
+			s.tabs.AddChild(activeTab(p.label, leaderboardTabSize, leaderboardTabPadding))
 			continue
 		}
 
-		s.tabs.AddChild(inactiveTab(p.label, func() { s.selectPeriod(i) }))
+		s.tabs.AddChild(inactiveTab(p.label, leaderboardTabSize, leaderboardTabPadding, func() { s.selectPeriod(i) }))
 	}
 }
 
@@ -290,16 +308,20 @@ func (s *LeaderboardScreen) renderTabs() {
 // does not move the others.
 var leaderboardTabPadding = widget.Insets{Left: 22, Right: 22, Top: 8, Bottom: 8}
 
+// leaderboardTabSize is the font size of the period tabs.
+const leaderboardTabSize = 16
+
 // activeTab is the selected tab. It has the pane's color and no gap below,
 // so it reads as the front of the pane; clicking it does nothing.
-func activeTab(label string) *widget.Container {
-	// Same font as inactive tabs, so a tab keeps its width when selected.
-	tf := ui.TextFace(16)
+// size and padding must match the inactive tabs', so a tab keeps its width
+// when selected.
+func activeTab(label string, size float64, padding widget.Insets) *widget.Container {
+	tf := ui.TextFace(size)
 
 	c := widget.NewContainer(
 		widget.ContainerOpts.BackgroundImage(image.NewNineSliceColor(leaderboardPaneColor)),
 		widget.ContainerOpts.Layout(widget.NewAnchorLayout(
-			widget.AnchorLayoutOpts.Padding(&leaderboardTabPadding),
+			widget.AnchorLayoutOpts.Padding(&padding),
 		)),
 	)
 	c.AddChild(widget.NewText(
@@ -315,8 +337,8 @@ func activeTab(label string) *widget.Container {
 
 // inactiveTab is a tab behind the pane: lighter and muted, brightening
 // on hover.
-func inactiveTab(label string, onClick func()) *widget.Button {
-	tf := ui.TextFace(16)
+func inactiveTab(label string, size float64, padding widget.Insets, onClick func()) *widget.Button {
+	tf := ui.TextFace(size)
 
 	return widget.NewButton(
 		widget.ButtonOpts.Image(&widget.ButtonImage{
@@ -329,7 +351,7 @@ func inactiveTab(label string, onClick func()) *widget.Button {
 			Hover:   leaderboardTextColor,
 			Pressed: leaderboardMeColor,
 		}),
-		widget.ButtonOpts.TextPadding(&leaderboardTabPadding),
+		widget.ButtonOpts.TextPadding(&padding),
 		widget.ButtonOpts.CursorEnteredHandler(func(_ *widget.ButtonHoverEventArgs) {
 			sfx.Play("button_hover.ogg")
 		}),
@@ -429,7 +451,7 @@ func (s *LeaderboardScreen) showResult(res leaderboardResult) {
 	}
 	gapCells := make([]string, len(s.columns))
 	gapCells[0] = gap
-	s.addRow(leaderboardMutedColor, false, gapCells...)
+	s.addRow(leaderboardMutedColor, nil, gapCells...)
 	s.addEntry(*me, leaderboardMeColor)
 }
 
@@ -439,7 +461,7 @@ func (s *LeaderboardScreen) addHeader() {
 		titles[i] = col.title
 	}
 
-	s.addRow(leaderboardHeaderColor, false, titles...)
+	s.addRow(leaderboardHeaderColor, nil, titles...)
 }
 
 func (s *LeaderboardScreen) addEntry(e contentclient.LeaderboardEntry, clr color.Color) {
@@ -448,14 +470,15 @@ func (s *LeaderboardScreen) addEntry(e contentclient.LeaderboardEntry, clr color
 		cells[i] = col.cell(e)
 	}
 
-	s.addRow(clr, true, cells...)
+	s.addRow(clr, func() { s.openMatch(e) }, cells...)
 }
 
 // addRow appends one table row, preceded by a separator line unless it is
 // the first. Cells follow s.columns. Every row is its own grid with
 // the same fixed column widths, so the columns line up across rows. A
-// hoverable row is highlighted while the cursor is over it.
-func (s *LeaderboardScreen) addRow(clr color.Color, hoverable bool, cells ...string) {
+// clickable row is highlighted while the cursor is over it and runs onClick
+// when clicked; a nil onClick makes a plain row.
+func (s *LeaderboardScreen) addRow(clr color.Color, onClick func(), cells ...string) {
 	if len(s.table.Children()) > 0 {
 		s.table.AddChild(widget.NewContainer(
 			widget.ContainerOpts.BackgroundImage(image.NewNineSliceColor(leaderboardSeparatorColor)),
@@ -473,13 +496,16 @@ func (s *LeaderboardScreen) addRow(clr color.Color, hoverable bool, cells ...str
 
 	var row *widget.Container
 	widgetOpts := []widget.WidgetOpt{widget.WidgetOpts.LayoutData(widget.RowLayoutData{Stretch: true})}
-	if hoverable {
+	if onClick != nil {
 		widgetOpts = append(widgetOpts,
 			widget.WidgetOpts.CursorEnterHandler(func(_ *widget.WidgetCursorEnterEventArgs) {
 				row.SetBackgroundImage(hover)
 			}),
 			widget.WidgetOpts.CursorExitHandler(func(_ *widget.WidgetCursorExitEventArgs) {
 				row.SetBackgroundImage(idle)
+			}),
+			widget.WidgetOpts.MouseButtonClickedHandler(func(_ *widget.WidgetMouseButtonClickedEventArgs) {
+				onClick()
 			}),
 		)
 	}

@@ -69,6 +69,9 @@ type UnitScreen struct {
 	slots     *widget.Container
 	catalog   *widget.Container
 	list      *scrollArea       // scrolls the catalog
+	tabs      *widget.Container // the tag filter above the catalog
+	// filter is the tag the catalog shows, "" for all abilities.
+	filter ability.Tag
 	panel     *widget.Container // the panel itself, to measure it
 	body      *widget.Container // the two columns under the header
 	problems  *widget.Text
@@ -264,8 +267,10 @@ func (s *UnitScreen) abilitiesColumn() *widget.Container {
 	s.catalog = column(6) //nolint:mnd
 	s.list = newScrollArea(s.catalog, unitCatalogWidth)
 	s.list.setMaxHeight(unitListMinHeight)
+	s.tabs = row(3) //nolint:mnd
 
-	c := column(8, s.list.root) //nolint:mnd
+	// No gap under the tabs: the selected one is the top of the list.
+	c := column(0, s.tabs, s.list.root)
 	c.GetWidget().MinWidth = unitFormRightWidth
 
 	return c
@@ -286,6 +291,7 @@ func (s *UnitScreen) render() {
 	s.renderAttack()
 	s.renderStats()
 	s.renderSlots()
+	s.renderTabs()
 	s.renderCatalog()
 	s.renderProblems()
 }
@@ -461,6 +467,35 @@ func (s *UnitScreen) clearSlot(slot party.Slot) {
 	s.renderProblems()
 }
 
+// unitTabPadding is the padding of the catalog's filter tabs.
+var unitTabPadding = widget.Insets{Left: 14, Right: 14, Top: 6, Bottom: 6}
+
+const unitTabSize = 14
+
+// renderTabs shows the filter tabs, All and one per tag, marking the
+// selected one.
+func (s *UnitScreen) renderTabs() {
+	s.tabs.RemoveChildren()
+
+	tabs := append([]ability.Tag{""}, ability.Tags...)
+	for _, tag := range tabs {
+		label := "All"
+		if tag != "" {
+			label = strings.ToUpper(string(tag[:1])) + string(tag[1:])
+		}
+
+		if tag == s.filter {
+			s.tabs.AddChild(activeTab(label, unitTabSize, unitTabPadding))
+			continue
+		}
+		s.tabs.AddChild(inactiveTab(label, unitTabSize, unitTabPadding, func() {
+			s.filter = tag
+			s.renderTabs()
+			s.renderCatalog()
+		}))
+	}
+}
+
 func (s *UnitScreen) renderCatalog() {
 	s.catalog.RemoveChildren()
 
@@ -473,6 +508,7 @@ func (s *UnitScreen) renderCatalog() {
 	for _, a := range s.partyScr.roster.abilities {
 		switch {
 		case a.Kind != kind || s.slotOf(a.ID) != "" || taken.AbilityTakenBy(a.ID, s.unit.Slot) != 0:
+		case s.filter != "" && !ability.ByID(a.ID).HasTag(s.filter):
 		case s.fits(a.ID):
 			usable = append(usable, a)
 		default:
@@ -484,7 +520,11 @@ func (s *UnitScreen) renderCatalog() {
 	}
 
 	if len(s.catalog.Children()) == 0 {
-		s.catalog.AddChild(rosterText("No abilities left to choose.", 14, leaderboardMutedColor)) //nolint:mnd
+		msg := "No abilities left to choose."
+		if s.filter != "" {
+			msg = "No " + string(s.filter) + " abilities left to choose."
+		}
+		s.catalog.AddChild(rosterText(msg, 14, leaderboardMutedColor)) //nolint:mnd
 	}
 	s.list.toTop()
 }
