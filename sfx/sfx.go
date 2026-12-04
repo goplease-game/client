@@ -3,7 +3,6 @@ package sfx
 
 import (
 	"bytes"
-	"fmt"
 	"io"
 	"log"
 	"sync"
@@ -168,11 +167,7 @@ func (t *MusicTrack) Stop() {
 	}
 	t.isClosed = true
 	close(t.stopChan)
-	t.player.Pause()
-	err := t.player.Close()
-	if err != nil {
-		fmt.Println("could not stop player:", err)
-	}
+	t.player.PauseAndStopReading()
 	t.mu.Unlock()
 
 	// Unregister from active tracks

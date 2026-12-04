@@ -153,7 +153,7 @@ func rosterText(label string, size float64, clr color.Color, opts ...widget.Text
 
 // textWidth is how many pixels s takes at the given font size.
 func textWidth(s string, size float64) int {
-	return int(math.Ceil(text.Advance(s, ui.TextFace(size))))
+	return int(math.Ceil(text.AdvanceAt(s, len(s), ui.TextFace(size))))
 }
 
 // lineHeight is the height of one line of text at the given font size.
