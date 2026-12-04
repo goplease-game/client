@@ -37,6 +37,7 @@ var (
 	ttBorderColor = ui.LightenRGB(ttBgColor, 50)
 	ttTitleColor  = ui.RGBFromHex("f5df4d")
 	ttTextColor   = colornames.Ghostwhite
+	ttHintColor   = ui.RGBFromHex("b8c7d6")
 
 	// HUD colours.
 	hpColor                 = colornames.Tomato
@@ -65,6 +66,7 @@ var (
 	abilityEnemyTargetCellColor = ui.RGBFromHex("D70654")
 	abilityAllyTargetCellColor  = ui.RGBFromHex("08CB00")
 	abilityRangeCellColor       = ui.RGBFromHex("7c9493")
+	abilityBlastCellColor       = ui.RGBFromHex("FF8C00") // cells an area ability would hit
 	// pulse colors for selected ability card.
 	activeAbilityBgColor        = ui.RGBFromHex("48A111")
 	activeAbilityFgColor        = ui.RGBFromHex("f5df4d")

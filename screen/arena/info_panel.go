@@ -118,7 +118,7 @@ func (s *Screen) buildUnitInfoPanel(u *ds.Unit) *widget.Container {
 	)
 
 	headerCont.AddChild(widget.NewGraphic(
-		widget.GraphicOpts.Image(unitImage(u.TemplateID, 24)),
+		widget.GraphicOpts.Image(unitImage(u, 24)),
 	))
 	headerCont.AddChild(widget.NewText(
 		widget.TextOpts.Text(u.Name, &nameTF, colornames.Gold),

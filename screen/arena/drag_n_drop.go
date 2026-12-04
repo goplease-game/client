@@ -18,7 +18,7 @@ type dndUnit struct {
 // The widget is created once and reused on subsequent drags.
 func (d *dndUnit) Create(_ widget.HasWidget) (*widget.Container, any) {
 	if d.dragWidget == nil {
-		unitImg := unitImage(d.unit.TemplateID)
+		unitImg := unitImage(d.unit)
 		d.dragWidget = widget.NewContainer(
 			widget.ContainerOpts.Layout(widget.NewAnchorLayout()),
 			widget.ContainerOpts.BackgroundImage(image.NewNineSliceColor(unitDragBgColor)),

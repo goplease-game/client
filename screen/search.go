@@ -28,7 +28,6 @@ const (
 	SearchingOppLabel = "Searching for opponent…"
 	ConnErrorLabel    = "Connection error. Press Esc to go back."
 
-	unitCount    = 6
 	fadeDuration = 30
 	travelTicks  = 90
 	spawnAt      = travelTicks / 2
@@ -67,9 +66,10 @@ type unitAnim struct {
 
 // init loads a random tinted unit image and resets all movement state for a new pass.
 func (a *unitAnim) init(containerW, containerH float64) {
-	idx := rand.IntN(unitCount) + 1                                 //nolint:gosec
+	keys := asset.Portraits()
+	key := keys[rand.IntN(len(keys))]                               //nolint:gosec
 	col := searchOppUnitColors[rand.IntN(len(searchOppUnitColors))] //nolint:gosec
-	img := asset.TintedImage(fmt.Sprintf("units/unit_%d_pic.png", idx), col, 64)
+	img := asset.TintedImage(asset.PortraitPath(key), col, 64)
 	a.img = ebiten.NewImageFromImage(img)
 	iw := float64(a.img.Bounds().Dx())
 	ih := float64(a.img.Bounds().Dy())
@@ -316,7 +316,7 @@ func (s *SearchScreen) handleMessage(msg ws.InMessage) game.Screen {
 			TurnTimeSeconds:            data.TurnTimeSeconds,
 			MaxPhantomAPPerUnitPerTurn: data.MaxPhantomAPPerUnitPerTurn,
 		}
-		return NewArenaScreen(s.ctx, snap, false)
+		return NewArenaScreen(s.ctx, snap, nil)
 	case ws.ErrorAction:
 		var e ds.ErrorResponse
 		_ = json.Unmarshal(msg.Data, &e)

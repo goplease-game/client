@@ -1,6 +1,7 @@
 package scenario
 
 import (
+	"github.com/goplease-game/game-server/party"
 	"github.com/goplease-game/client/tutorial"
 )
 
@@ -14,8 +15,8 @@ func init() {
 
 // classicFairArena builds and returns a simple scenario configured
 // with the basic tutorial chapter.
-func classicFairArena() *Scenario {
-	s := NewSimpleScenario()
+func classicFairArena(p1 party.Party) *Scenario {
+	s := NewSimpleScenario(p1)
 	s.Tutorial = tutorial.Basics
 
 	return s

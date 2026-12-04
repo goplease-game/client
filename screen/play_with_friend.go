@@ -252,7 +252,7 @@ func (s *WaitForFriendScreen) handleMessage(msg ws.InMessage) game.Screen {
 			TurnTimeSeconds:            data.TurnTimeSeconds,
 			MaxPhantomAPPerUnitPerTurn: data.MaxPhantomAPPerUnitPerTurn,
 		}
-		return NewArenaScreen(s.ctx, snap, false)
+		return NewArenaScreen(s.ctx, snap, nil)
 
 	case ws.ErrorAction:
 		var e ds.ErrorResponse
@@ -455,7 +455,7 @@ func (s *JoinFriendScreen) handleMessage(msg ws.InMessage) game.Screen {
 			TurnTimeSeconds:            data.TurnTimeSeconds,
 			MaxPhantomAPPerUnitPerTurn: data.MaxPhantomAPPerUnitPerTurn,
 		}
-		return NewArenaScreen(s.ctx, snap, false)
+		return NewArenaScreen(s.ctx, snap, nil)
 
 	case ws.FriendRoomNotFoundAction:
 		s.statusLbl.Label = "Code not found. Check the code and try again."

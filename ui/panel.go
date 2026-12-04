@@ -32,10 +32,15 @@ const (
 type Panel struct {
 	titleText     *widget.Text
 	title         *widget.Container // outer AnchorLayout: bg + inner
+	titleInner    *widget.Container
 	content       *widget.Container // outer AnchorLayout: bg + inner
 	contentInner  *widget.Container
 	controls      *widget.Container // outer AnchorLayout: bg + inner
 	controlsInner *widget.Container
+
+	// dialog leaves the controls bar out when it has no controls; see
+	// NewDialog.
+	dialog bool
 }
 
 // NewPanel creates a Panel with the given title. The content and controls
@@ -50,51 +55,62 @@ func NewPanel(titleOpt ...string) *Panel {
 		// Title
 		titleOuter, titleInner := NoiseContainer(
 			panelTitleBgColor,
-			widget.ContainerOpts.Layout(widget.NewRowLayout(
-				widget.RowLayoutOpts.Padding(widget.NewInsetsSimple(15)),
+			widget.ContainerOpts.Layout(widget.NewAnchorLayout(
+				widget.AnchorLayoutOpts.Padding(widget.NewInsetsSimple(15)),
 			)),
 		)
 
 		titleTF := TextFace(30)
 		titleText := widget.NewText(
 			widget.TextOpts.Text(title, &titleTF, RGBFromHex(panelTitleTextColor)),
+			widget.TextOpts.WidgetOpts(widget.WidgetOpts.LayoutData(widget.AnchorLayoutData{
+				HorizontalPosition: widget.AnchorLayoutPositionStart,
+				VerticalPosition:   widget.AnchorLayoutPositionCenter,
+			})),
 		)
 		titleInner.AddChild(titleText)
 
 		p.title = titleOuter
+		p.titleInner = titleInner
 		p.titleText = titleText
 	}
 
-	p.content, p.contentInner = newPanelContent(panelContentPadding)
-
-	// Controls
-	controlsOuter, controlsInner := NoiseContainer(
-		panelControlsBgColor,
-		widget.ContainerOpts.Layout(widget.NewRowLayout(
-			widget.RowLayoutOpts.Padding(widget.NewInsetsSimple(15)),
-			widget.RowLayoutOpts.Spacing(10),
-		)),
-	)
-	p.controls = controlsOuter
-	p.controlsInner = controlsInner
+	p.content, p.contentInner = newPanelContent(*widget.NewInsetsSimple(panelContentPadding))
+	p.controls, p.controlsInner = newPanelControls(15) //nolint:mnd
 
 	return p
+}
+
+// newPanelControls creates the controls area with the given padding.
+func newPanelControls(padding int) (outer, inner *widget.Container) {
+	return NoiseContainer(
+		panelControlsBgColor,
+		widget.ContainerOpts.Layout(widget.NewRowLayout(
+			widget.RowLayoutOpts.Padding(widget.NewInsetsSimple(padding)),
+			widget.RowLayoutOpts.Spacing(10), //nolint:mnd
+		)),
+	)
 }
 
 // ContentPadding changes the padding around the content area (25 by default).
 // Call it before AddContent: it replaces the content area.
 func (p *Panel) ContentPadding(padding int) {
+	p.ContentInsets(*widget.NewInsetsSimple(padding))
+}
+
+// ContentInsets is ContentPadding with a padding for each side.
+func (p *Panel) ContentInsets(padding widget.Insets) {
 	p.content, p.contentInner = newPanelContent(padding)
 }
 
 // newPanelContent creates the content area with the given padding.
-func newPanelContent(padding int) (outer, inner *widget.Container) {
+func newPanelContent(padding widget.Insets) (outer, inner *widget.Container) {
 	return NoiseContainer(
 		panelContentBgColor,
 		widget.ContainerOpts.Layout(widget.NewRowLayout(
 			widget.RowLayoutOpts.Direction(widget.DirectionVertical),
 			widget.RowLayoutOpts.Spacing(5),
-			widget.RowLayoutOpts.Padding(widget.NewInsetsSimple(padding)),
+			widget.RowLayoutOpts.Padding(&padding),
 		)),
 	)
 }
@@ -118,6 +134,20 @@ func (p *Panel) Title(t string) {
 	if p.titleText != nil {
 		p.titleText.Label = t
 	}
+}
+
+// TitleAside puts w at the right end of the title bar. Panels without a
+// title ignore it.
+func (p *Panel) TitleAside(w widget.PreferredSizeLocateableWidget) {
+	if p.titleInner == nil {
+		return
+	}
+
+	w.GetWidget().LayoutData = widget.AnchorLayoutData{
+		HorizontalPosition: widget.AnchorLayoutPositionEnd,
+		VerticalPosition:   widget.AnchorLayoutPositionCenter,
+	}
+	p.titleInner.AddChild(w)
 }
 
 // Build assembles the panel into a single container.
@@ -182,7 +212,9 @@ func (p *Panel) Build() *widget.Container {
 		stack.AddChild(p.title)
 	}
 	stack.AddChild(p.content)
-	stack.AddChild(p.controls)
+	if !p.dialog || len(p.controlsInner.Children()) > 0 {
+		stack.AddChild(p.controls)
+	}
 
 	frame.AddChild(stack)
 	shadowWrap.AddChild(frame)
@@ -262,4 +294,26 @@ func StretchButton(b *widget.Button) {
 	}
 
 	StretchWidget(b.GetWidget())
+}
+
+// CenterControls lines the controls up in the middle of the controls bar
+// instead of at its start. Call it before AddControl: it replaces the bar.
+func (p *Panel) CenterControls() {
+	outer, inner := NoiseContainer(
+		panelControlsBgColor,
+		widget.ContainerOpts.Layout(widget.NewAnchorLayout(
+			widget.AnchorLayoutOpts.Padding(widget.NewInsetsSimple(15)), //nolint:mnd
+		)),
+	)
+
+	row := widget.NewContainer(
+		widget.ContainerOpts.Layout(widget.NewRowLayout(widget.RowLayoutOpts.Spacing(10))), //nolint:mnd
+		widget.ContainerOpts.WidgetOpts(widget.WidgetOpts.LayoutData(widget.AnchorLayoutData{
+			HorizontalPosition: widget.AnchorLayoutPositionCenter,
+			VerticalPosition:   widget.AnchorLayoutPositionCenter,
+		})),
+	)
+	inner.AddChild(row)
+
+	p.controls, p.controlsInner = outer, row
 }

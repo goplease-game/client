@@ -5,7 +5,6 @@ import (
 	stdImg "image"
 	"image/color"
 	"log"
-	"path"
 
 	"github.com/ebitenui/ebitenui/image"
 	"github.com/ebitenui/ebitenui/widget"
@@ -362,25 +361,28 @@ func unitCellColor(u *ds.Unit) color.Color {
 	}
 }
 
-// unitImage loads the portrait for the given template ID at the specified size.
+// unitImage loads the unit's portrait at the specified size.
 // Size defaults to 64px if not provided.
-func unitImage(templateID int, sizeOpt ...int) *ebiten.Image {
+func unitImage(u *ds.Unit, sizeOpt ...int) *ebiten.Image {
 	size := 64
 	if len(sizeOpt) > 0 {
 		size = sizeOpt[0]
 	}
 
-	return asset.Image(unitImagePath(templateID), size)
+	return asset.Image(unitImagePath(u), size)
 }
 
-func unitImagePath(templateID int) string {
-	return path.Join("units", fmt.Sprintf("unit_%d_pic.png", templateID))
+// unitImagePath returns the asset path of the unit's portrait. A server
+// that predates parties sends no portrait; its units are the default
+// heroes, whose template ID picks the picture.
+func unitImagePath(u *ds.Unit) string {
+	return ui.PortraitPath(u.Portrait, u.TemplateID)
 }
 
 // buildUnitToolTip constructs the tooltip content for a unit card,
 // including icon, name, description, and a stat row (HP, ATK, Move).
 func (s *Screen) buildUnitToolTip(u *ds.Unit) *widget.Container {
-	c := buildToolTipBase(unitImage(u.TemplateID, 28), u.Name)
+	c := buildToolTipBase(unitImage(u, 28), u.Name)
 
 	c.AddChild(widget.NewText(
 		widget.TextOpts.Text(u.Description, &toolTipTextTF, ttTextColor),

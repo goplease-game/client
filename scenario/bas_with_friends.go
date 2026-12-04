@@ -1,5 +1,7 @@
 package scenario
 
+import "github.com/goplease-game/game-server/party"
+
 // BasWithFriends defines the name of the scenario featuring Bas alongside friendly units.
 const BasWithFriends = "Bas with friends"
 
@@ -10,8 +12,8 @@ func init() {
 
 // basWithFriends builds and returns a scenario where Player 1 starts with
 // a full squad on the board, game over conditions are disabled, and Player 2 has no units.
-func basWithFriends() *Scenario {
-	s := NewSimpleScenario()
+func basWithFriends(p1 party.Party) *Scenario {
+	s := NewSimpleScenario(p1)
 	s.DisableGameOver = true
 
 	s.placeUnitAt(s.P1, BasID, 0, 0)

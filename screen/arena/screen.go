@@ -75,6 +75,7 @@ type Screen struct {
 	abilityPanelIn             bool
 	abilityHighlightCells      []ds.HexCoord // hex coords currently highlighted for ability range
 	selectedAbility            *ability.Ability
+	blastCenter                *ds.HexCoord // hovered target of an area ability, nil when none
 	selectedAbilityCard        *widget.Container
 	selectedAbilityCardColor   color.Color
 	selectedAbilityIcon        *widget.Graphic
@@ -138,6 +139,10 @@ type Screen struct {
 
 	OnExitScreen    func() game.Screen
 	OnRestartScreen func() game.Screen
+
+	// PlayerName is the signed-in user's name, "" for a guest. The game
+	// server names players generically, so it comes from the client.
+	PlayerName string
 
 	nextActionHourglass *widget.Graphic
 
@@ -272,6 +277,7 @@ done:
 	s.showCellCoordinates = game.KeyPressed(keys.ShowCoordinates)
 
 	s.updatePulse()
+	s.updateBlastPreview()
 	s.updateDropZoneAnim()
 	s.updateMoveAnimations()
 	s.updateFxAnims()

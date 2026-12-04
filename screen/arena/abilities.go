@@ -18,6 +18,7 @@ import (
 	"github.com/goplease-game/client/sfx"
 	"github.com/goplease-game/client/ui"
 	"github.com/goplease-game/game-server/ability"
+	"github.com/goplease-game/game-server/ability/status"
 	"github.com/hajimehoshi/ebiten/v2"
 	"golang.org/x/image/colornames"
 )
@@ -94,10 +95,10 @@ func (s *Screen) hideAbilityPanel() {
 // buildAbilityCard builds a single ability card widget with hover highlight,
 // tooltip, ability icon, and an optional cooldown badge.
 func (s *Screen) buildAbilityCard(ab ability.Ability, slot int) (*widget.Container, color.Color, *widget.Graphic) {
-	bgColor := abilityCardBgColor(ab)
+	bgColor := AbilityCardBgColor(ab)
 	u := s.unitByID(s.activeUnitID)
 	onCooldown := u != nil && !u.AbilityReady(ab.ID)
-	disabled := !onCooldown && u != nil && !ab.IsPassive && !s.unitCanAct(u)
+	disabled := !onCooldown && u != nil && !ab.IsPassive && (!s.unitCanAct(u) || disruptedFor(u, ab))
 	blocked := onCooldown || disabled
 
 	iconGraphic := s.buildAbilityIcon(ab)
@@ -393,7 +394,7 @@ func (s *Screen) buildKeyHint(key *ebiten.Key) *widget.Container {
 func (s *Screen) activateAbilitySlot(ab ability.Ability, card *widget.Container, bgColor color.Color, iconGraphic *widget.Graphic) {
 	u := s.unitByID(s.activeUnitID)
 	onCooldown := u != nil && !u.AbilityReady(ab.ID)
-	disabled := !onCooldown && u != nil && !ab.IsPassive && !s.unitCanAct(u)
+	disabled := !onCooldown && u != nil && !ab.IsPassive && (!s.unitCanAct(u) || disruptedFor(u, ab))
 	if onCooldown || disabled {
 		sfx.Play(selectError)
 		return
@@ -408,9 +409,9 @@ func (s *Screen) activateAbilitySlot(ab ability.Ability, card *widget.Container,
 	}
 }
 
-// abilityCardBgColor returns the background colour for an ability card
+// AbilityCardBgColor returns the background colour for an ability card
 // based on its type: basic attack, passive, or regular ability.
-func abilityCardBgColor(ab ability.Ability) color.Color {
+func AbilityCardBgColor(ab ability.Ability) color.Color {
 	switch {
 	case ab.IsBasicAttack():
 		return basicAttackBgColor
@@ -438,6 +439,36 @@ func abilityImagePath(abilityID string) string {
 // buildAbilityToolTip constructs the tooltip content for an ability card,
 // including icon, name, description, and optional stat rows (cooldown, range, passive).
 func (s *Screen) buildAbilityToolTip(ab ability.Ability) *widget.Container {
+	atk := -1
+	if u := s.unitByID(s.activeUnitID); u != nil {
+		atk = u.CurrentAtk
+	}
+
+	return abilityToolTipContent(ab, atk)
+}
+
+// AbilityToolTip is the tooltip of an ability card, shown above the card:
+// icon, name, description and stat rows. atk fills in the damage; a
+// negative atk leaves the damage out. A non-empty hint is a muted last line,
+// such as how to act on the card.
+func AbilityToolTip(ab ability.Ability, atk int, hint string) *widget.ToolTip {
+	content := abilityToolTipContent(ab, atk)
+	if hint != "" {
+		content.AddChild(buildToolTipRow(hint, ttHintColor))
+	}
+
+	return widget.NewToolTip(
+		widget.ToolTipOpts.Content(content),
+		widget.ToolTipOpts.Position(widget.TOOLTIP_POS_WIDGET),
+		widget.ToolTipOpts.Offset(stdImg.Point{X: 0, Y: -8}),
+		widget.ToolTipOpts.AnchorOriginHorizontal(widget.TOOLTIP_ANCHOR_MIDDLE),
+		widget.ToolTipOpts.AnchorOriginVertical(widget.TOOLTIP_ANCHOR_START),
+		widget.ToolTipOpts.ContentOriginHorizontal(widget.TOOLTIP_ANCHOR_MIDDLE),
+		widget.ToolTipOpts.ContentOriginVertical(widget.TOOLTIP_ANCHOR_END),
+	)
+}
+
+func abilityToolTipContent(ab ability.Ability, atk int) *widget.Container {
 	c := buildToolTipBase(abilityImage(string(ab.ID), 28), ab.Name)
 
 	c.AddChild(widget.NewText(
@@ -445,11 +476,9 @@ func (s *Screen) buildAbilityToolTip(ab ability.Ability) *widget.Container {
 		widget.TextOpts.MaxWidth(350),
 	))
 
-	if ab.DamageHint != "" {
-		if u := s.unitByID(s.activeUnitID); u != nil {
-			val := strings.ReplaceAll(ab.DamageHint, ability.HintCurrentATK, strconv.Itoa(u.CurrentAtk))
-			c.AddChild(buildToolTipRow("Damage: "+val, colornames.Orange))
-		}
+	if ab.DamageHint != "" && atk >= 0 {
+		val := strings.ReplaceAll(ab.DamageHint, ability.HintCurrentATK, strconv.Itoa(atk))
+		c.AddChild(buildToolTipRow("Damage: "+val, colornames.Orange))
 	}
 	if ab.Cooldown > 0 {
 		c.AddChild(buildToolTipRow(fmt.Sprintf("Cooldown: %d", ab.Cooldown), colornames.Skyblue))
@@ -500,4 +529,10 @@ func abilityKeyForSlot(slot int) *ebiten.Key {
 	default:
 		return nil
 	}
+}
+
+// disruptedFor reports whether Disrupt keeps u from using ab: a disrupted
+// unit has only its basic attack.
+func disruptedFor(u *ds.Unit, ab ability.Ability) bool {
+	return u.HasStatus(status.Disrupted) && !ab.IsBasicAttack()
 }

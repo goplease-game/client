@@ -22,6 +22,8 @@ var (
 	MenuButtonHoverBgColor   = LightenRGB(MenuButtonBgColor, 35)
 	MenuButtonTextColor      = RGBFromHex("FFF8DE")
 	MenuButtonHoverTextColor = DarkenRGB(MenuButtonBgColor, 45)
+	DisabledButtonBgColor    = RGBFromHex("4f6475")
+	DisabledButtonTextColor  = RGBFromHex("8b9aa6")
 )
 
 // regularSource and boldSource are the parsed font faces used to render
@@ -48,9 +50,43 @@ func init() {
 // SecondaryButton creates a smaller menu button styled like
 // mainMenuButton, used for secondary actions like Back.
 func SecondaryButton(text string, size float64, clickHandler widget.ButtonClickedHandlerFunc) *widget.Button {
-	tf := TextFace(size)
-	tfHover := TextFace(size + 3)
+	return secondaryButton(text, size, &widget.Insets{Left: 25, Right: 25, Top: 10, Bottom: 10}, clickHandler)
+}
 
+// FlatButton is a SecondaryButton with less padding around the label,
+// for rows where a full-size button takes too much room.
+func FlatButton(text string, size float64, clickHandler widget.ButtonClickedHandlerFunc) *widget.Button {
+	return secondaryButton(text, size, &widget.Insets{Left: 16, Right: 16, Top: 4, Bottom: 4}, clickHandler)
+}
+
+// TightButton is a SecondaryButton with almost no padding, for small
+// buttons like a stat's minus and plus.
+func TightButton(text string, size float64, clickHandler widget.ButtonClickedHandlerFunc) *widget.Button {
+	return secondaryButton(text, size, &widget.Insets{Left: 8, Right: 8, Top: 2, Bottom: 2}, clickHandler)
+}
+
+// PaddedButton is a SecondaryButton with the given padding around the
+// label, for a button that has to match the size of something beside it.
+func PaddedButton(text string, size float64, padding widget.Insets, clickHandler widget.ButtonClickedHandlerFunc) *widget.Button {
+	return secondaryButton(text, size, &padding, clickHandler)
+}
+
+func secondaryButton(
+	text string, size float64, padding *widget.Insets, clickHandler widget.ButtonClickedHandlerFunc,
+) *widget.Button {
+	return styledButton(text, TextFace(size), padding, ButtonImage(), &widget.ButtonTextColor{
+		Idle:     MenuButtonTextColor,
+		Hover:    MenuButtonHoverTextColor,
+		Pressed:  MenuButtonTextColor,
+		Disabled: DisabledButtonTextColor,
+	}, clickHandler)
+}
+
+// styledButton builds a menu button with the given look.
+func styledButton(
+	text string, tf text.Face, padding *widget.Insets, img *widget.ButtonImage, textColor *widget.ButtonTextColor,
+	clickHandler widget.ButtonClickedHandlerFunc,
+) *widget.Button {
 	var button *widget.Button
 	button = widget.NewButton(
 		widget.ButtonOpts.WidgetOpts(
@@ -59,18 +95,9 @@ func SecondaryButton(text string, size float64, clickHandler widget.ButtonClicke
 				VerticalPosition:   widget.AnchorLayoutPositionCenter,
 			}),
 		),
-		widget.ButtonOpts.Image(ButtonImage()),
-		widget.ButtonOpts.Text(text, &tf, &widget.ButtonTextColor{
-			Idle:    MenuButtonTextColor,
-			Hover:   MenuButtonHoverTextColor,
-			Pressed: MenuButtonTextColor,
-		}),
-		widget.ButtonOpts.TextPadding(&widget.Insets{
-			Left:   25,
-			Right:  25,
-			Top:    10,
-			Bottom: 10,
-		}),
+		widget.ButtonOpts.Image(img),
+		widget.ButtonOpts.Text(text, &tf, textColor),
+		widget.ButtonOpts.TextPadding(padding),
 		widget.ButtonOpts.PressedHandler(func(_ *widget.ButtonPressedEventArgs) {
 			button.Text().SetPadding(&widget.Insets{Top: 1, Bottom: -1})
 			button.GetWidget().CustomData = true
@@ -80,15 +107,10 @@ func SecondaryButton(text string, size float64, clickHandler widget.ButtonClicke
 			button.GetWidget().CustomData = false
 		}),
 		widget.ButtonOpts.ClickedHandler(clickHandler),
+		// Hover only recolours the button: a bigger or shifted label would
+		// resize it and move everything around it.
 		widget.ButtonOpts.CursorEnteredHandler(func(_ *widget.ButtonHoverEventArgs) {
 			sfx.Play("button_hover.ogg")
-			button.Text().SetPadding(&widget.Insets{Top: 1, Bottom: -1})
-			button.Text().SetFace(&tfHover)
-			button.GetWidget().Render(nil)
-		}),
-		widget.ButtonOpts.CursorExitedHandler(func(_ *widget.ButtonHoverEventArgs) {
-			button.Text().SetPadding(&widget.Insets{})
-			button.Text().SetFace(&tf)
 		}),
 	)
 
@@ -140,9 +162,10 @@ func ButtonImage() *widget.ButtonImage {
 	pressed := image.NewNineSliceColor(colornames.Gold)
 
 	return &widget.ButtonImage{
-		Idle:    idle,
-		Hover:   hover,
-		Pressed: pressed,
+		Idle:     idle,
+		Hover:    hover,
+		Pressed:  pressed,
+		Disabled: image.NewNineSliceColor(DisabledButtonBgColor),
 	}
 }
 
@@ -154,4 +177,29 @@ func TextFace(size float64) text.Face {
 // TextFaceBold returns a bold-weight text face at the given size.
 func TextFaceBold(size float64) text.Face {
 	return &text.GoTextFace{Source: boldSource, Size: size}
+}
+
+// Colours of the primary button, the one action a screen suggests first.
+var (
+	PrimaryButtonBgColor   = RGBFromHex("F2C14E")
+	PrimaryButtonTextColor = RGBFromHex("2b3a4a")
+)
+
+// PrimaryButton is a SecondaryButton in the highlight colour, with a bold
+// label, for the action a screen suggests first, like Play Again.
+func PrimaryButton(text string, size float64, clickHandler widget.ButtonClickedHandlerFunc) *widget.Button {
+	return styledButton(text, TextFaceBold(size), &widget.Insets{Left: 32, Right: 32, Top: 10, Bottom: 10}, //nolint:mnd
+		&widget.ButtonImage{
+			Idle:     image.NewBorderedNineSliceColor(PrimaryButtonBgColor, DarkenRGB(PrimaryButtonBgColor, 25), 2), //nolint:mnd
+			Hover:    image.NewNineSliceColor(LightenRGB(PrimaryButtonBgColor, 20)),                                 //nolint:mnd
+			Pressed:  image.NewNineSliceColor(DarkenRGB(PrimaryButtonBgColor, 10)),                                  //nolint:mnd
+			Disabled: image.NewNineSliceColor(DisabledButtonBgColor),
+		},
+		&widget.ButtonTextColor{
+			Idle:     PrimaryButtonTextColor,
+			Hover:    PrimaryButtonTextColor,
+			Pressed:  PrimaryButtonTextColor,
+			Disabled: DisabledButtonTextColor,
+		},
+		clickHandler)
 }

@@ -25,6 +25,7 @@ import (
 	"github.com/goplease-game/client/ws"
 	server "github.com/goplease-game/game-server"
 	"github.com/goplease-game/game-server/bot"
+	"github.com/goplease-game/game-server/party"
 	"github.com/hajimehoshi/ebiten/v2"
 )
 
@@ -295,8 +296,14 @@ func (s *MainScreen) mainMenu(ctx *game.Context) *widget.Container {
 	practiceButton := s.mainMenuButtonWithDesc("Practice", 16,
 		"Learn the basics and play local matches against Richard the Bot. No internet connection required.",
 		func(_ *widget.ButtonClickedEventArgs) {
-			s.music.FadeOut(3 * time.Second)
-			s.nextScreen = newScenarioScreen(ctx)
+			s.music.FadeOut(practiceMusicFade)
+			s.nextScreen = newScenarioScreen(ctx, ctx.User.Lineup())
+		})
+
+	rosterButton := s.mainMenuButtonWithDesc("Roster", 16,
+		"Manage your parties",
+		func(_ *widget.ButtonClickedEventArgs) {
+			s.nextScreen = NewRosterScreen(ctx, s)
 		})
 
 	leaderboardButton := s.mainMenuButtonWithDesc("Leaderboard", 16,
@@ -331,6 +338,7 @@ func (s *MainScreen) mainMenu(ctx *game.Context) *widget.Container {
 	menuC.AddChild(playButton)
 	menuC.AddChild(pwfButton)
 	menuC.AddChild(practiceButton)
+	menuC.AddChild(rosterButton)
 	menuC.AddChild(leaderboardButton)
 	menuC.AddChild(settButton)
 	menuC.AddChild(aboutButton)
@@ -407,10 +415,14 @@ func (s *MainScreen) mainMenuButtonWithDesc(text string, size float64, desc stri
 	return button
 }
 
-// newScenarioScreen loads the default scenario and starts an arena screen
-// backed by a connected mock client.
-func newScenarioScreen(ctx *game.Context) game.Screen {
-	sc := scenario.Load(scenario.Default)
+// practiceMusicFade is how long the menu music fades out when Practice
+// starts.
+const practiceMusicFade = 3 * time.Second
+
+// newScenarioScreen loads the default scenario with the given party for
+// the player and starts an arena screen backed by a connected mock client.
+func newScenarioScreen(ctx *game.Context, lineup party.Party) game.Screen {
+	sc := scenario.Load(scenario.Default, lineup)
 	session := server.NewSessionFromSnapshot(sc.Arena())
 
 	if !sc.DisableBot {
@@ -439,7 +451,7 @@ func newScenarioScreen(ctx *game.Context) game.Screen {
 				MaxPhantomAPPerUnitPerTurn: data.MaxPhantomAPPerUnitPerTurn,
 				Tutorial:                   sc.Tutorial,
 			}
-			return NewArenaScreen(ctx, snap, true)
+			return NewArenaScreen(ctx, snap, &lineup)
 		}
 	}
 

@@ -127,7 +127,7 @@ jobs:
         env:
           GOOS: windows
           GOARCH: amd64
-          CGO_ENABLED: 1
+          CGO_ENABLED: 0
         run: |
           cd build/windows
           go-winres make
@@ -152,12 +152,12 @@ jobs:
           retention-days: 1
 
   # =================================================================
-  # MACOS BUILD (native — runs on a real macOS runner, no cross-compile)
+  # MACOS BUILD (cross-compiled: Ebitengine 2.10 needs no Cgo on macOS)
   # =================================================================
   build-macos:
     name: Build macOS
     needs: prepare-assets
-    runs-on: macos-latest
+    runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
 
@@ -179,7 +179,7 @@ jobs:
         env:
           GOOS: darwin
           GOARCH: amd64
-          CGO_ENABLED: 1 # native build — Xcode's clang handles amd64/arm64 out of the box
+          CGO_ENABLED: 0
         run: |
           APP_DIR="dist/macos/goplease.app/Contents"
           mkdir -p "$APP_DIR/MacOS"
@@ -215,12 +215,6 @@ jobs:
         with:
           go-version: '1.26'
 
-      - name: Install Linux graphics dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libasound2-dev libgl1-mesa-dev libglu1-mesa-dev \
-            libx11-dev libxcursor-dev libxi-dev libxinerama-dev libxrandr-dev libxxf86vm-dev
-
       - name: Download shared assets
         uses: actions/download-artifact@v4
         with:
@@ -235,7 +229,7 @@ jobs:
         env:
           GOOS: linux
           GOARCH: amd64
-          CGO_ENABLED: 1
+          CGO_ENABLED: 0
         run: |
           mkdir -p dist/linux/goplease_linux
 

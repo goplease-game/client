@@ -29,8 +29,8 @@ type UnitCardRefs struct {
 // Used for cards in the player's hand panel.
 // Returns refs so the caller can swap the icon image on cursor enter/exit.
 func buildHandCard(c *widget.Container, u *ds.Unit) UnitCardRefs {
-	normalImg := asset.Image(unitImagePath(u.TemplateID), unitCardSize)
-	hoverImg := asset.TintedImage(unitImagePath(u.TemplateID), unitCardHoverFgColor, unitCardSize)
+	normalImg := asset.Image(unitImagePath(u), unitCardSize)
+	hoverImg := asset.TintedImage(unitImagePath(u), unitCardHoverFgColor, unitCardSize)
 
 	icon := widget.NewGraphic(
 		widget.GraphicOpts.Image(normalImg),
@@ -61,7 +61,7 @@ func (s *Screen) buildBoardCard(c ChildAdder, u *ds.Unit) {
 	case u.HasStatus(status.Stunned):
 		img = asset.Image(unitStunnedPic, unitIconSize)
 	default:
-		img = unitImage(u.TemplateID, unitIconSize)
+		img = unitImage(u, unitIconSize)
 	}
 
 	icon := widget.NewGraphic(
@@ -91,7 +91,7 @@ func (s *Screen) buildBoardCard(c ChildAdder, u *ds.Unit) {
 // buildQueueUnitCard adds a unit portrait and HP badge to a queue card container.
 // Queue cards don't show the walk badge — that's board-only.
 func (s *Screen) buildQueueUnitCard(c ChildAdder, u *ds.Unit) {
-	img := unitImage(u.TemplateID, unitIconSize)
+	img := unitImage(u, unitIconSize)
 	icon := widget.NewGraphic(
 		widget.GraphicOpts.Image(img),
 		widget.GraphicOpts.WidgetOpts(
@@ -298,7 +298,11 @@ func buildStatusTooltip(u *ds.Unit) *widget.Container {
 		}
 
 		var durText string
-		if us.Duration > 0 {
+		switch {
+		case st == status.Poisoned:
+			// A poison's duration is its strength: the damage of the next tick.
+			durText = fmt.Sprintf("\n[color=%s]Strength: %d[/color]", statusDurationColor, us.Duration)
+		case us.Duration > 0:
 			durText = fmt.Sprintf("\n[color=%s]Duration: %d turns[/color]", statusDurationColor, us.Duration)
 		}
 

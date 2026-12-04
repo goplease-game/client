@@ -16,6 +16,8 @@ type Unit struct {
 	OwnerID     string `json:"owner_id"`
 	Name        string `json:"name"`
 	Description string `json:"description"`
+	// Portrait is a portrait key, see ui.Portraits.
+	Portrait string `json:"portrait"`
 
 	BaseAtk       int `json:"base_atk"`
 	CurrentAtk    int `json:"current_atk"`

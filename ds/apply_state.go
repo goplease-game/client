@@ -34,6 +34,7 @@ type ApplyState struct {
 	SetBaseHP *int `json:"set_base_hp,omitempty"`
 	SetAP     *int `json:"set_ap,omitempty"`
 	SetMP     *int `json:"set_mp,omitempty"`
+	SetBaseMP *int `json:"set_base_mp,omitempty"`
 	SetShield *int `json:"set_shield,omitempty"`
 	SetAtk    *int `json:"set_atk,omitempty"`
 

@@ -4,6 +4,7 @@ import (
 	game "github.com/goplease-game/client"
 	"github.com/goplease-game/client/ds"
 	"github.com/goplease-game/client/screen/arena"
+	"github.com/goplease-game/game-server/party"
 	"github.com/hajimehoshi/ebiten/v2"
 )
 
@@ -14,16 +15,21 @@ type ArenaScreen struct {
 
 // NewArenaScreen creates the arena screen for snap, wiring up exit and
 // restart transitions depending on whether this is a practice match
-// (against the mock client) or a real one against server.
-func NewArenaScreen(ctx *game.Context, snap ds.GameSnapshot, isPractice bool) game.Screen {
+// (against the mock client) or a real one against server. practice is the
+// player's party in a practice match, which a restart plays again; nil
+// for a real match.
+func NewArenaScreen(ctx *game.Context, snap ds.GameSnapshot, practice *party.Party) game.Screen {
 	ar := arena.NewScreen(snap, ctx.Server.Get())
+	if ctx.User != nil {
+		ar.PlayerName = ctx.User.Username()
+	}
 	ar.OnExitScreen = func() game.Screen {
 		return NewMainScreen(ctx)
 	}
 
-	if isPractice {
+	if practice != nil {
 		ar.OnRestartScreen = func() game.Screen {
-			return newScenarioScreen(ctx)
+			return newScenarioScreen(ctx, *practice)
 		}
 	} else {
 		ar.OnRestartScreen = func() game.Screen {

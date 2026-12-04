@@ -114,7 +114,7 @@ func (s *Screen) abilityFxComposer(abFx AbilityFx, abilityID ability.ID, unit *d
 // playShadowStepFx plays the Shadow Step teleport sequence: fade out at
 // the origin, move the unit, then fade in at the target.
 func playShadowStepFx(s *Screen, unit *ds.Unit, target ds.HexCoord, onDone func()) {
-	unitImg := unitImage(unit.TemplateID, unitIconSize)
+	unitImg := unitImage(unit, unitIconSize)
 
 	s.clearAbilityHighlight()
 	s.setPulseHexTargets(nil)

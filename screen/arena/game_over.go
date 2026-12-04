@@ -13,6 +13,7 @@ import (
 	"github.com/goplease-game/client/ui"
 	server "github.com/goplease-game/game-server"
 	sds "github.com/goplease-game/game-server/ds"
+	"github.com/goplease-game/game-server/party"
 	"golang.org/x/image/colornames"
 )
 
@@ -22,6 +23,11 @@ var (
 	gameOverYouBarFill  = color.NRGBA{80, 180, 255, 255}
 	gameOverOppBarTrack = color.NRGBA{60, 60, 60, 255}
 	gameOverOppBarFill  = color.NRGBA{255, 120, 90, 255}
+
+	// gameOverMetaColor is the line with the round, duration and first blood.
+	gameOverMetaColor = ui.RGBFromHex("d5dee8")
+	// gameOverSeparator divides the parties from the stats table.
+	gameOverSeparator = color.NRGBA{255, 255, 255, 40}
 
 	gameOverStatBarWidth   = 140
 	gameOverStatBarHeight  = 12
@@ -71,6 +77,7 @@ func (s *Screen) showGameOverOverlay(win bool, explain string, stats *server.Sta
 	)
 
 	panel := ui.NewPanel()
+	panel.CenterControls()
 
 	tf := ui.TextFaceBold(48)
 	panel.AddContent(widget.NewText(
@@ -95,11 +102,11 @@ func (s *Screen) showGameOverOverlay(win bool, explain string, stats *server.Sta
 	}
 
 	if stats != nil {
-		panel.AddContent(s.gameOverMetaPanel(stats, localPlayerID))
-		panel.AddContent(s.gameOverStatsGrid(stats, localPlayerID))
+		panel.AddContent(s.gameOverHeadline(stats, localPlayerID))
+		panel.AddContent(s.gameOverBody(stats, localPlayerID))
 	}
 
-	panel.AddControl(ui.SecondaryButton("Play Again", 14, func(_ *widget.ButtonClickedEventArgs) {
+	panel.AddControl(ui.PrimaryButton("Play Again", 16, func(_ *widget.ButtonClickedEventArgs) { //nolint:mnd
 		if s.OnRestartScreen != nil {
 			s.nextScreen = s.OnRestartScreen()
 		} else {
@@ -116,46 +123,47 @@ func (s *Screen) showGameOverOverlay(win bool, explain string, stats *server.Sta
 	s.gameOverVisible = true
 }
 
-// gameOverMetaPanel builds the round/duration/first-blood summary line above the stats table.
-func (s *Screen) gameOverMetaPanel(stats *server.Stats, localPlayerID string) *widget.Container {
+// gameOverHeadline puts the match score under the title, large and in the
+// sides' colours, and below it one line with the round, the duration and
+// the first blood.
+func (s *Screen) gameOverHeadline(stats *server.Stats, localPlayerID string) *widget.Container {
+	you, opp := splitPlayerStats(stats, localPlayerID)
+
 	c := widget.NewContainer(
 		widget.ContainerOpts.Layout(widget.NewRowLayout(
 			widget.RowLayoutOpts.Direction(widget.DirectionVertical),
-			widget.RowLayoutOpts.Spacing(4),
+			widget.RowLayoutOpts.Spacing(6), //nolint:mnd
 		)),
 		widget.ContainerOpts.WidgetOpts(
-			widget.WidgetOpts.LayoutData(widget.RowLayoutData{
-				Position: widget.RowLayoutPositionCenter,
-			}),
-		),
-	)
-
-	tf := ui.TextFaceBold(16)
-
-	c.AddChild(widget.NewText(
-		widget.TextOpts.Text(
-			fmt.Sprintf("Round %d  •  %s", stats.RoundNumber, formatDuration(stats.Duration())),
-			&tf, colornames.Whitesmoke,
-		),
-		widget.TextOpts.WidgetOpts(
 			widget.WidgetOpts.LayoutData(widget.RowLayoutData{Position: widget.RowLayoutPositionCenter}),
 		),
-	))
+	)
+	center := widget.WidgetOpts.LayoutData(widget.RowLayoutData{Position: widget.RowLayoutPositionCenter})
 
-	if fb := firstBloodText(stats.FirstBlood, localPlayerID); fb != "" {
-		c.AddChild(widget.NewText(
-			widget.TextOpts.Text(fb, &tf, colornames.Whitesmoke),
-			widget.TextOpts.WidgetOpts(
-				widget.WidgetOpts.LayoutData(widget.RowLayoutData{Position: widget.RowLayoutPositionCenter}),
-			),
-		))
-	}
+	scoreTF := ui.TextFaceBold(40) //nolint:mnd
+	score := widget.NewContainer(
+		widget.ContainerOpts.Layout(widget.NewRowLayout(widget.RowLayoutOpts.Spacing(14))), //nolint:mnd
+		widget.ContainerOpts.WidgetOpts(center),
+	)
+	score.AddChild(
+		widget.NewText(widget.TextOpts.Text(strconv.Itoa(you.Score), &scoreTF, gameOverYouBarFill)),
+		widget.NewText(widget.TextOpts.Text(":", &scoreTF, colornames.Whitesmoke)),
+		widget.NewText(widget.TextOpts.Text(strconv.Itoa(opp.Score), &scoreTF, gameOverOppBarFill)),
+	)
+	c.AddChild(score)
+
+	meta := fmt.Sprintf("%s  •  Round %d", formatDuration(stats.Duration()), stats.RoundNumber)
+	metaTF := ui.TextFace(15) //nolint:mnd
+	c.AddChild(widget.NewText(
+		widget.TextOpts.Text(meta, &metaTF, gameOverMetaColor),
+		widget.TextOpts.WidgetOpts(center),
+	))
 
 	return c
 }
 
-// gameOverStatsGrid builds the mirrored You/Opponent stats comparison, one row per stat,
-// followed by a final Score row. Each row has two bars growing outward from a center label:
+// gameOverStatsGrid builds the mirrored You/Opponent stats comparison, one row per stat;
+// the score is in the headline. Each row has two bars growing outward from a center label:
 // the larger value's bar fills its track completely, the smaller value's bar is sized
 // relative to it.
 func (s *Screen) gameOverStatsGrid(stats *server.Stats, localPlayerID string) *widget.Container {
@@ -174,56 +182,7 @@ func (s *Screen) gameOverStatsGrid(stats *server.Stats, localPlayerID string) *w
 		grid.AddChild(s.gameOverStatRow(row.label, youVal, oppVal))
 	}
 
-	grid.AddChild(s.gameOverScoreRow(you.Score, opp.Score))
-
 	return grid
-}
-
-// gameOverScoreRow builds the final Score summary row: large centered numbers on each side
-// of the "Score" label, without comparison bars since this is a derived total rather than a
-// raw stat.
-func (s *Screen) gameOverScoreRow(youScore, oppScore int) *widget.Container {
-	row := widget.NewContainer(
-		widget.ContainerOpts.Layout(widget.NewRowLayout(
-			widget.RowLayoutOpts.Direction(widget.DirectionHorizontal),
-			widget.RowLayoutOpts.Spacing(10),
-		)),
-		widget.ContainerOpts.WidgetOpts(
-			widget.WidgetOpts.LayoutData(widget.RowLayoutData{
-				Position: widget.RowLayoutPositionCenter,
-			}),
-		),
-	)
-
-	scoreFace := ui.TextFaceBold(22)
-	labelFace := ui.TextFaceBold(14)
-
-	row.AddChild(widget.NewText(
-		widget.TextOpts.Text(strconv.Itoa(youScore), &scoreFace, gameOverYouBarFill),
-		widget.TextOpts.Position(widget.TextPositionEnd, widget.TextPositionCenter),
-		widget.TextOpts.WidgetOpts(
-			widget.WidgetOpts.MinSize(gameOverStatBarWidth+gameOverStatValueWidth, 0),
-		),
-	))
-
-	row.AddChild(widget.NewText(
-		widget.TextOpts.Text("SCORE", &labelFace, colornames.Whitesmoke),
-		widget.TextOpts.Position(widget.TextPositionCenter, widget.TextPositionCenter),
-		widget.TextOpts.WidgetOpts(
-			widget.WidgetOpts.MinSize(gameOverStatLabelWidth, 0),
-		),
-	))
-
-	row.AddChild(widget.NewText(
-		widget.TextOpts.Text(strconv.Itoa(oppScore), &scoreFace, gameOverOppBarFill),
-		widget.TextOpts.Text(strconv.Itoa(oppScore), &scoreFace, gameOverOppBarFill),
-		widget.TextOpts.Position(widget.TextPositionStart, widget.TextPositionCenter),
-		widget.TextOpts.WidgetOpts(
-			widget.WidgetOpts.MinSize(gameOverStatBarWidth+gameOverStatValueWidth, 0),
-		),
-	))
-
-	return row
 }
 
 // gameOverStatRow builds a single row: [you bar] (you value) (label) (opp value) [opp bar].
@@ -334,21 +293,63 @@ func formatDuration(d time.Duration) string {
 	return fmt.Sprintf("%02d:%02d", m, sec)
 }
 
-// firstBloodText renders a human-readable first-blood summary relative to localPlayerID.
-func firstBloodText(fb *server.FirstBloodStats, localPlayerID string) string {
-	if fb == nil {
-		return ""
+// gameOverBody puts the stats table between the parties both sides fielded:
+// the player's own on the left, the opponent's on the right.
+func (s *Screen) gameOverBody(stats *server.Stats, localPlayerID string) *widget.Container {
+	you, opp := splitParties(stats, localPlayerID)
+
+	youName := s.PlayerName
+	if youName == "" {
+		youName = "Your party"
+	}
+	oppName := s.opponentName
+	if oppName == "" {
+		oppName = "Opponent"
 	}
 
-	killerPossessive := "Opponent's"
-	if fb.KillerSide.String() == localPlayerID {
-		killerPossessive = "Your"
-	}
-	victimPossessive := "opponent's"
-	if fb.VictimSide.String() == localPlayerID {
-		victimPossessive = "your"
+	body := widget.NewContainer(
+		widget.ContainerOpts.Layout(widget.NewRowLayout(
+			widget.RowLayoutOpts.Direction(widget.DirectionHorizontal),
+			widget.RowLayoutOpts.Spacing(24),                      //nolint:mnd
+			widget.RowLayoutOpts.Padding(&widget.Insets{Top: 12}), //nolint:mnd
+		)),
+		widget.ContainerOpts.WidgetOpts(
+			widget.WidgetOpts.LayoutData(widget.RowLayoutData{Position: widget.RowLayoutPositionCenter}),
+		),
+	)
+	body.AddChild(
+		MatchPartyColumn(youName, you, MatchPartyStyle{TitleColor: gameOverYouBarFill}),
+		gameOverDivider(),
+		s.gameOverStatsGrid(stats, localPlayerID),
+		gameOverDivider(),
+		MatchPartyColumn(oppName, opp, MatchPartyStyle{TitleColor: gameOverOppBarFill}),
+	)
+
+	return body
+}
+
+// gameOverDivider is a thin vertical line as tall as the row it stands in.
+func gameOverDivider() *widget.Container {
+	return widget.NewContainer(
+		widget.ContainerOpts.BackgroundImage(image.NewNineSliceColor(gameOverSeparator)),
+		widget.ContainerOpts.WidgetOpts(
+			widget.WidgetOpts.MinSize(1, 0),
+			widget.WidgetOpts.LayoutData(widget.RowLayoutData{Stretch: true}),
+		),
+	)
+}
+
+// splitParties returns the local player's party snapshot and the opponent's.
+// Either is nil when the server sent none.
+func splitParties(stats *server.Stats, localPlayerID string) (you, opp *party.MatchSnapshot) {
+	pID, _ := sds.ParseID(localPlayerID)
+	for id, p := range stats.Parties {
+		if id == pID {
+			you = p
+		} else {
+			opp = p
+		}
 	}
 
-	return fmt.Sprintf("First blood: %s %s defeated %s %s (Round %d)",
-		killerPossessive, fb.KillerName, victimPossessive, fb.VictimName, fb.Round)
+	return you, opp
 }

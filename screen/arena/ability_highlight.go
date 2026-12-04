@@ -1,9 +1,12 @@
 package arena
 
 import (
+	"slices"
+
 	"github.com/goplease-game/client/ds"
 	"github.com/goplease-game/client/grid"
 	"github.com/goplease-game/game-server/ability"
+	"github.com/hajimehoshi/ebiten/v2"
 )
 
 var hexDirections = [6]ds.HexCoord{
@@ -25,7 +28,11 @@ func (s *Screen) highlightAbilityRange(ab ability.Ability) {
 		return
 	}
 	s.deselectUnit()
+	s.paintAbilityRange(ab)
+}
 
+// paintAbilityRange tints the cells within ab's range, see highlightAbilityRange.
+func (s *Screen) paintAbilityRange(ab ability.Ability) {
 	caster := s.unitByID(s.activeUnitID)
 	if caster == nil {
 		return
@@ -115,4 +122,51 @@ func hexAllLines(from ds.HexCoord, length int, board ds.Board) []ds.HexCoord {
 	}
 
 	return result
+}
+
+// hasBlast reports whether ab hits an area around the cell it targets,
+// like Fireball or Corpse Explosion.
+func hasBlast(ab ability.Ability) bool {
+	return ab.Area == "" && ab.AreaRadius > 0
+}
+
+// updateBlastPreview tints the cells an area ability would hit while its
+// target is hovered, and puts the range tint back when the cursor moves off.
+func (s *Screen) updateBlastPreview() {
+	var center *ds.HexCoord
+	if ab := s.selectedAbility; ab != nil && hasBlast(*ab) {
+		mx, my := ebiten.CursorPosition()
+		for coord, w := range s.boardCellWidgets {
+			if w.HitTest(mx, my) && s.isValidAbilityTarget(*ab, coord) {
+				center = &coord
+				break
+			}
+		}
+	}
+
+	if center == s.blastCenter || (center != nil && s.blastCenter != nil && *center == *s.blastCenter) {
+		return
+	}
+
+	s.blastCenter = center
+	if s.selectedAbility == nil {
+		return
+	}
+
+	s.clearAbilityHighlight()
+	s.paintAbilityRange(*s.selectedAbility)
+	if center == nil {
+		return
+	}
+
+	for _, pos := range grid.CellsInRange(*center, s.selectedAbility.AreaRadius, s.board) {
+		w := s.boardCellWidgets[pos]
+		if w == nil {
+			continue
+		}
+		w.SetColor(abilityBlastCellColor)
+		if !slices.Contains(s.abilityHighlightCells, pos) {
+			s.abilityHighlightCells = append(s.abilityHighlightCells, pos)
+		}
+	}
 }

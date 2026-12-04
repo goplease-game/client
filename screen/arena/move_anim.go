@@ -15,7 +15,7 @@ const moveDuration = 30 // frames
 // Note: This function only constructs the action object; it does NOT play the animation.
 // To play the animation, you must add it to the queue: s.addMoveAnim(s.moveUnitAnim(u, to)).
 func (s *Screen) moveUnitAnim(u *ds.Unit, to ds.HexCoord) unitMoveAnimAction {
-	img := unitImage(u.TemplateID)
+	img := unitImage(u)
 	if u.IsDead {
 		img = asset.Image(unitKilledPic, 64)
 	}
@@ -182,7 +182,7 @@ func (s *Screen) addMoveAnim(anims ...unitMoveAnimAction) {
 func (s *Screen) moveUnitForced(u *ds.Unit, to ds.HexCoord) {
 	act := unitMoveAnimAction{
 		anim: &unitMoveAnim{
-			img:     unitImage(u.TemplateID),
+			img:     unitImage(u),
 			fromPx:  s.cellCentrePx(u.Pos),
 			toPx:    s.cellCentrePx(to),
 			useLift: false,
