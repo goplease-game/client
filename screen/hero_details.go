@@ -34,13 +34,22 @@ const (
 func openHeroDetails(
 	u *contentclient.PartyUnit, catalog []contentclient.Ability, gameUI *ebitenui.UI, screenW, screenH int, onClose func(),
 ) *modal {
+	return openDetails(u.Name, heroSummary(u), heroAbilityLines(u, catalog), gameUI, screenW, screenH, onClose)
+}
+
+// openDetails shows a details window titled title: summary on top and the
+// ability lines under it.
+func openDetails(
+	title string, summary *widget.Container, lines []widget.PreferredSizeLocateableWidget,
+	gameUI *ebitenui.UI, screenW, screenH int, onClose func(),
+) *modal {
 	m := &modal{}
 
-	panel := ui.NewDialog(u.Name, m.close)
+	panel := ui.NewDialog(title, m.close)
 	panel.ContentInsets(widget.Insets{Top: 15, Left: 20, Right: 20, Bottom: 20}) //nolint:mnd
 	panel.AddContent(column(heroDetailsGap,
-		heroSummary(u),
-		column(heroDetailsGap, heroAbilityLines(u, catalog)...),
+		summary,
+		column(heroDetailsGap, lines...),
 	))
 
 	m.open(gameUI, screenW, screenH, panel.Build(), onClose)
@@ -68,18 +77,20 @@ func heroSummary(u *contentclient.PartyUnit) *widget.Container {
 // heroAbilityLines describe the hero's basic attack and each ability slot.
 func heroAbilityLines(u *contentclient.PartyUnit, catalog []contentclient.Ability) []widget.PreferredSizeLocateableWidget {
 	lines := make([]widget.PreferredSizeLocateableWidget, 0, len(party.Slots)+1)
-	lines = append(lines, abilityLine(u, u.BasicAttack(), catalog))
+	lines = append(lines, abilityLine(u.ATK, u.BasicAttack(), catalog, 0))
 	for _, slot := range party.Slots {
-		lines = append(lines, abilityLine(u, u.Abilities[slot], catalog))
+		lines = append(lines, abilityLine(u.ATK, u.Abilities[slot], catalog, 0))
 	}
 
 	return lines
 }
 
-// abilityLine shows one of hero u's abilities: its icon on the colour the
-// arena gives it, the name, what it does and its numbers. An empty id is
-// an empty slot.
-func abilityLine(u *contentclient.PartyUnit, id ability.ID, catalog []contentclient.Ability) *widget.Container {
+// abilityLine shows one of a hero's abilities: its icon on the colour the
+// arena gives it, the name, what it does and its numbers, with damage
+// worked out from the hero's atk. cooldownLeft is how many turns the
+// ability still waits in a match, 0 outside one. An empty id is an empty
+// slot.
+func abilityLine(atk int, id ability.ID, catalog []contentclient.Ability, cooldownLeft int) *widget.Container {
 	textW := heroDetailsWidth - heroDetailsTile - rosterRowGap
 
 	if id == "" {
@@ -105,7 +116,7 @@ func abilityLine(u *contentclient.PartyUnit, id ability.ID, catalog []contentcli
 	if description != "" {
 		text.AddChild(rosterText(description, 13, leaderboardMutedColor, widget.TextOpts.MaxWidth(float64(textW)))) //nolint:mnd
 	}
-	if stats := abilityStats(u.ATK, ab); len(stats.Children()) > 0 {
+	if stats := abilityStats(atk, ab, cooldownLeft); len(stats.Children()) > 0 {
 		text.AddChild(stats)
 	}
 
@@ -134,8 +145,8 @@ func abilityTile(ab ability.Ability, size, iconSize int) *widget.Container {
 
 // abilityStats lists the ability's numbers in the arena tooltip's colours:
 // damage with the hero's ATK filled in, cooldown, range and whether it is
-// passive.
-func abilityStats(atk int, ab ability.Ability) *widget.Container {
+// passive, and in a match how many turns it still waits.
+func abilityStats(atk int, ab ability.Ability, cooldownLeft int) *widget.Container {
 	stats := row(12) //nolint:mnd
 	add := func(s string, clr color.Color) {
 		stats.AddChild(rosterText(s, 13, clr)) //nolint:mnd
@@ -155,6 +166,9 @@ func abilityStats(atk int, ab ability.Ability) *widget.Container {
 	}
 	if ab.IsPassive {
 		add("Passive", colornames.Plum)
+	}
+	if cooldownLeft > 0 {
+		add(fmt.Sprintf("Ready in %d", cooldownLeft), colornames.Salmon)
 	}
 
 	return stats

@@ -117,7 +117,9 @@ func playShadowStepFx(s *Screen, unit *ds.Unit, target ds.HexCoord, onDone func(
 	unitImg := unitImage(unit, unitIconSize)
 
 	s.clearAbilityHighlight()
-	s.setPulseHexTargets(nil)
+	if unit.ID == s.activeUnitID {
+		s.setPulseHexTargets(nil)
+	}
 	s.hideUnitOnBoard(unit)
 	sfx.Play("teleport_out.ogg")
 
@@ -127,6 +129,9 @@ func playShadowStepFx(s *Screen, unit *ds.Unit, target ds.HexCoord, onDone func(
 		programFx:       fxUnitFadeZoomOut(unitImg),
 		programDuration: int(0.5 * 60),
 		onDone: func() {
+			// Clear the origin again: a turn change during the fade-out
+			// redraws the caster's card there.
+			s.hideUnitOnBoard(unit)
 			s.moveUnit(unit, target)
 			unit.Pos = target
 			sfx.Play("teleport_in.ogg")
@@ -138,8 +143,15 @@ func playShadowStepFx(s *Screen, unit *ds.Unit, target ds.HexCoord, onDone func(
 				programDuration: int(0.5 * 60),
 				onDone: func() {
 					s.showUnitOnBoard(unit)
+					// The turn may have passed while the teleport played
+					// (an opponent often ends the turn right after); the
+					// pulse then belongs to the new active unit.
 					if w := s.boardCellWidgets[unit.Pos]; w != nil {
-						s.setPulseHexTargets([]*ui.HexCellWidget{w})
+						if unit.ID == s.activeUnitID {
+							s.setPulseHexTargets([]*ui.HexCellWidget{w})
+						} else {
+							w.SetColor(unitCellColor(unit))
+						}
 					}
 					onDone()
 				},

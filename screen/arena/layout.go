@@ -7,6 +7,7 @@ import (
 	"github.com/ebitenui/ebitenui/image"
 	"github.com/ebitenui/ebitenui/widget"
 	"github.com/goplease-game/client/asset"
+	"github.com/goplease-game/client/config"
 	"github.com/goplease-game/client/ui"
 	"github.com/goplease-game/client/ws"
 )
@@ -343,7 +344,8 @@ func (s *Screen) updateNextActionLabel() {
 }
 
 // createGameMenu builds a full-screen semi-transparent overlay with a centered
-// menu containing Restart, Surrender, and Exit buttons. Hidden by default.
+// menu window: Return to game, Restart, Surrender, Exit to main screen and,
+// outside the browser, Exit game. The window's × closes it. Hidden by default.
 func (s *Screen) createGameMenu() *widget.Container {
 	overlay := widget.NewContainer(
 		widget.ContainerOpts.BackgroundImage(image.NewNineSliceColor(color.NRGBA{0, 0, 0, 160})),
@@ -356,65 +358,42 @@ func (s *Screen) createGameMenu() *widget.Container {
 		),
 	)
 
-	menu := widget.NewContainer(
-		widget.ContainerOpts.BackgroundImage(image.NewNineSliceColor(headerBgColor)),
-		widget.ContainerOpts.Layout(widget.NewRowLayout(
-			widget.RowLayoutOpts.Direction(widget.DirectionVertical),
-			widget.RowLayoutOpts.Spacing(5),
-			widget.RowLayoutOpts.Padding(widget.NewInsetsSimple(24)),
-		)),
-		widget.ContainerOpts.WidgetOpts(
-			widget.WidgetOpts.LayoutData(widget.AnchorLayoutData{
-				HorizontalPosition: widget.AnchorLayoutPositionCenter,
-				VerticalPosition:   widget.AnchorLayoutPositionCenter,
-			}),
-		),
-	)
-
-	menu.AddChild(s.menuButton("Return to game", func(_ *widget.ButtonClickedEventArgs) {
-		s.closeGameMenu()
-	}))
-
-	if s.OnRestartScreen != nil {
-		menu.AddChild(s.menuButton("Restart", func(_ *widget.ButtonClickedEventArgs) {
-			s.closeGameMenu()
-			s.nextScreen = s.OnRestartScreen()
-		}))
+	dialog := ui.NewDialog("go, please", s.closeGameMenu)
+	// The main menu's buttons, filling the window's width one under another.
+	add := func(label string, onClick widget.ButtonClickedHandlerFunc) {
+		dialog.AddContent(ui.MenuButton(label, gameMenuTextSize, nil, nil, onClick))
 	}
 
-	menu.AddChild(s.menuButton("Surrender", func(_ *widget.ButtonClickedEventArgs) {
+	add("Return to game", func(_ *widget.ButtonClickedEventArgs) {
+		s.closeGameMenu()
+	})
+
+	if s.OnRestartScreen != nil {
+		add("Restart", func(_ *widget.ButtonClickedEventArgs) {
+			s.closeGameMenu()
+			s.nextScreen = s.OnRestartScreen()
+		})
+	}
+
+	add("Surrender", func(_ *widget.ButtonClickedEventArgs) {
 		s.closeGameMenu()
 		s.server.Send(ws.OutMessage{
 			Action: ws.Surrender,
 		})
-	}))
-	menu.AddChild(s.menuButton("Exit", func(_ *widget.ButtonClickedEventArgs) {
+	})
+	add("Exit to main screen", func(_ *widget.ButtonClickedEventArgs) {
 		s.nextScreen = s.OnExitScreen()
-	}))
+	})
+	// A browser tab cannot be closed by the game, as on the main screen.
+	if !config.IsWASM() {
+		add("Exit game", func(_ *widget.ButtonClickedEventArgs) {
+			s.exitGame = true
+		})
+	}
 
-	overlay.AddChild(menu)
+	overlay.AddChild(dialog.Build())
 
 	return overlay
-}
-
-// menuButton creates a styled button for the game menu.
-func (s *Screen) menuButton(label string, onClick widget.ButtonClickedHandlerFunc) *widget.Button {
-	tf := ui.TextFaceBold(16)
-	return widget.NewButton(
-		widget.ButtonOpts.Image(&widget.ButtonImage{
-			Idle:    image.NewNineSliceColor(menuButtonBgColor),
-			Hover:   image.NewNineSliceColor(menuButtonHoverBgColor),
-			Pressed: image.NewNineSliceColor(menuButtonBgColor),
-		}),
-		widget.ButtonOpts.Text(label, &tf, &widget.ButtonTextColor{
-			Idle:  menuButtonTextColor,
-			Hover: menuButtonHoverTextColor,
-		}),
-		widget.ButtonOpts.WidgetOpts(
-			widget.WidgetOpts.MinSize(160, 44),
-		),
-		widget.ButtonOpts.ClickedHandler(onClick),
-	)
 }
 
 // openGameMenu shows the game menu overlay.
@@ -441,3 +420,7 @@ func (s *Screen) toggleGameMenu() {
 		s.openGameMenu()
 	}
 }
+
+// gameMenuTextSize is the text size of the game menu's buttons, as of the
+// main menu's.
+const gameMenuTextSize = 16

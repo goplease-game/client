@@ -49,8 +49,12 @@ func (s *Screen) showAbilityPanel(unit *ds.Unit) {
 		),
 	)
 
-	s.abilityPanelRef.AddChild(s.buildMoveButton(unit))
+	s.moveButtonRef = s.buildMoveButton(unit)
+	s.abilityPanelRef.AddChild(s.moveButtonRef)
 
+	// The ability cards' own panel, apart from the Move button; the tutorial
+	// highlights it on its abilities step. Its padding is wider than the
+	// highlight frame, so the cards don't cover the frame.
 	abilitiesContainer := widget.NewContainer(
 		widget.ContainerOpts.BackgroundImage(image.NewNineSliceColor(abilitiesPanelBgColor)),
 		widget.ContainerOpts.Layout(widget.NewGridLayout(
@@ -76,6 +80,7 @@ func (s *Screen) showAbilityPanel(unit *ds.Unit) {
 	}
 
 	s.abilityPanelRef.AddChild(abilitiesContainer)
+	s.abilityCardsRef = abilitiesContainer
 
 	s.footerRef.AddChild(s.abilityPanelRef)
 	s.abilityPanelIn = true
@@ -89,6 +94,8 @@ func (s *Screen) hideAbilityPanel() {
 	}
 	s.footerRef.RemoveChild(s.abilityPanelRef)
 	s.abilityPanelRef = nil
+	s.abilityCardsRef = nil
+	s.moveButtonRef = nil
 	s.abilityPanelIn = false
 }
 
@@ -130,6 +137,7 @@ func (s *Screen) buildMoveButton(u *ds.Unit) *widget.Container {
 	if selected {
 		bgColor = moveButtonActiveBgColor
 	}
+	s.moveButtonBgColor = bgColor
 
 	iconGraphic := widget.NewGraphic(
 		widget.GraphicOpts.Image(asset.Image("move.png", moveButtonSize)),
@@ -148,7 +156,7 @@ func (s *Screen) buildMoveButton(u *ds.Unit) *widget.Container {
 
 	var card *widget.Container
 	card = widget.NewContainer(
-		widget.ContainerOpts.BackgroundImage(image.NewBorderedNineSliceColor(bgColor, ui.DarkenRGB(bgColor, 20), 3)),
+		widget.ContainerOpts.BackgroundImage(moveButtonImage(bgColor)),
 		widget.ContainerOpts.Layout(widget.NewAnchorLayout()),
 		widget.ContainerOpts.WidgetOpts(
 			widget.WidgetOpts.MinSize(moveButtonSize, moveButtonSize),
@@ -163,7 +171,7 @@ func (s *Screen) buildMoveButton(u *ds.Unit) *widget.Container {
 				if disabled {
 					return
 				}
-				card.SetBackgroundImage(image.NewBorderedNineSliceColor(bgColor, ui.DarkenRGB(bgColor, 20), 3))
+				card.SetBackgroundImage(moveButtonImage(bgColor))
 			}),
 			widget.WidgetOpts.MouseButtonReleasedHandler(func(args *widget.WidgetMouseButtonReleasedEventArgs) {
 				if args.Button == ebiten.MouseButtonLeft && args.Inside {
@@ -210,6 +218,12 @@ func (s *Screen) buildMoveButton(u *ds.Unit) *widget.Container {
 	}
 
 	return card
+}
+
+// moveButtonImage is the Move button's normal background: its colour with a
+// darker border.
+func moveButtonImage(bgColor color.Color) *image.NineSlice {
+	return image.NewBorderedNineSliceColor(bgColor, ui.DarkenRGB(bgColor, 20), 3)
 }
 
 // onMoveButtonClicked toggles unit selection for movement, same as clicking

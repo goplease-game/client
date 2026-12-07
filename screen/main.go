@@ -355,64 +355,18 @@ func (s *MainScreen) mainMenu(ctx *game.Context) *widget.Container {
 	return c
 }
 
-// mainMenuButtonWithDesc creates a primary menu button with hover sound, hover
-// text size change, a press-down text shift, and dynamic description text logic.
+// mainMenuButtonWithDesc creates a main menu button (see ui.MenuButton) that
+// shows desc under the menu while the cursor is over it.
 func (s *MainScreen) mainMenuButtonWithDesc(text string, size float64, desc string, clickHandler widget.ButtonClickedHandlerFunc) *widget.Button {
-	tf := ui.TextFace(size)
-	tfHover := ui.TextFace(size + 2)
-	var button *widget.Button
-	button = widget.NewButton(
-		widget.ButtonOpts.WidgetOpts(
-			widget.WidgetOpts.LayoutData(widget.AnchorLayoutData{
-				HorizontalPosition: widget.AnchorLayoutPositionCenter,
-				VerticalPosition:   widget.AnchorLayoutPositionCenter,
-			}),
-			widget.WidgetOpts.LayoutData(widget.RowLayoutData{
-				Position: widget.RowLayoutPositionCenter,
-				Stretch:  true,
-			}),
-		),
-		widget.ButtonOpts.Image(ui.ButtonImage()),
-		widget.ButtonOpts.Text(text, &tf, &widget.ButtonTextColor{
-			Idle:    ui.MenuButtonTextColor,
-			Hover:   ui.MenuButtonHoverTextColor,
-			Pressed: ui.MenuButtonTextColor,
-		}),
-		widget.ButtonOpts.TextPadding(&widget.Insets{
-			Left:   45,
-			Right:  45,
-			Top:    15,
-			Bottom: 15,
-		}),
-		widget.ButtonOpts.PressedHandler(func(_ *widget.ButtonPressedEventArgs) {
-			button.Text().SetPadding(&widget.Insets{Top: 1, Bottom: -1})
-			button.GetWidget().CustomData = true
-		}),
-		widget.ButtonOpts.ReleasedHandler(func(_ *widget.ButtonReleasedEventArgs) {
-			button.Text().SetPadding(&widget.Insets{})
-			button.GetWidget().CustomData = false
-		}),
-		widget.ButtonOpts.ClickedHandler(clickHandler),
-		widget.ButtonOpts.CursorEnteredHandler(func(_ *widget.ButtonHoverEventArgs) {
-			sfx.Play("button_hover.ogg")
-			button.Text().SetPadding(&widget.Insets{Top: 1, Bottom: -1})
-			button.Text().SetFace(&tfHover)
-
+	return ui.MenuButton(text, size,
+		func() {
 			if desc != "" {
 				s.descText.Label = desc
 			}
-
-			button.GetWidget().Render(nil)
-		}),
-		widget.ButtonOpts.CursorExitedHandler(func(_ *widget.ButtonHoverEventArgs) {
-			button.Text().SetPadding(&widget.Insets{})
-			button.Text().SetFace(&tf)
-
-			s.descText.Label = ""
-		}),
+		},
+		func() { s.descText.Label = "" },
+		clickHandler,
 	)
-
-	return button
 }
 
 // practiceMusicFade is how long the menu music fades out when Practice

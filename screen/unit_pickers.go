@@ -130,7 +130,7 @@ func (s *UnitScreen) abilityItem(a contentclient.Ability) *widget.Container {
 	if a.Description != "" {
 		text.AddChild(rosterText(a.Description, 13, descClr, widget.TextOpts.MaxWidth(textW))) //nolint:mnd
 	}
-	if stats := abilityStats(s.unit.ATK, ability.ByID(a.ID)); len(stats.Children()) > 0 {
+	if stats := abilityStats(s.unit.ATK, ability.ByID(a.ID), 0); len(stats.Children()) > 0 {
 		text.AddChild(stats)
 	}
 	if !usable {

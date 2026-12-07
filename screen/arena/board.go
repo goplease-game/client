@@ -150,6 +150,7 @@ func (s *Screen) boardCellWidget(u *ds.Unit) *ui.HexCellWidget {
 
 // onCellClicked is the single entry point for board cell clicks.
 // It dispatches based on the current selection state:
+//   - clicking another unit opens its details
 //   - clicking the active unit selects it for movement
 //   - clicking a reachable cell moves the selected unit there
 //   - any other click clears the current selection
@@ -160,6 +161,18 @@ func (s *Screen) onCellClicked(coord ds.HexCoord) {
 	}
 
 	cell := s.board.Cells[coord]
+
+	// Any unit but the active one opens its details. A unit's cell is never
+	// a move target, so a pending move is cancelled as for any other click.
+	if cell != nil && s.isDetailsTarget(cell.Unit) {
+		if s.selectedUnitID != "" {
+			u := s.unitByID(s.selectedUnitID)
+			s.deselectUnit()
+			s.showAbilityPanel(u)
+		}
+		s.showUnitDetails(cell.Unit)
+		return
+	}
 
 	if cell != nil && cell.Unit != nil {
 		s.infoPanelUnit = cell.Unit

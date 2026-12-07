@@ -1,6 +1,7 @@
 package screen
 
 import (
+	"github.com/ebitenui/ebitenui"
 	game "github.com/goplease-game/client"
 	"github.com/goplease-game/client/ds"
 	"github.com/goplease-game/client/screen/arena"
@@ -22,6 +23,9 @@ func NewArenaScreen(ctx *game.Context, snap ds.GameSnapshot, practice *party.Par
 	ar := arena.NewScreen(snap, ctx.Server.Get())
 	if ctx.User != nil {
 		ar.PlayerName = ctx.User.Username()
+	}
+	ar.OnShowUnitDetails = func(u *ds.Unit, gameUI *ebitenui.UI, screenW, screenH int, onClose func()) func() {
+		return openArenaUnitDetails(u, gameUI, screenW, screenH, onClose).close
 	}
 	ar.OnExitScreen = func() game.Screen {
 		return NewMainScreen(ctx)

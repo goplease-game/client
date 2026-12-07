@@ -2,6 +2,7 @@ package arena
 
 import (
 	"github.com/goplease-game/client/ds"
+	"github.com/goplease-game/client/tutorial"
 	"github.com/goplease-game/client/ui"
 	"github.com/goplease-game/client/ws"
 )
@@ -85,6 +86,13 @@ func (s *Screen) onReachableCellClicked(to ds.HexCoord) {
 			Coord:  to,
 		},
 	})
+
+	// The player's own move is applied here and not echoed back by the
+	// server (handleUnitMoved only sees opponent moves), so the tutorial's
+	// "move your unit" step is unlocked from here.
+	if s.tutorialOverlay != nil {
+		s.tutorialOverlay.Trigger(tutorial.TriggerUnitMoved)
+	}
 }
 
 // removePulseWidget removes w from the pulse list if present.

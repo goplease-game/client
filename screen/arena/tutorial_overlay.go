@@ -2,11 +2,13 @@ package arena
 
 import (
 	"fmt"
+	"image/color"
 
 	"github.com/ebitenui/ebitenui"
 	"github.com/ebitenui/ebitenui/image"
 	"github.com/ebitenui/ebitenui/widget"
 	"github.com/goplease-game/client/asset"
+	"github.com/goplease-game/client/config"
 	"github.com/goplease-game/client/tutorial"
 	"github.com/goplease-game/client/ui"
 )
@@ -118,7 +120,8 @@ func (o *TutorialOverlay) applyStep() {
 
 	// recreate message text
 	o.messageRef.RemoveChildren()
-	for _, seg := range parseTutorialMessage(step.Message) {
+	msg := expandTutorialKeys(step.Message, config.Get().Keybindings)
+	for _, seg := range parseTutorialMessage(msg) {
 		if seg.image != "" {
 			img := asset.Image(seg.image, seg.imgW, seg.imgH)
 			o.messageRef.AddChild(widget.NewGraphic(
@@ -149,20 +152,29 @@ func (o *TutorialOverlay) applyStep() {
 		}),
 		widget.ButtonOpts.Image(tutorialButtonImage()),
 		widget.ButtonOpts.TextPadding(&widget.Insets{Left: 20, Right: 20, Top: 10, Bottom: 10}),
+		widget.ButtonOpts.WidgetOpts(widget.WidgetOpts.LayoutData(widget.AnchorLayoutData{
+			HorizontalPosition: widget.AnchorLayoutPositionStart,
+			VerticalPosition:   widget.AnchorLayoutPositionCenter,
+		})),
 		widget.ButtonOpts.ClickedHandler(func(_ *widget.ButtonClickedEventArgs) {
 			o.advance()
 		}),
 	)
 	o.buttonW.GetWidget().Disabled = locked
-	o.buttonRef.AddChild(o.buttonW)
+	// A grid cell stretches its widget, so the button sits in a holder that
+	// keeps it at its own width on the left.
+	nextHolder := widget.NewContainer(widget.ContainerOpts.Layout(widget.NewAnchorLayout()))
+	nextHolder.AddChild(o.buttonW)
+	o.buttonRef.AddChild(nextHolder)
 
-	skipTF := ui.TextFace(13)
+	skipTF := ui.TextFace(15)
 	skipBtn := widget.NewButton(
 		widget.ButtonOpts.Text("Skip tutorial", &skipTF, &widget.ButtonTextColor{
-			Idle: tutorialSkipBtnTextColor,
+			Idle:  tutorialSkipBtnTextColor,
+			Hover: tutorialTextColor,
 		}),
 		widget.ButtonOpts.Image(skipButtonImage()),
-		widget.ButtonOpts.TextPadding(&widget.Insets{Left: 12, Right: 12, Top: 8, Bottom: 8}),
+		widget.ButtonOpts.TextPadding(&widget.Insets{Left: 16, Right: 16, Top: 10, Bottom: 10}),
 		widget.ButtonOpts.ClickedHandler(func(_ *widget.ButtonClickedEventArgs) {
 			if o.OnSkip != nil {
 				o.OnSkip()
@@ -191,7 +203,7 @@ func (o *TutorialOverlay) build() *ebitenui.UI {
 	)
 
 	panel := widget.NewContainer(
-		widget.ContainerOpts.BackgroundImage(image.NewBorderedNineSliceColor(tutorialTextBgColor, tutorialTitleBgColor, 2)),
+		widget.ContainerOpts.BackgroundImage(image.NewBorderedNineSliceColor(tutorialTextBgColor, tutorialTitleBgColor, tutorialHighlightBorder)),
 		widget.ContainerOpts.Layout(widget.NewRowLayout(
 			widget.RowLayoutOpts.Direction(widget.DirectionVertical),
 			widget.RowLayoutOpts.Spacing(0),
@@ -259,10 +271,13 @@ func (o *TutorialOverlay) build() *ebitenui.UI {
 		),
 	)
 
+	// The step's button on the left, Skip tutorial on the right: the first
+	// column takes all the spare width.
 	o.buttonRef = widget.NewContainer(
-		widget.ContainerOpts.Layout(widget.NewRowLayout(
-			widget.RowLayoutOpts.Direction(widget.DirectionHorizontal),
-			widget.RowLayoutOpts.Spacing(12),
+		widget.ContainerOpts.Layout(widget.NewGridLayout(
+			widget.GridLayoutOpts.Columns(2),
+			widget.GridLayoutOpts.Stretch([]bool{true, false}, nil),
+			widget.GridLayoutOpts.Spacing(12, 0),
 		)),
 		widget.ContainerOpts.WidgetOpts(
 			widget.WidgetOpts.LayoutData(widget.RowLayoutData{
@@ -367,8 +382,8 @@ func tutorialButtonImage() *widget.ButtonImage {
 // skipButtonImage creates and returns the button image states for the tutorial skip button.
 func skipButtonImage() *widget.ButtonImage {
 	return &widget.ButtonImage{
-		Idle:    image.NewNineSliceColor(tutorialSkipBtnBgColor),
-		Hover:   image.NewNineSliceColor(tutorialSkipBtnHoverBgColor),
-		Pressed: image.NewNineSliceColor(tutorialSkipBtnPressedBgColor),
+		Idle:    image.NewBorderedNineSliceColor(color.Transparent, tutorialSkipBtnBorderColor, 1),
+		Hover:   image.NewBorderedNineSliceColor(tutorialSkipBtnHoverBgColor, tutorialSkipBtnTextColor, 1),
+		Pressed: image.NewBorderedNineSliceColor(tutorialSkipBtnPressedBgColor, tutorialSkipBtnTextColor, 1),
 	}
 }

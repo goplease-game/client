@@ -12,6 +12,10 @@ const (
 	// TriggerPlayUnit unlocks the step when the first play_unit message is received,
 	// indicating that the placement phase is complete and the first unit is active.
 	TriggerPlayUnit
+
+	// TriggerUnitMoved unlocks the step when one of the player's own units
+	// moves on the board.
+	TriggerUnitMoved
 )
 
 // HighlightTarget identifies a UI element to highlight after a step is acknowledged.
@@ -23,6 +27,7 @@ const (
 	HighlightUnitPanel
 	HighlightQueue
 	HighlightAbilityPanel
+	HighlightMoveButton
 	HighlightEndTurn
 )
 
