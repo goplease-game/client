@@ -1,19 +1,21 @@
-package arena
+package arena_test
 
 import (
 	"image"
 	"testing"
+
+	"github.com/goplease-game/client/screen/arena"
 )
 
 func TestDimRects(t *testing.T) {
 	bounds := image.Rect(0, 0, 800, 600)
 
-	if got := dimRects(bounds, image.Rectangle{}); len(got) != 1 || got[0] != bounds {
+	if got := arena.DimRects(bounds, image.Rectangle{}); len(got) != 1 || got[0] != bounds {
 		t.Fatalf("no hole: got %v, want the whole screen", got)
 	}
 
 	hole := image.Rect(100, 200, 300, 260)
-	rects := dimRects(bounds, hole)
+	rects := arena.DimRects(bounds, hole)
 
 	// Every pixel is dimmed exactly once, except the hole's, which are not.
 	area := 0
@@ -33,7 +35,7 @@ func TestDimRects(t *testing.T) {
 	}
 
 	// A hole against the screen edge leaves no empty strips.
-	for _, r := range dimRects(bounds, image.Rect(0, 0, 800, 100)) {
+	for _, r := range arena.DimRects(bounds, image.Rect(0, 0, 800, 100)) {
 		if r.Empty() {
 			t.Errorf("empty rect %v", r)
 		}

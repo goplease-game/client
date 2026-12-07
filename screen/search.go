@@ -153,16 +153,6 @@ type SearchScreen struct {
 	cancelRequested bool
 }
 
-// setStatus changes the status message and re-lays the panel out, since a
-// longer message may wrap onto more lines.
-func (s *SearchScreen) setStatus(label string) {
-	if s.statusLbl.Label == label {
-		return
-	}
-	s.statusLbl.Label = label
-	s.ui.Container.RequestRelayout()
-}
-
 // NewSearchScreen creates a SearchScreen and initiates a server connection.
 func NewSearchScreen(ctx *game.Context, prevScreen *MainScreen) *SearchScreen {
 	s := &SearchScreen{
@@ -298,6 +288,16 @@ func (s *SearchScreen) Draw(screen *ebiten.Image) {
 // Resize updates the backdrop dimensions when the window is resized.
 func (s *SearchScreen) Resize(width, height int) {
 	s.bg.Resize(width, height)
+}
+
+// setStatus changes the status message and re-lays the panel out, since a
+// longer message may wrap onto more lines.
+func (s *SearchScreen) setStatus(label string) {
+	if s.statusLbl.Label == label {
+		return
+	}
+	s.statusLbl.Label = label
+	s.ui.Container.RequestRelayout()
 }
 
 // spawnUnit initialises a new unitAnim from the current placeholder bounds and appends it to the active list.

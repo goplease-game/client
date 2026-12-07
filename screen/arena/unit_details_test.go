@@ -1,14 +1,13 @@
-package arena
+package arena_test
 
 import (
 	"testing"
 
 	"github.com/goplease-game/client/ds"
+	"github.com/goplease-game/client/screen/arena"
 )
 
 func TestIsDetailsTarget(t *testing.T) {
-	s := &Screen{activeUnitID: "a"}
-
 	tests := []struct {
 		name string
 		u    *ds.Unit
@@ -20,7 +19,7 @@ func TestIsDetailsTarget(t *testing.T) {
 		{"enemy unit", &ds.Unit{ID: "c", IsOpponent: true}, true},
 	}
 	for _, tt := range tests {
-		if got := s.isDetailsTarget(tt.u); got != tt.want {
+		if got := arena.IsDetailsTarget("a", tt.u); got != tt.want {
 			t.Errorf("%s: isDetailsTarget = %v, want %v", tt.name, got, tt.want)
 		}
 	}

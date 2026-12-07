@@ -1,9 +1,10 @@
-package arena
+package arena_test
 
 import (
 	"testing"
 
 	"github.com/goplease-game/client/config"
+	"github.com/goplease-game/client/screen/arena"
 	"github.com/hajimehoshi/ebiten/v2"
 )
 
@@ -27,7 +28,7 @@ func TestExpandTutorialKeys(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := expandTutorialKeys(tt.msg, tt.kb); got != tt.want {
+			if got := arena.ExpandTutorialKeys(tt.msg, tt.kb); got != tt.want {
 				t.Errorf("expandTutorialKeys(%q) = %q, want %q", tt.msg, got, tt.want)
 			}
 		})

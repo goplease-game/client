@@ -7,7 +7,6 @@ import (
 
 	"github.com/ebitenui/ebitenui"
 	"github.com/ebitenui/ebitenui/image"
-	"github.com/ebitenui/ebitenui/input"
 	"github.com/ebitenui/ebitenui/widget"
 	game "github.com/goplease-game/client"
 	"github.com/goplease-game/client/backdrop"
@@ -18,7 +17,6 @@ import (
 	"github.com/goplease-game/client/ws"
 	"github.com/goplease-game/game-server/ability"
 	"github.com/hajimehoshi/ebiten/v2"
-	"github.com/hajimehoshi/ebiten/v2/inpututil"
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
 	"github.com/hajimehoshi/ebiten/v2/vector"
 	"golang.org/x/image/colornames"
@@ -262,68 +260,8 @@ done:
 	s.updateNewRoundBanner()
 	s.updateFloatingTexts()
 
-	// Game hotkeys are ignored while the tutorial or a details window is up:
-	// the player is reading it, and a stray key would act out of their sight.
-	for slot, as := range s.abilitySlots {
-		if !inputBlocked && game.KeyJustPressed(abilityKeyForSlot(slot)) {
-			s.activateAbilitySlot(as.ability, as.card, as.bgColor, as.iconGraphic)
-			break
-		}
-	}
-
-	// Handle hex cell clicks manually since HexCellWidget uses custom hit testing.
-	released := inpututil.IsMouseButtonJustReleased(ebiten.MouseButtonLeft)
-	if released && s.ignoreClickRelease {
-		s.ignoreClickRelease = false
-		released = false
-	}
-	if !inputBlocked && released {
-		mx, my := ebiten.CursorPosition()
-		hit := false
-		for coord, cell := range s.boardCellWidgets {
-			if cell.HitTest(mx, my) {
-				s.onCellClicked(coord)
-				hit = true
-				break
-			}
-		}
-		// If the click missed every board cell (e.g. landed on empty board space)
-		// while a unit was selected for movement, cancel the selection — clicking
-		// anywhere outside the reachable cells should deselect, not just clicking
-		// another cell.
-		if !hit && s.selectedUnitID != "" {
-			u := s.unitByID(s.selectedUnitID)
-			s.deselectUnit()
-			s.showAbilityPanel(u)
-		}
-	}
-
-	escape := inpututil.IsKeyJustPressed(ebiten.KeyEscape)
-	if detailsWasOpen && escape {
-		if s.unitDetailsOpen() {
-			s.closeUnitDetails()
-		}
-	} else if !tutorialWasVisible && escape {
-		if s.selectedAbility != nil {
-			s.cancelAbilitySelection()
-		} else {
-			s.toggleGameMenu()
-		}
-	}
-
-	if game.KeyJustPressed(keys.ShowGameLog) {
-		s.toggleGameLog()
-	}
-
-	if !inputBlocked && game.KeyJustPressed(keys.EndTurn) {
-		s.endTurn()
-	}
-
-	if !inputBlocked && game.KeyJustPressed(keys.Move) {
-		if u := s.unitByID(s.activeUnitID); u != nil {
-			s.onMoveButtonClicked(u)
-		}
-	}
+	s.handleBoardClick(inputBlocked)
+	s.handleHotkeys(keys, tutorialWasVisible, detailsWasOpen)
 
 	s.showCellCoordinates = game.KeyPressed(keys.ShowCoordinates)
 
@@ -338,30 +276,7 @@ done:
 		s.tutorialOverlay.UI.Update()
 	}
 
-	if detailsWasOpen {
-		// The window takes the input; the arena under it stays as it is.
-		s.detailsUI.Update()
-		s.ui.Container.RequestRelayout()
-	} else if !tutorialWasVisible {
-		if s.gameOverVisible {
-			s.gameOverUI.Update()
-		} else if s.menuVisible {
-			s.menuUI.Update()
-		}
-		s.ui.Update()
-		// The dragged unit shows where the pointer is. ebitenui resets the
-		// cursor every Update, so this has to come after it.
-		if s.handDragging {
-			input.SetCursorShape(input.CURSOR_NONE)
-		}
-	} else {
-		// s.ui.Update is skipped to block input under the tutorial, but it is
-		// also where ebitenui resizes containers whose children changed. Without
-		// it a panel filled meanwhile (e.g. the queue getting its last unit as
-		// the tutorial opens) keeps its old size, so ask for a fresh layout,
-		// which the next Draw applies.
-		s.ui.Container.RequestRelayout()
-	}
+	s.updateUIs(tutorialWasVisible, detailsWasOpen)
 
 	if s.infoPanelUnit != nil && s.infoPanelDirty {
 		s.showInfoPanel(s.buildUnitInfoPanel(s.infoPanelUnit))
