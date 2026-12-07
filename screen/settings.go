@@ -33,6 +33,9 @@ type SettingsScreen struct {
 	showGameLogCheckbox       *widget.Checkbox
 	autoShowInfoPanelCheckbox *widget.Checkbox
 
+	// tutorialRow holds the Tutorial reset row and its separator line.
+	tutorialRow []*widget.Widget
+
 	// Holds references to buttons mapped by their config key pointers
 	bindingButtons map[**ebiten.Key]*widget.Button
 }
@@ -156,10 +159,8 @@ func (s *SettingsScreen) buildGeneralTab() *widget.Container {
 	)
 
 	table := widget.NewContainer(
-		widget.ContainerOpts.Layout(widget.NewGridLayout(
-			widget.GridLayoutOpts.Columns(2),
-			widget.GridLayoutOpts.Stretch([]bool{true, false}, nil),
-			widget.GridLayoutOpts.Spacing(50, 30),
+		widget.ContainerOpts.Layout(widget.NewRowLayout(
+			widget.RowLayoutOpts.Direction(widget.DirectionVertical),
 		)),
 		widget.ContainerOpts.WidgetOpts(
 			widget.WidgetOpts.LayoutData(widget.RowLayoutData{
@@ -169,7 +170,31 @@ func (s *SettingsScreen) buildGeneralTab() *widget.Container {
 		),
 	)
 
-	addRow := func(name, desc string, control widget.PreferredSizeLocateableWidget) {
+	// addRow appends an option row and returns the widgets it added (the row
+	// and, except for the first row, the separator above it), so a row can
+	// be hidden later together with its line.
+	addRow := func(name, desc string, control widget.PreferredSizeLocateableWidget) []*widget.Widget {
+		var added []*widget.Widget
+		if len(table.Children()) > 0 {
+			sep := settingsRowSeparator()
+			table.AddChild(sep)
+			added = append(added, sep.GetWidget())
+		}
+
+		row := widget.NewContainer(
+			widget.ContainerOpts.Layout(widget.NewGridLayout(
+				widget.GridLayoutOpts.Columns(2),
+				widget.GridLayoutOpts.Stretch([]bool{true, false}, nil),
+				widget.GridLayoutOpts.Spacing(50, 0),
+				widget.GridLayoutOpts.Padding(&widget.Insets{Top: settingsRowPadding, Bottom: settingsRowPadding}),
+			)),
+			widget.ContainerOpts.WidgetOpts(widget.WidgetOpts.LayoutData(widget.RowLayoutData{
+				Stretch: true,
+			})),
+		)
+		table.AddChild(row)
+		added = append(added, row.GetWidget())
+
 		label := widget.NewContainer(
 			widget.ContainerOpts.Layout(widget.NewRowLayout(
 				widget.RowLayoutOpts.Direction(widget.DirectionVertical),
@@ -184,7 +209,7 @@ func (s *SettingsScreen) buildGeneralTab() *widget.Container {
 		if desc != "" {
 			label.AddChild(widget.NewText(widget.TextOpts.Text(desc, &descFace, ui.RGBFromHex("#8B98A5"))))
 		}
-		table.AddChild(label)
+		row.AddChild(label)
 
 		controlCell := widget.NewContainer(
 			widget.ContainerOpts.Layout(widget.NewAnchorLayout()),
@@ -194,7 +219,8 @@ func (s *SettingsScreen) buildGeneralTab() *widget.Container {
 			})),
 		)
 		controlCell.AddChild(control)
-		table.AddChild(controlCell)
+		row.AddChild(controlCell)
+		return added
 	}
 
 	// --- Fullscreen ---
@@ -212,7 +238,9 @@ func (s *SettingsScreen) buildGeneralTab() *widget.Container {
 		widget.SliderOpts.Orientation(widget.DirectionHorizontal),
 		widget.SliderOpts.MinMax(0, 100),
 		widget.SliderOpts.Images(sliderTrackImage(), sliderHandleImage()),
-		widget.SliderOpts.FixedHandleSize(20),
+		// The slider's height is MinHandleSize plus the track padding.
+		widget.SliderOpts.MinHandleSize(8),
+		widget.SliderOpts.FixedHandleSize(14),
 		widget.SliderOpts.TrackPadding(widget.NewInsetsSimple(2)),
 		widget.SliderOpts.WidgetOpts(widget.WidgetOpts.MinSize(180, 0)),
 		widget.SliderOpts.ChangedHandler(func(args *widget.SliderChangedEventArgs) {
@@ -247,13 +275,40 @@ func (s *SettingsScreen) buildGeneralTab() *widget.Container {
 	addRow("Auto show info panel", "Open the unit details panel automatically for active unit.", s.autoShowInfoPanelCheckbox)
 
 	// --- Tutorial ---
+	// Shown only while there is something to reset: hidden for a player who
+	// has not skipped or finished any chapter, and after a reset.
 	tutorialResetButton := ui.SecondaryButton("Reset", 12, func(_ *widget.ButtonClickedEventArgs) {
-		config.Get().SkipTutorial = false
+		resetTutorial(config.Get())
+		s.refreshTutorialRow()
 	})
-	addRow("Tutorial", "Show the tutorial again next time you start a practice match.", tutorialResetButton)
+	s.tutorialRow = addRow("Tutorial", "Show the tutorial again next time you start a practice match.", tutorialResetButton)
+
+	// Pin the width to what it is with every row shown, so the window does
+	// not shrink when a row (the Tutorial one) is hidden.
+	tableW, _ := table.PreferredSize()
+	table.GetWidget().MinWidth = tableW
+	s.refreshTutorialRow()
 
 	wrapper.AddChild(table)
 	return wrapper
+}
+
+// settingsRowPadding is the space above and below each option row; the
+// separator line sits in the middle of the gap between two rows.
+const settingsRowPadding = 14
+
+// settingsRowSeparatorColor is the thin line between General options.
+var settingsRowSeparatorColor = ui.RGBFromHex("#FFFFFF", 9)
+
+// settingsRowSeparator is a 1px full-width line placed between option rows.
+func settingsRowSeparator() *widget.Container {
+	return widget.NewContainer(
+		widget.ContainerOpts.BackgroundImage(image.NewNineSliceColor(settingsRowSeparatorColor)),
+		widget.ContainerOpts.WidgetOpts(
+			widget.WidgetOpts.MinSize(0, 1),
+			widget.WidgetOpts.LayoutData(widget.RowLayoutData{Stretch: true}),
+		),
+	)
 }
 
 var (
@@ -355,24 +410,10 @@ func (s *SettingsScreen) refreshKeyLabels() {
 
 // buildTabs constructs the General | Keybinding tab book.
 func (s *SettingsScreen) buildTabs(panel *ui.Panel) *widget.TabBook {
-	generalTab := widget.NewTabBookTab(
-		widget.TabBookTabOpts.Label("General"),
-		widget.TabBookTabOpts.ContainerOpts(
-			widget.ContainerOpts.Layout(widget.NewAnchorLayout(
-				widget.AnchorLayoutOpts.Padding(widget.NewInsetsSimple(10)),
-			)),
-		),
-	)
+	generalTab := settingsTabPage("General")
 	generalTab.AddChild(s.buildGeneralTab())
 
-	keybindingTab := widget.NewTabBookTab(
-		widget.TabBookTabOpts.Label("Keybinding"),
-		widget.TabBookTabOpts.ContainerOpts(
-			widget.ContainerOpts.Layout(widget.NewAnchorLayout(
-				widget.AnchorLayoutOpts.Padding(widget.NewInsetsSimple(10)),
-			)),
-		),
-	)
+	keybindingTab := settingsTabPage("Keybinding")
 	keybindingTab.AddChild(s.buildKeybindingTab())
 
 	tabTitles := map[*widget.TabBookTab]string{
@@ -380,15 +421,21 @@ func (s *SettingsScreen) buildTabs(panel *ui.Panel) *widget.TabBook {
 		keybindingTab: "Settings: Keybinding",
 	}
 
-	tabButtonImg := tabButtonImage()
 	tabFace := ui.TextFace(16)
 
+	// The selected tab and the page under it share one colour, with no gap
+	// between them, so they read as a single sheet rather than a button.
 	return widget.NewTabBook(
-		widget.TabBookOpts.TabButtonImage(tabButtonImg),
-		widget.TabBookOpts.TabButtonText(&tabFace, &widget.ButtonTextColor{Idle: color.White, Disabled: color.White}),
-		widget.TabBookOpts.TabButtonSpacing(5),
-		widget.TabBookOpts.ContentPadding(widget.NewInsetsSimple(10)),
-		widget.TabBookOpts.ContentSpacing(10),
+		widget.TabBookOpts.TabButtonImage(tabButtonImage()),
+		widget.TabBookOpts.TabButtonText(&tabFace, &widget.ButtonTextColor{
+			Idle:     tabIdleTextColor,
+			Hover:    ui.MenuButtonTextColor,
+			Pressed:  ui.MenuButtonTextColor,
+			Disabled: ui.DisabledButtonTextColor,
+		}),
+		widget.TabBookOpts.TabButtonSpacing(2),
+		widget.TabBookOpts.ContentPadding(&widget.Insets{}),
+		widget.TabBookOpts.ContentSpacing(0),
 		widget.TabBookOpts.TabButtonMinSize(&stdimage.Point{X: 130, Y: 36}),
 		widget.TabBookOpts.ContainerOpts(
 			widget.ContainerOpts.WidgetOpts(widget.WidgetOpts.LayoutData(widget.RowLayoutData{
@@ -413,6 +460,8 @@ func (s *SettingsScreen) resetToDefaults() {
 	cfg.Volume = 0.5
 	cfg.ShowGameLog = true
 	cfg.AutoShowInfoPanel = true
+	resetTutorial(cfg)
+	s.refreshTutorialRow()
 
 	ebiten.SetFullscreen(cfg.Fullscreen)
 	sfx.SetVolume(cfg.Volume)
@@ -423,6 +472,30 @@ func (s *SettingsScreen) resetToDefaults() {
 
 	s.volumeSlider.Current = int(cfg.Volume * 100)
 	s.volumeLabel.Label = volumeLabelText(cfg.Volume)
+}
+
+// refreshTutorialRow shows the Tutorial reset row only when the tutorial has
+// been skipped or a chapter completed, i.e. when Reset would change anything.
+func (s *SettingsScreen) refreshTutorialRow() {
+	v := widget.Visibility_Hide
+	if tutorialResettable(config.Get()) {
+		v = widget.Visibility_Show
+	}
+	for _, w := range s.tutorialRow {
+		w.SetVisibility(v)
+	}
+}
+
+// tutorialResettable reports whether resetTutorial would change cfg.
+func tutorialResettable(cfg *config.Config) bool {
+	return cfg.SkipTutorial || len(cfg.TutorialsCompleted) > 0
+}
+
+// resetTutorial makes the tutorial show again: it clears the skip flag and
+// forgets which chapters were completed.
+func resetTutorial(cfg *config.Config) {
+	cfg.SkipTutorial = false
+	cfg.TutorialsCompleted = nil
 }
 
 func volumeLabelText(volume float64) string {
@@ -448,17 +521,56 @@ func sliderHandleImage() *widget.ButtonImage {
 	}
 }
 
+var (
+	// tabPageBgColor fills the selected tab and the page below it.
+	tabPageBgColor = ui.RGBFromHex("#46637F")
+	// tabIdleBgColor fills tabs that are not selected.
+	tabIdleBgColor   = ui.RGBFromHex("#3A536B")
+	tabHoverBgColor  = ui.RGBFromHex("#405A74")
+	tabIdleTextColor = ui.RGBFromHex("#B4C3D1")
+	tabAccentColor   = ui.PrimaryButtonBgColor
+)
+
+const tabAccentHeight = 3
+
+// settingsTabPage creates a settings tab whose page has the selected-tab
+// background, so the page joins its tab.
+func settingsTabPage(label string) *widget.TabBookTab {
+	return widget.NewTabBookTab(
+		widget.TabBookTabOpts.Label(label),
+		widget.TabBookTabOpts.ContainerOpts(
+			widget.ContainerOpts.BackgroundImage(image.NewNineSliceColor(tabPageBgColor)),
+			widget.ContainerOpts.Layout(widget.NewAnchorLayout(
+				widget.AnchorLayoutOpts.Padding(widget.NewInsetsSimple(16)),
+			)),
+		),
+	)
+}
+
+// tabButtonImage styles the tab headers: the selected one (Pressed) matches
+// the page colour and carries a gold strip on top; the rest are darker.
 func tabButtonImage() *widget.ButtonImage {
-	idle := image.NewNineSliceColor(ui.RGBFromHex("#1D262F"))
-	hover := image.NewNineSliceColor(ui.RGBFromHex("#2A3540"))
-	pressed := image.NewNineSliceColor(ui.MenuButtonBgColor)
-	disabled := image.NewNineSliceColor(ui.RGBFromHex("#12181E"))
+	selected := tabImage(tabPageBgColor, tabAccentColor)
 	return &widget.ButtonImage{
-		Idle:     idle,
-		Hover:    hover,
-		Pressed:  pressed,
-		Disabled: disabled,
+		Idle:         tabImage(tabIdleBgColor, tabIdleBgColor),
+		Hover:        tabImage(tabHoverBgColor, tabHoverBgColor),
+		Pressed:      selected,
+		PressedHover: selected,
+		Disabled:     image.NewNineSliceColor(ui.DisabledButtonBgColor),
 	}
+}
+
+// tabImage builds a nine-slice filled with bg and a fixed-height top strip
+// in accent.
+func tabImage(bg, accent color.Color) *image.NineSlice {
+	const size = 8
+	img := ebiten.NewImage(size, size)
+	img.Fill(bg)
+	img.SubImage(stdimage.Rect(0, 0, size, tabAccentHeight)).(*ebiten.Image).Fill(accent)
+	return image.NewNineSlice(img,
+		[3]int{0, size, 0},
+		[3]int{tabAccentHeight, size - tabAccentHeight, 0},
+	)
 }
 
 // settingsCheckbox builds a checkbox pre-set to initial under the new API.

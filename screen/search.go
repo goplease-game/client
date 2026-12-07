@@ -26,12 +26,19 @@ import (
 const (
 	ConnectingLabel   = "Connecting..."
 	SearchingOppLabel = "Searching for opponent…"
-	ConnErrorLabel    = "Connection error. Press Esc to go back."
+	ConnErrorLabel    = "Connection error. Please try again later."
 
 	fadeDuration = 30
 	travelTicks  = 90
 	spawnAt      = travelTicks / 2
+
+	// searchContentWidth is the width of the animation strip and the most the
+	// status text may take before it wraps, so the panel never has to grow.
+	searchContentWidth = 360
 )
+
+// searchElapsedColor is light enough to read on the panel's blue background.
+var searchElapsedColor = ui.RGBFromHex("D3DEEA")
 
 // searchOppUnitColors is the palette used to tint the unit silhouettes
 // animated across the search screen.
@@ -75,7 +82,7 @@ func (a *unitAnim) init(containerW, containerH float64) {
 	ih := float64(a.img.Bounds().Dy())
 
 	a.tick = 0
-	a.alpha = 1
+	a.alpha = 0
 	a.startX = -iw
 	a.endX = containerW
 	a.x = a.startX
@@ -93,17 +100,30 @@ func (a *unitAnim) update() bool {
 	progress := float64(a.tick) / float64(travelTicks)
 	a.x = a.startX + (a.endX-a.startX)*progress
 
+	// Fade in while entering and fade out while leaving, so a unit never
+	// pops in or out at the edge of the strip.
 	fadeStart := travelTicks - fadeDuration
-	if a.tick >= fadeStart {
+	switch {
+	case a.tick < fadeDuration:
+		a.alpha = float32(a.tick) / float32(fadeDuration)
+	case a.tick >= fadeStart:
 		a.alpha = 1 - float32(a.tick-fadeStart)/float32(fadeDuration)
+	default:
+		a.alpha = 1
 	}
 
 	return a.tick >= travelTicks
 }
 
-// draw renders the unit onto screen offset by containerRect's origin.
+// draw renders the unit offset by containerRect's origin, clipped to
+// containerRect: a unit entering or leaving is cut at the strip's edge
+// instead of being drawn over the panel border or the backdrop.
 func (a *unitAnim) draw(screen *ebiten.Image, containerRect stdImage.Rectangle) {
 	if a.img == nil {
+		return
+	}
+	clip, ok := screen.SubImage(containerRect).(*ebiten.Image)
+	if !ok {
 		return
 	}
 	op := &ebiten.DrawImageOptions{}
@@ -112,7 +132,7 @@ func (a *unitAnim) draw(screen *ebiten.Image, containerRect stdImage.Rectangle) 
 		float64(containerRect.Min.X)+a.x,
 		float64(containerRect.Min.Y)+a.centerY,
 	)
-	screen.DrawImage(a.img, op)
+	clip.DrawImage(a.img, op)
 }
 
 // SearchScreen is the matchmaking screen shown while the client waits for an opponent.
@@ -128,6 +148,9 @@ type SearchScreen struct {
 	tick            int
 	units           []*unitAnim
 	animReady       bool
+	// cancelRequested is set by the Cancel button; Update then leaves the
+	// screen the same way as Esc.
+	cancelRequested bool
 }
 
 // NewSearchScreen creates a SearchScreen and initiates a server connection.
@@ -143,20 +166,24 @@ func NewSearchScreen(ctx *game.Context, prevScreen *MainScreen) *SearchScreen {
 
 	panel := ui.NewPanel(SearchingOppLabel)
 
+	// The strip spans the content width; units are drawn clipped to it.
 	animPlaceholder := widget.NewContainer(
 		widget.ContainerOpts.Layout(widget.NewAnchorLayout()),
 		widget.ContainerOpts.WidgetOpts(
 			widget.WidgetOpts.LayoutData(widget.RowLayoutData{
-				Position: widget.RowLayoutPositionCenter,
+				Stretch: true,
 			}),
-			widget.WidgetOpts.MinSize(300, 128),
+			widget.WidgetOpts.MinSize(searchContentWidth, 128),
 		),
 	)
 
+	// The status wraps instead of overflowing the panel when a long message
+	// (an error) replaces the short one the panel was laid out with.
 	statusTF := ui.TextFace(25)
 	statusLbl := widget.NewText(
 		widget.TextOpts.Text(ConnectingLabel, &statusTF, colornames.Lightgray),
 		widget.TextOpts.Position(widget.TextPositionCenter, widget.TextPositionCenter),
+		widget.TextOpts.MaxWidth(searchContentWidth),
 		widget.TextOpts.WidgetOpts(
 			widget.WidgetOpts.LayoutData(widget.RowLayoutData{
 				Position: widget.RowLayoutPositionCenter,
@@ -167,7 +194,7 @@ func NewSearchScreen(ctx *game.Context, prevScreen *MainScreen) *SearchScreen {
 
 	elapsedTF := ui.TextFace(15)
 	elapsedLbl := widget.NewText(
-		widget.TextOpts.Text("elapsed: 0s", &elapsedTF, colornames.Gray),
+		widget.TextOpts.Text("Elapsed: 0s", &elapsedTF, searchElapsedColor),
 		widget.TextOpts.Position(widget.TextPositionCenter, widget.TextPositionCenter),
 		widget.TextOpts.WidgetOpts(
 			widget.WidgetOpts.LayoutData(widget.RowLayoutData{
@@ -180,6 +207,11 @@ func NewSearchScreen(ctx *game.Context, prevScreen *MainScreen) *SearchScreen {
 	panel.AddContent(animPlaceholder)
 	panel.AddContent(statusLbl)
 	panel.AddContent(elapsedLbl)
+
+	panel.CenterControls()
+	panel.AddControl(ui.SecondaryButton("Cancel", 14, func(_ *widget.ButtonClickedEventArgs) {
+		s.cancelRequested = true
+	}))
 
 	s.ui = &ebitenui.UI{Container: panel.Build()}
 	s.statusLbl = statusLbl
@@ -204,7 +236,7 @@ func (s *SearchScreen) Update(_ *game.Game) (game.Screen, error) {
 		s.updateUnits()
 	}
 
-	s.elapsedLbl.Label = fmt.Sprintf("elapsed: %ds", s.tick/60)
+	s.elapsedLbl.Label = fmt.Sprintf("Elapsed: %ds", s.tick/60)
 
 	server := s.serverCl.Get()
 
@@ -212,13 +244,13 @@ func (s *SearchScreen) Update(_ *game.Game) (game.Screen, error) {
 		server.Send(ws.OutMessage{
 			Action: ws.NewGameAction,
 		})
-		s.statusLbl.Label = SearchingOppLabel
+		s.setStatus(SearchingOppLabel)
 	}
 	if server.Status() == ws.StatusError {
-		s.statusLbl.Label = ConnErrorLabel
+		s.setStatus(ConnErrorLabel)
 	}
 
-	if inpututil.IsKeyJustPressed(ebiten.KeyEscape) {
+	if s.cancelRequested || inpututil.IsKeyJustPressed(ebiten.KeyEscape) {
 		if server.Status() == ws.StatusConnected {
 			server.Send(ws.OutMessage{
 				Action: "cancel_match",
@@ -256,6 +288,16 @@ func (s *SearchScreen) Draw(screen *ebiten.Image) {
 // Resize updates the backdrop dimensions when the window is resized.
 func (s *SearchScreen) Resize(width, height int) {
 	s.bg.Resize(width, height)
+}
+
+// setStatus changes the status message and re-lays the panel out, since a
+// longer message may wrap onto more lines.
+func (s *SearchScreen) setStatus(label string) {
+	if s.statusLbl.Label == label {
+		return
+	}
+	s.statusLbl.Label = label
+	s.ui.Container.RequestRelayout()
 }
 
 // spawnUnit initialises a new unitAnim from the current placeholder bounds and appends it to the active list.
@@ -300,7 +342,7 @@ func (s *SearchScreen) handleMessage(msg ws.InMessage) game.Screen {
 
 	switch msg.Action {
 	case ws.SearchingOppAction:
-		s.statusLbl.Label = SearchingOppLabel
+		s.setStatus(SearchingOppLabel)
 	case ws.NewGameAction:
 		var data ds.NewGamePayload
 		err := json.Unmarshal(msg.Data, &data)
@@ -320,7 +362,7 @@ func (s *SearchScreen) handleMessage(msg ws.InMessage) game.Screen {
 	case ws.ErrorAction:
 		var e ds.ErrorResponse
 		_ = json.Unmarshal(msg.Data, &e)
-		s.statusLbl.Label = "Error: " + e.Message
+		s.setStatus("Error: " + e.Message)
 	}
 	return nil
 }

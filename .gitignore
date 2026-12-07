@@ -7,3 +7,4 @@ protocol_log.txt
 .config.yaml
 bin/*
 tmp/*
+.claude/

@@ -9,8 +9,10 @@ import (
 
 	"github.com/ebitenui/ebitenui/image"
 	"github.com/ebitenui/ebitenui/widget"
+	game "github.com/goplease-game/client"
 	"github.com/goplease-game/client/config"
 	"github.com/goplease-game/client/tutorial"
+	"github.com/hajimehoshi/ebiten/v2"
 )
 
 func (s *Screen) setupTutorial() {
@@ -64,8 +66,14 @@ func (s *Screen) applyTutorialStep(step tutorial.Step) {
 			s.queuePanelRef.SetBackgroundImage(tutorialHighlightImage(unitPanelBgColor))
 		}
 	case tutorial.HighlightAbilityPanel:
-		if s.abilityPanelRef != nil {
-			s.abilityPanelRef.SetBackgroundImage(tutorialHighlightImage(footerBgColor))
+		// The ability cards only, not the Move button beside them.
+		if s.abilityCardsRef != nil {
+			s.abilityCardsRef.SetBackgroundImage(tutorialHighlightImage(abilitiesPanelBgColor))
+		}
+	case tutorial.HighlightMoveButton:
+		if s.moveButtonRef != nil {
+			// The gold frame takes the place of the button's own border.
+			s.moveButtonRef.SetBackgroundImage(tutorialHighlightImage(s.moveButtonBgColor))
 		}
 	case tutorial.HighlightEndTurn:
 		if img := s.nextActionButtonImage(); img != nil {
@@ -92,8 +100,11 @@ func (s *Screen) clearTutorialHighlights() {
 	if s.queuePanelRef != nil {
 		s.queuePanelRef.SetBackgroundImage(image.NewNineSliceColor(unitPanelBgColor))
 	}
-	if s.abilityPanelRef != nil {
-		s.abilityPanelRef.SetBackgroundImage(image.NewNineSliceColor(footerBgColor))
+	if s.abilityCardsRef != nil {
+		s.abilityCardsRef.SetBackgroundImage(image.NewNineSliceColor(abilitiesPanelBgColor))
+	}
+	if s.moveButtonRef != nil {
+		s.moveButtonRef.SetBackgroundImage(moveButtonImage(s.moveButtonBgColor))
 	}
 	if img := s.nextActionButtonImage(); img != nil && !s.endTurnBtnPulseActive {
 		img.Idle = endTurnBtnIdle()
@@ -125,11 +136,37 @@ func markTutorialCompleted(name string) {
 	}
 }
 
+// expandTutorialKeys replaces key placeholders in a tutorial message with the
+// player's current bindings, e.g. "{key:move}" becomes "[M]", so the text
+// stays right after a key is rebound. An unbound key shows as "[None]".
+func expandTutorialKeys(msg string, kb *config.Keybindings) string {
+	if kb == nil {
+		kb = &config.Keybindings{}
+	}
+	if !strings.Contains(msg, "{key:") {
+		return msg
+	}
+	return strings.NewReplacer(
+		"{key:move}", tutorialKeyLabel(kb.Move),
+		"{key:end_turn}", tutorialKeyLabel(kb.EndTurn),
+	).Replace(msg)
+}
+
+func tutorialKeyLabel(k *ebiten.Key) string {
+	if k == nil || *k < 0 {
+		return "[None]"
+	}
+	return "[" + game.ConvertKeyName(*k) + "]"
+}
+
+// tutorialHighlightBorder is the width of the tutorial's gold frame.
+const tutorialHighlightBorder = 3
+
 func tutorialHighlightImage(fill color.Color) *image.NineSlice {
 	return image.NewBorderedNineSliceColor(
 		fill,
 		color.NRGBA{0xff, 0xd2, 0x4a, 0xff},
-		3,
+		tutorialHighlightBorder,
 	)
 }
 

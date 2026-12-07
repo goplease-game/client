@@ -17,7 +17,6 @@ import (
 	"github.com/goplease-game/client/ws"
 	"github.com/goplease-game/game-server/ability"
 	"github.com/hajimehoshi/ebiten/v2"
-	"github.com/hajimehoshi/ebiten/v2/inpututil"
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
 	"github.com/hajimehoshi/ebiten/v2/vector"
 	"golang.org/x/image/colornames"
@@ -64,6 +63,18 @@ type Screen struct {
 	headerRef     *widget.Container
 	footerRef     *widget.Container
 	queuePanelRef *widget.Container
+
+	// deployIdleTicks counts ticks spent in the deploy phase without the
+	// player deploying; deployReminderOn is set while the hand panel blinks
+	// because of it. handDragging is set while a unit card is being dragged.
+	// deployInput notices the player's input, which restarts the idle count.
+	deployIdleTicks  int
+	deployReminderOn bool
+	handDragging     bool
+	deployInput      inputActivity
+	// hoveredHandCard is the hand card under the cursor; the deploy reminder
+	// leaves its hover colour alone.
+	hoveredHandCard *widget.Container
 	unitPanelRef  *widget.Container
 	statusBarRef  *widget.Container
 	nextActionBtn *widget.Button
@@ -72,7 +83,10 @@ type Screen struct {
 
 	// Ability targeting state.
 	abilityPanelRef            *widget.Container
+	abilityCardsRef            *widget.Container // the ability cards' panel inside abilityPanelRef
 	abilityPanelIn             bool
+	moveButtonRef              *widget.Container // Move button in the ability panel, nil when hidden
+	moveButtonBgColor          color.Color
 	abilityHighlightCells      []ds.HexCoord // hex coords currently highlighted for ability range
 	selectedAbility            *ability.Ability
 	blastCenter                *ds.HexCoord // hovered target of an area ability, nil when none
@@ -134,11 +148,27 @@ type Screen struct {
 	menuOverlayRef  *widget.Container
 	menuVisible     bool
 	gameOverVisible bool
+	// exitGame closes the game on the next Update, from the menu's Exit game.
+	exitGame bool
 
 	maxPhantomAPPerUnitPerTurn int
 
 	OnExitScreen    func() game.Screen
 	OnRestartScreen func() game.Screen
+
+	// OnShowUnitDetails opens the details window of unit u in gameUI over a
+	// screen of the given size and returns a func that closes it. onClose
+	// runs once the window is gone, however it was closed. nil leaves the
+	// arena without details windows.
+	OnShowUnitDetails func(u *ds.Unit, gameUI *ebitenui.UI, screenW, screenH int, onClose func()) (closeWindow func())
+
+	// detailsUI holds the unit details window, above everything else.
+	detailsUI *ebitenui.UI
+	// closeUnitDetails closes the open details window; nil while none is open.
+	closeUnitDetails func()
+	// ignoreClickRelease skips the release of the click that closed the
+	// details window, so it does not also act on the board under it.
+	ignoreClickRelease bool
 
 	// PlayerName is the signed-in user's name, "" for a guest. The game
 	// server names players generically, so it comes from the client.
@@ -219,64 +249,24 @@ done:
 
 	tutorialWasVisible := s.tutorialOverlay != nil && s.tutorialOverlay.IsVisible()
 
+	// The tutorial and the game over window go over a unit details window.
+	if s.unitDetailsOpen() && (tutorialWasVisible || s.gameOverVisible) {
+		s.closeUnitDetails()
+	}
+	detailsWasOpen := s.unitDetailsOpen()
+	inputBlocked := tutorialWasVisible || detailsWasOpen
+
 	s.updateDelayedActions()
 	s.updateNewRoundBanner()
 	s.updateFloatingTexts()
 
-	for slot, as := range s.abilitySlots {
-		if game.KeyJustPressed(abilityKeyForSlot(slot)) {
-			s.activateAbilitySlot(as.ability, as.card, as.bgColor, as.iconGraphic)
-			break
-		}
-	}
-
-	// Handle hex cell clicks manually since HexCellWidget uses custom hit testing.
-	if !tutorialWasVisible && inpututil.IsMouseButtonJustReleased(ebiten.MouseButtonLeft) {
-		mx, my := ebiten.CursorPosition()
-		hit := false
-		for coord, cell := range s.boardCellWidgets {
-			if cell.HitTest(mx, my) {
-				s.onCellClicked(coord)
-				hit = true
-				break
-			}
-		}
-		// If the click missed every board cell (e.g. landed on empty board space)
-		// while a unit was selected for movement, cancel the selection — clicking
-		// anywhere outside the reachable cells should deselect, not just clicking
-		// another cell.
-		if !hit && s.selectedUnitID != "" {
-			u := s.unitByID(s.selectedUnitID)
-			s.deselectUnit()
-			s.showAbilityPanel(u)
-		}
-	}
-
-	if !tutorialWasVisible && inpututil.IsKeyJustPressed(ebiten.KeyEscape) {
-		if s.selectedAbility != nil {
-			s.cancelAbilitySelection()
-		} else {
-			s.toggleGameMenu()
-		}
-	}
-
-	if game.KeyJustPressed(keys.ShowGameLog) {
-		s.toggleGameLog()
-	}
-
-	if game.KeyJustPressed(keys.EndTurn) {
-		s.endTurn()
-	}
-
-	if !tutorialWasVisible && game.KeyJustPressed(keys.Move) {
-		if u := s.unitByID(s.activeUnitID); u != nil {
-			s.onMoveButtonClicked(u)
-		}
-	}
+	s.handleBoardClick(inputBlocked)
+	s.handleHotkeys(keys, tutorialWasVisible, detailsWasOpen)
 
 	s.showCellCoordinates = game.KeyPressed(keys.ShowCoordinates)
 
 	s.updatePulse()
+	s.updateDeployReminder()
 	s.updateBlastPreview()
 	s.updateDropZoneAnim()
 	s.updateMoveAnimations()
@@ -286,14 +276,7 @@ done:
 		s.tutorialOverlay.UI.Update()
 	}
 
-	if !tutorialWasVisible {
-		if s.gameOverVisible {
-			s.gameOverUI.Update()
-		} else if s.menuVisible {
-			s.menuUI.Update()
-		}
-		s.ui.Update()
-	}
+	s.updateUIs(tutorialWasVisible, detailsWasOpen)
 
 	if s.infoPanelUnit != nil && s.infoPanelDirty {
 		s.showInfoPanel(s.buildUnitInfoPanel(s.infoPanelUnit))
@@ -302,6 +285,9 @@ done:
 
 	s.boardMotes.Update()
 
+	if s.exitGame {
+		return nil, ebiten.Termination
+	}
 	if s.nextScreen != nil {
 		return s.nextScreen, nil
 	}
@@ -326,6 +312,7 @@ func (s *Screen) Draw(screen *ebiten.Image) {
 	}
 
 	if s.tutorialOverlay != nil && s.tutorialOverlay.IsVisible() {
+		s.drawTutorialBackdrop(screen)
 		s.tutorialOverlay.UI.Draw(screen)
 	}
 
@@ -378,6 +365,10 @@ func (s *Screen) Draw(screen *ebiten.Image) {
 		screen.DrawImage(d.img, d.op)
 	}
 	s.pendingDrawOps = nil
+
+	if s.unitDetailsOpen() {
+		s.detailsUI.Draw(screen)
+	}
 }
 
 // Resize updates the backdrop dimensions when the screen or window is resized.
@@ -668,6 +659,10 @@ func (s *Screen) drawOnTop(img *ebiten.Image, op *ebiten.DrawImageOptions) {
 	s.pendingDrawOps = append(s.pendingDrawOps, pendingDrawOp{img: img, op: op})
 }
 
+// cellCoordinatesAlpha keeps the cell coordinates dim, so they don't compete
+// with the units and highlights on the board.
+const cellCoordinatesAlpha = 0.45
+
 func (s *Screen) drawCellCoordinates(screen *ebiten.Image) {
 	for coord, w := range s.boardCellWidgets {
 		rect := w.GetWidget().Rect
@@ -679,6 +674,7 @@ func (s *Screen) drawCellCoordinates(screen *ebiten.Image) {
 
 		op := &text.DrawOptions{}
 		op.ColorScale.ScaleWithColor(colornames.Black)
+		op.ColorScale.ScaleAlpha(cellCoordinatesAlpha)
 		op.GeoM.Translate(centerX-16, centerY-6)
 
 		text.Draw(screen, coord.String(), face, op)

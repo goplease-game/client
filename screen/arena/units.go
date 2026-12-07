@@ -59,6 +59,9 @@ func (s *Screen) buildUnitCard(u *ds.Unit) *widget.Container {
 		dndUnit:   &dndUnit{unit: u},
 		safeCells: s.dropZoneCells,
 		canDrag:   func() bool { return s.ready && !s.unitPlacedThisTurn },
+		// The deploy reminder stays quiet while the player drags a unit.
+		onDragStart: s.onHandDragStart,
+		onDragEnd:   s.onHandDragEnd,
 	}
 
 	var refs UnitCardRefs
@@ -71,11 +74,15 @@ func (s *Screen) buildUnitCard(u *ds.Unit) *widget.Container {
 			widget.WidgetOpts.MinSize(unitCardSize, unitCardSize),
 			widget.WidgetOpts.CursorEnterHandler(func(_ *widget.WidgetCursorEnterEventArgs) {
 				sfx.Play(unitHoverSound)
+				s.hoveredHandCard = card
 				card.SetBackgroundImage(image.NewNineSliceColor(unitCardHoverBgColor))
 				refs.Icon.Image = refs.HoverIcon
 			}),
 			widget.WidgetOpts.CursorExitHandler(func(_ *widget.WidgetCursorExitEventArgs) {
-				card.SetBackgroundImage(image.NewNineSliceColor(unitCardBgColor))
+				if s.hoveredHandCard == card {
+					s.hoveredHandCard = nil
+				}
+				card.SetBackgroundImage(image.NewNineSliceColor(s.handCardBgColor()))
 				refs.Icon.Image = refs.NormIcon
 			}),
 			widget.WidgetOpts.EnableDragAndDrop(widget.NewDragAndDrop(
@@ -206,7 +213,9 @@ func (s *Screen) buildQueueCard(u *ds.Unit, isActive bool) *widget.Container {
 		widget.WidgetOpts.MinSize(unitCardSize, unitCardSize),
 		widget.WidgetOpts.MouseButtonPressedHandler(func(args *widget.WidgetMouseButtonPressedEventArgs) {
 			if args.Button == ebiten.MouseButtonLeft {
-				if unit := s.unitByID(u.ID); unit != nil {
+				if unit := s.unitByID(u.ID); s.isDetailsTarget(unit) {
+					s.showUnitDetails(unit)
+				} else if unit != nil {
 					s.infoPanelUnit = unit
 					s.showInfoPanel(s.buildUnitInfoPanel(unit))
 				}

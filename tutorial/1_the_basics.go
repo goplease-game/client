@@ -35,7 +35,7 @@ var Basics = Chapter{
 			Anchor:     AnchorBottomCenter,
 		},
 		{
-			Message:    "Active abilities cost 1 AP (Action Point) to use. Each unit gets 1 AP per turn — some abilities can grant more.",
+			Message:    "Active abilities cost 1 Action Point (AP) to use. Each unit gets 1 AP per turn — some abilities can grant more.",
 			ButtonText: "Next",
 			Anchor:     AnchorBottomCenter,
 		},
@@ -45,23 +45,31 @@ var Basics = Chapter{
 			Anchor:     AnchorBottomCenter,
 		},
 		{
-			Message:    "Each unit also has MP (Movement Points) — how many tiles it can move per turn. Each step costs 1 MP. You can split movement across multiple actions.",
+			Message:    "Each unit also has Movement Points (MP) — how many tiles it can move per turn. Each step costs 1 MP.",
 			ButtonText: "Next",
 			Anchor:     AnchorBottomCenter,
 		},
 		{
-			Message:    "If active unit can move this turn, you'll see a Move icon on its card. [@pic:walk_o.png;32x32]",
+			Message:    "This is the Move button, to the left of the abilities. The number in its corner is how many MP the active unit has left; when the unit can't move, the button is greyed out.",
 			ButtonText: "Next",
+			Highlight:  HighlightMoveButton,
 			Anchor:     AnchorBottomCenter,
 		},
 		{
-			Message:    "To move, click a unit on the board or press [M] — reachable cells will light up. Click any highlighted cell to move there.",
-			ButtonText: "Next",
+			Message:    "To move, click the Move button or your unit on the board, or press {key:move} — reachable cells will light up. Click any of them to move there. Try it now!",
+			ButtonText: "Try it",
 			Anchor:     AnchorBottomCenter,
 		},
 		{
-			Message:    "You can move and use abilities in any order.",
+			Message:    "Nice move! You can move and use abilities in any order, and split your MP across several moves.",
 			ButtonText: "Next",
+			Anchor:     AnchorBottomCenter,
+			WaitFor:    TriggerUnitMoved,
+		},
+		{
+			Message:    "When the unit is done, click the highlighted button or press {key:end_turn} to end its turn. You don't have to spend all of its MP and AP first.",
+			ButtonText: "Next",
+			Highlight:  HighlightEndTurn,
 			Anchor:     AnchorBottomCenter,
 		},
 		{
