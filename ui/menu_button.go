@@ -54,5 +54,15 @@ func MenuButton(text string, size float64, onEnter, onExit func(), clickHandler 
 		}),
 	)
 
+	// Keep the button the size it has with the hover text, hovered or not:
+	// a menu laid out again while the cursor is over a button must not grow
+	// and shift. Validate builds the button's text to measure it with; the
+	// screen validates the button again when it is added.
+	button.Validate()
+	button.Text().SetFace(&tfHover)
+	w, h := button.PreferredSize()
+	button.Text().SetFace(&tf)
+	button.GetWidget().MinWidth, button.GetWidget().MinHeight = w, h
+
 	return button
 }
