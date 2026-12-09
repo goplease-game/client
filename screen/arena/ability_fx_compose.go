@@ -168,6 +168,7 @@ func playTranslocationFx(s *Screen, unit *ds.Unit, target ds.HexCoord, _ func())
 	opp := s.unitAtCoord(target)
 	if opp == nil {
 		log.Fatalf("invalid target for translocation, no unit at %s", target)
+		return
 	}
 
 	from := unit.Pos

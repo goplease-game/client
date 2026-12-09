@@ -146,6 +146,7 @@ func (s *Screen) handlePlayUnit(data json.RawMessage) {
 	unit := s.unitByID(payload.UnitID)
 	if unit == nil {
 		log.Fatal("handlePlayUnit: unit not found:", payload.UnitID)
+		return
 	}
 
 	if s.unitPanelIn {
