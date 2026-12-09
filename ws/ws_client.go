@@ -3,6 +3,7 @@ package ws
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"net/url"
@@ -12,12 +13,18 @@ import (
 
 	"github.com/coder/websocket"
 	"github.com/goplease-game/client/config"
+	contentclient "github.com/goplease-game/client/content-client"
 )
 
 const (
 	pingInterval = time.Second * 30
 	dialTimeout  = time.Second * 10
 	pingTimeout  = time.Second * 5
+
+	// readLimit is the largest message the client accepts. The match stats
+	// sent when a match ends carry both parties and outgrow the library's
+	// 32 KiB default; a bigger message drops the connection.
+	readLimit = 1 << 20
 )
 
 const playPath = "play/"
@@ -38,6 +45,9 @@ type WSClient struct { //nolint:revive
 	msgLogger *log.Logger
 
 	tickets TicketFunc
+	// guestWarning is set when a signed-in player ends up connected as a
+	// guest; see GuestWarning. Guarded by mu.
+	guestWarning string
 }
 
 // TicketFunc returns a game ticket for a signed-in user, or "" for a guest.
@@ -127,6 +137,14 @@ func (c *WSClient) Send(v OutMessage) {
 // Disconnect closes the connection gracefully.
 func (c *WSClient) Disconnect() { c.close() }
 
+// GuestWarning tells why a signed-in player was connected as a guest, or
+// returns "" when the connection is the one they expect.
+func (c *WSClient) GuestWarning() string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.guestWarning
+}
+
 // dial establishes the WebSocket connection, retrying with backoff on
 // failure, then starts the read and write loops once connected.
 func (c *WSClient) dial(playerID string) {
@@ -152,6 +170,8 @@ func (c *WSClient) dial(playerID string) {
 		return
 	}
 
+	conn.SetReadLimit(readLimit)
+
 	c.mu.Lock()
 	c.conn = conn
 	c.status = StatusConnected
@@ -171,6 +191,7 @@ func (c *WSClient) ticket(ctx context.Context) string {
 	}
 
 	t, err := c.tickets(ctx)
+	c.setGuestWarning(ticketWarning(err))
 	if err != nil {
 		log.Printf("[ws] connecting as guest: %v", err)
 		return ""
@@ -179,8 +200,28 @@ func (c *WSClient) ticket(ctx context.Context) string {
 	return t
 }
 
-// logConnected reports who the game server took us for.
-func logConnected(data json.RawMessage) {
+// ticketWarning explains to a signed-in player why they could not get a
+// game ticket and play as a guest; "" when there is nothing to explain.
+func ticketWarning(err error) string {
+	switch {
+	case err == nil:
+		return ""
+	case errors.Is(err, contentclient.ErrUnauthorized):
+		return "Your session has expired, so you play as a guest. Log in again to play under your name."
+	default:
+		return "Could not confirm your sign-in with the account server, so you play as a guest."
+	}
+}
+
+func (c *WSClient) setGuestWarning(warning string) {
+	c.mu.Lock()
+	c.guestWarning = warning
+	c.mu.Unlock()
+}
+
+// handleConnected reports who the game server took us for and remembers
+// when it did not accept the game ticket.
+func (c *WSClient) handleConnected(data json.RawMessage) {
 	var info struct {
 		PlayerID  string `json:"player_id"`
 		Username  string `json:"username"`
@@ -192,6 +233,7 @@ func logConnected(data json.RawMessage) {
 
 	switch {
 	case info.AuthError != "":
+		c.setGuestWarning("The game server did not accept your sign-in, so you play as a guest.")
 		log.Printf("[ws] game ticket rejected, playing as guest %s: %s", info.PlayerID, info.AuthError)
 	case info.Username != "":
 		log.Printf("[ws] playing as %s (player %s)", info.Username, info.PlayerID)
@@ -224,7 +266,7 @@ func (c *WSClient) readLoop(conn *websocket.Conn) {
 			continue
 		}
 		if msg.Action == ConnectedAction {
-			logConnected(msg.Data)
+			c.handleConnected(msg.Data)
 		}
 		select {
 		case c.inbox <- msg:

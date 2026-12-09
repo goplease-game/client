@@ -15,6 +15,10 @@ type GameSnapshot struct {
 
 	MaxPhantomAPPerUnitPerTurn int `json:"max_phantom_ap_per_unit_per_turn"`
 
+	// RejoinToken gets the player back into an online match after the
+	// connection drops; "" in practice.
+	RejoinToken string `json:"rejoin_token,omitempty"`
+
 	Tutorial tutorial.Chapter
 }
 
@@ -29,6 +33,17 @@ type NewGamePayload struct {
 	TurnTimeSeconds            int     `json:"turn_time_seconds"` // 0 = no timer
 	MaxPhantomAPPerUnitPerTurn int     `json:"max_phantom_ap_per_unit_per_turn"`
 	Round                      int     `json:"round"`
+	// ActiveUnitID is the unit whose turn it is, when rejoining a match in play.
+	ActiveUnitID string `json:"active_unit_id,omitempty"`
+	// RejoinToken is the secret key to get back into this match.
+	RejoinToken string `json:"rejoin_token,omitempty"`
+}
+
+// RejoinMatchPayload asks the server to get back into a match, or, with
+// Abandon, to leave it and lose.
+type RejoinMatchPayload struct {
+	Token   string `json:"token"`
+	Abandon bool   `json:"abandon,omitempty"`
 }
 
 // ErrorResponse is sent to the client to report an error condition.

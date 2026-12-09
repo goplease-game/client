@@ -243,15 +243,7 @@ func (s *WaitForFriendScreen) handleMessage(msg ws.InMessage) game.Screen {
 		if err != nil {
 			log.Fatalf("[wait_friend] unmarshal new game: %v", err)
 		}
-		snap := ds.GameSnapshot{
-			ArenaID:                    data.ArenaID,
-			Board:                      data.Board,
-			Player:                     *data.Player,
-			OpponentName:               data.Opponent,
-			Round:                      1,
-			TurnTimeSeconds:            data.TurnTimeSeconds,
-			MaxPhantomAPPerUnitPerTurn: data.MaxPhantomAPPerUnitPerTurn,
-		}
+		snap := onlineSnapshot(data)
 		return NewArenaScreen(s.ctx, snap, nil)
 
 	case ws.ErrorAction:
@@ -446,15 +438,7 @@ func (s *JoinFriendScreen) handleMessage(msg ws.InMessage) game.Screen {
 		if err != nil {
 			log.Fatalf("[join_friend] unmarshal new game: %v", err)
 		}
-		snap := ds.GameSnapshot{
-			ArenaID:                    data.ArenaID,
-			Board:                      data.Board,
-			Player:                     *data.Player,
-			OpponentName:               data.Opponent,
-			Round:                      1,
-			TurnTimeSeconds:            data.TurnTimeSeconds,
-			MaxPhantomAPPerUnitPerTurn: data.MaxPhantomAPPerUnitPerTurn,
-		}
+		snap := onlineSnapshot(data)
 		return NewArenaScreen(s.ctx, snap, nil)
 
 	case ws.FriendRoomNotFoundAction:

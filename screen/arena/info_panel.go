@@ -62,6 +62,11 @@ func (s *Screen) createInfoPanel() *widget.Container {
 		)),
 	)
 
+	// Hidden until there is a unit to show: refreshBoardPadding keeps room
+	// for the left panel while either of its panels is visible, and an
+	// empty but visible card would keep the board from centering.
+	panel.GetWidget().SetVisibility(widget.Visibility_Hide)
+
 	return panel
 }
 
@@ -400,6 +405,13 @@ func (s *Screen) refreshBoardPadding() {
 			Bottom: footerH + statusH,
 			Left:   leftPad,
 		},
+	}
+
+	// New LayoutData takes effect only on the next layout pass, so ask for
+	// one: otherwise the board stays where it was until something else
+	// triggers a relayout.
+	if s.ui != nil {
+		s.ui.Container.RequestRelayout()
 	}
 }
 

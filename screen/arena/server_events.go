@@ -25,7 +25,7 @@ func (s *Screen) handleServerMessage(msg ws.InMessage) {
 	switch msg.Action {
 	case ws.ErrorAction:
 		s.handleServerError(msg.Data)
-	case ws.YouWin, ws.YouLose, ws.OpponentSurrendered:
+	case ws.YouWin, ws.YouLose, ws.OpponentSurrendered, ws.OppDisconnectedAction:
 		s.handleGameOver(msg)
 	case ws.PlaceUnitAction:
 		s.handlePlaceUnit()
@@ -98,11 +98,26 @@ func (s *Screen) handleGameOver(msg ws.InMessage) {
 		log.Fatal("handleGameOver unmarshal:", err)
 	}
 
+	s.matchOver = true
+	s.stopTurnTimer()
+	if s.OnMatchOver != nil {
+		s.OnMatchOver()
+	}
+
+	// The player left the match: no results, straight where they went.
+	if s.leavingTo != nil {
+		s.finishLeaving(s.leavingTo.next)
+		return
+	}
+
 	switch msg.Action {
-	case ws.YouWin, ws.OpponentSurrendered:
+	case ws.YouWin, ws.OpponentSurrendered, ws.OppDisconnectedAction:
 		var explain string
-		if msg.Action == ws.OpponentSurrendered {
+		switch msg.Action {
+		case ws.OpponentSurrendered:
 			explain = "Your opponent surrendered"
+		case ws.OppDisconnectedAction:
+			explain = "Your opponent left the game"
 		}
 		s.showGameOverOverlay(true, explain, &stats, s.player.ID)
 	case ws.YouLose:
@@ -140,6 +155,7 @@ func (s *Screen) handlePlayUnit(data json.RawMessage) {
 
 	unit.CurrentAP = unit.BaseAP
 	unit.PhantomAPUsedThisTurn = 0
+
 
 	s.activeUnitID = payload.UnitID
 	s.deselectUnit()

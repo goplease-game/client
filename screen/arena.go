@@ -1,8 +1,11 @@
 package screen
 
 import (
+	"log"
+
 	"github.com/ebitenui/ebitenui"
 	game "github.com/goplease-game/client"
+	"github.com/goplease-game/client/config"
 	"github.com/goplease-game/client/ds"
 	"github.com/goplease-game/client/screen/arena"
 	"github.com/goplease-game/game-server/party"
@@ -21,9 +24,6 @@ type ArenaScreen struct {
 // for a real match.
 func NewArenaScreen(ctx *game.Context, snap ds.GameSnapshot, practice *party.Party) game.Screen {
 	ar := arena.NewScreen(snap, ctx.Server.Get())
-	if ctx.User != nil {
-		ar.PlayerName = ctx.User.Username()
-	}
 	ar.OnShowUnitDetails = func(u *ds.Unit, gameUI *ebitenui.UI, screenW, screenH int, onClose func()) func() {
 		return openArenaUnitDetails(u, gameUI, screenW, screenH, onClose).close
 	}
@@ -39,6 +39,7 @@ func NewArenaScreen(ctx *game.Context, snap ds.GameSnapshot, practice *party.Par
 		ar.OnRestartScreen = func() game.Screen {
 			return NewSearchScreen(ctx, NewMainScreen(ctx))
 		}
+		watchOnlineMatch(ar, ctx, snap)
 	}
 
 	s := &ArenaScreen{
@@ -46,6 +47,25 @@ func NewArenaScreen(ctx *game.Context, snap ds.GameSnapshot, practice *party.Par
 	}
 
 	return s
+}
+
+// watchOnlineMatch remembers the online match while it lasts, so the player
+// can get back into it after the game is closed, and reconnects to it when
+// the connection drops mid-match.
+func watchOnlineMatch(ar *arena.Screen, ctx *game.Context, snap ds.GameSnapshot) {
+	if snap.RejoinToken == "" {
+		return // a server without rejoin
+	}
+
+	err := config.SetActiveMatch(snap.ArenaID, snap.RejoinToken)
+	if err != nil {
+		log.Printf("remember the active match: %v", err)
+	}
+
+	ar.OnMatchOver = forgetActiveMatch
+	ar.OnConnectionLost = func() game.Screen {
+		return NewRejoinScreen(ctx, snap.RejoinToken, false)
+	}
 }
 
 // Update implements game.Screen by delegating to the underlying arena screen.

@@ -65,6 +65,11 @@ type Config struct {
 	// TutorialsCompleted stores completed tutorial chapter names.
 	TutorialsCompleted []string `yaml:"tutorials_completed"`
 
+	// ActiveMatch is the online match the player is in, kept so they can
+	// get back into it after the connection drops or the game is closed;
+	// nil when not in one. See SetActiveMatch.
+	ActiveMatch *ActiveMatch `yaml:"active_match,omitempty"`
+
 	Keybindings *Keybindings `yaml:"keybindings"`
 
 	DevMode struct {
@@ -72,6 +77,29 @@ type Config struct {
 		MockClient  bool `yaml:"mock_client"`
 		LogProtocol bool `yaml:"log_protocol"`
 	} `yaml:"dev_mode"`
+}
+
+// ActiveMatch identifies an online match the player can rejoin.
+type ActiveMatch struct {
+	ArenaID string `yaml:"arena_id"`
+	// Token is the secret key the game server gave for rejoining.
+	Token string `yaml:"token"`
+}
+
+// SetActiveMatch remembers the online match the player is in and saves the
+// config, so the match can be rejoined even after the game is closed.
+func SetActiveMatch(arenaID, token string) error {
+	Get().ActiveMatch = &ActiveMatch{ArenaID: arenaID, Token: token}
+	return Save()
+}
+
+// ClearActiveMatch forgets the active match once it is over.
+func ClearActiveMatch() error {
+	if Get().ActiveMatch == nil {
+		return nil
+	}
+	Get().ActiveMatch = nil
+	return Save()
 }
 
 // Keybindings defines keyboard shortcuts for game actions.
