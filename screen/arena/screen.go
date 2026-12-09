@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"image/color"
 	"math"
+	"time"
 
 	"github.com/ebitenui/ebitenui"
 	"github.com/ebitenui/ebitenui/image"
@@ -140,6 +141,9 @@ type Screen struct {
 	timerBar        *timerBarState
 	turnTimeSeconds int // 0 = timer disabled
 
+	// presence tracks the player's activity reports and connection.
+	presence presence
+
 	floatingTexts  []*floatingText
 	pendingVisuals *pendingVisuals
 	// pendingDrawOps holds draw operations queued by ProgramFx to be executed in Draw.
@@ -150,11 +154,23 @@ type Screen struct {
 	gameOverVisible bool
 	// exitGame closes the game on the next Update, from the menu's Exit game.
 	exitGame bool
+	// matchOver is set once the server ended the match.
+	matchOver bool
+	// leavingTo is set while a match the player left waits for the
+	// server to confirm the surrender.
+	leavingTo *leaving
 
 	maxPhantomAPPerUnitPerTurn int
 
 	OnExitScreen    func() game.Screen
 	OnRestartScreen func() game.Screen
+
+	// OnMatchOver runs when the match ends, however it ended. nil does nothing.
+	OnMatchOver func()
+	// OnConnectionLost returns the screen to go to when the connection to the
+	// server drops during the match, to get back into it. nil stays in the
+	// arena and reports the connection lost.
+	OnConnectionLost func() game.Screen
 
 	// OnShowUnitDetails opens the details window of unit u in gameUI over a
 	// screen of the given size and returns a func that closes it. onClose
@@ -169,10 +185,6 @@ type Screen struct {
 	// ignoreClickRelease skips the release of the click that closed the
 	// details window, so it does not also act on the board under it.
 	ignoreClickRelease bool
-
-	// PlayerName is the signed-in user's name, "" for a guest. The game
-	// server names players generically, so it comes from the client.
-	PlayerName string
 
 	nextActionHourglass *widget.Graphic
 
@@ -266,7 +278,9 @@ done:
 	s.showCellCoordinates = game.KeyPressed(keys.ShowCoordinates)
 
 	s.updatePulse()
-	s.updateDeployReminder()
+	input := s.playerInputThisTick()
+	s.updateDeployReminder(input)
+	s.updatePresence(input)
 	s.updateBlastPreview()
 	s.updateDropZoneAnim()
 	s.updateMoveAnimations()
@@ -284,6 +298,7 @@ done:
 	}
 
 	s.boardMotes.Update()
+	s.updateLeaving()
 
 	if s.exitGame {
 		return nil, ebiten.Termination
@@ -356,6 +371,10 @@ func (s *Screen) Draw(screen *ebiten.Image) {
 		}
 
 		s.appendLogEntry(logMessage{Text: ""})
+
+		if warning := s.server.GuestWarning(); warning != "" {
+			s.appendLogEntry(logMessage{Time: time.Now(), Kind: "system", Text: warning})
+		}
 	}
 
 	s.drawRoundBanner(screen)
@@ -626,6 +645,19 @@ func (s *Screen) restoreBoardVisuals() {
 
 		w.SetColor(bg)
 		s.buildBoardCard(w, u)
+	}
+
+	s.takeOccupiedDeployCells()
+}
+
+// takeOccupiedDeployCells marks the deploy cells that units of a restored
+// board stand on as taken, so dragging the next unit neither clears them
+// nor drops onto them.
+func (s *Screen) takeOccupiedDeployCells() {
+	for pos, cell := range s.board.Cells {
+		if cell != nil && cell.Unit != nil {
+			s.occupySafeZoneCell(pos, unitCellColor(cell.Unit))
+		}
 	}
 }
 

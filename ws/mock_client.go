@@ -39,10 +39,14 @@ func (m *MockClient) Status() ConnStatus { return m.status }
 // Connect is a no-op for MockClient as the session is already established at construction.
 func (m *MockClient) Connect(_ string) {}
 
-// Disconnect closes the player event channel, terminating the read loop.
+// Disconnect closes the session, which ends the read loop and stops its
+// timers: a timer that fired later would send to a closed channel.
 func (m *MockClient) Disconnect() {
-	close(m.session.P1Events)
+	m.session.Close()
 }
+
+// GuestWarning returns "": practice and scenarios run locally, without signing in.
+func (*MockClient) GuestWarning() string { return "" }
 
 // Send forwards an outbound message to the Session as the player's action.
 func (m *MockClient) Send(msg OutMessage) {

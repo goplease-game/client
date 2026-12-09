@@ -94,9 +94,8 @@ func (s *Screen) playerInputThisTick() bool {
 // updateDeployReminder blinks the hand panel while the player idles in the
 // deploy phase, in every arena game. Any input from the player stops the blink
 // and starts the idle count again, and so do a unit drag and the tutorial
-// overlay.
-func (s *Screen) updateDeployReminder() {
-	input := s.playerInputThisTick()
+// overlay. input tells whether the player used any input this tick.
+func (s *Screen) updateDeployReminder(input bool) {
 	if !s.deployPending() || s.handDragging || s.tutorialOverlay.IsVisible() || input {
 		s.deployIdleTicks = 0
 		s.stopDeployReminder()

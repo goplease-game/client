@@ -13,6 +13,9 @@ type Client interface {
 	Send(v OutMessage)
 	Connect(playerID string)
 	Disconnect()
+	// GuestWarning tells why a signed-in player ended up connected as a
+	// guest, or returns "" when there is nothing to warn about.
+	GuestWarning() string
 }
 
 // InMessage is a message received from the server, with the payload left
@@ -58,6 +61,9 @@ const (
 	ApplyState              Action = "apply_state"
 	NewRound                Action = "new_round"
 	OppDisconnectedAction   Action = "opp_disconnected"
+	ActivityAction          Action = "activity"
+	RejoinMatchAction       Action = "rejoin_match"
+	RejoinFailedAction      Action = "rejoin_failed"
 	CancelMatchAction       Action = "cancel_match"
 	MatchCancelledAction    Action = "match_canceled"
 	Surrender               Action = "surrender"

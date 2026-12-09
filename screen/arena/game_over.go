@@ -298,7 +298,9 @@ func formatDuration(d time.Duration) string {
 func (s *Screen) gameOverBody(stats *server.Stats, localPlayerID string) *widget.Container {
 	you, opp := splitParties(stats, localPlayerID)
 
-	youName := s.PlayerName
+	// The name the game gave the player, as the game log shows it: the
+	// username when the game knows who they are, a guest name otherwise.
+	youName := s.player.Name
 	if youName == "" {
 		youName = "Your party"
 	}

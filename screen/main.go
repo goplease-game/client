@@ -48,6 +48,11 @@ type MainScreen struct {
 	nextScreen game.Screen
 	exit       bool
 	descText   *widget.Text
+	descArea   *widget.Container // the column descText is shown in
+	descShadow *widget.Text      // descText's shadow
+	descBox    *widget.Container // holds descText over its shadow
+	descFor    *widget.Button    // the button the shown description is for
+	descAlpha  float64           // the description's opacity, 0 to 1, while it fades
 	music      *sfx.MusicTrack
 
 	userBarC      *widget.Container
@@ -61,6 +66,12 @@ type MainScreen struct {
 
 	userMenuClose  widget.RemoveWindowFunc
 	userMenuClosed time.Time
+
+	ctx              *game.Context
+	screenW, screenH int
+	// rejoinAsked is set once the player was asked about the match they
+	// are still in, so they are asked once per visit to the menu.
+	rejoinAsked bool
 }
 
 // NewMainScreen creates the main menu screen with Play, Practice, Settings,
@@ -77,6 +88,9 @@ func NewMainScreen(ctx *game.Context) *MainScreen {
 		usr:      ctx.User,
 		bg:       backdrop.RandomOf(backdrop.MainScreen, conf.WindowW, conf.WindowH),
 		music:    mainTune,
+		ctx:      ctx,
+		screenW:  conf.WindowW,
+		screenH:  conf.WindowH,
 	}
 
 	root := widget.NewContainer(
@@ -188,8 +202,14 @@ func (s *MainScreen) Update(_ *game.Game) (game.Screen, error) {
 
 	s.refreshUserBar()
 
+	if !s.rejoinAsked {
+		s.rejoinAsked = true
+		s.askRejoin()
+	}
+
 	s.bg.Update()
 	s.ui.Update()
+	s.updateDescFade()
 
 	if s.nextScreen != nil {
 		next := s.nextScreen
@@ -209,6 +229,36 @@ func (s *MainScreen) Draw(screen *ebiten.Image) {
 // Resize updates the backdrop dimensions when the screen or window is resized.
 func (s *MainScreen) Resize(width, height int) {
 	s.bg.Resize(width, height)
+	s.screenW, s.screenH = width, height
+}
+
+// askRejoin asks a player who is still in an online match (the game was
+// closed or the connection dropped) whether to get back into it. No leaves
+// the match, which the player then loses; closing the question asks again
+// next time.
+func (s *MainScreen) askRejoin() {
+	am := config.Get().ActiveMatch
+	if am == nil || am.Token == "" {
+		return
+	}
+	token := am.Token
+
+	m := &modal{}
+	panel := ui.NewDialog("Match in progress", m.close)
+	panel.AddContent(rosterText("Looks like you are in the middle of a match. Do you want to continue?",
+		16, leaderboardTextColor, widget.TextOpts.MaxWidth(unitConfirmWidth))) //nolint:mnd
+	panel.AddControl(
+		ui.SecondaryButton("Yes", 14, func(_ *widget.ButtonClickedEventArgs) { //nolint:mnd
+			m.close()
+			s.nextScreen = NewRejoinScreen(s.ctx, token, false)
+		}),
+		ui.SecondaryButton("No", 14, func(_ *widget.ButtonClickedEventArgs) { //nolint:mnd
+			m.close()
+			s.nextScreen = NewRejoinScreen(s.ctx, token, true)
+		}),
+	)
+
+	m.open(s.ui, s.screenW, s.screenH, panel.Build(), nil)
 }
 
 // mainMenu builds the title and menu button column shown on the main screen.
@@ -261,25 +311,44 @@ func (s *MainScreen) mainMenu(ctx *game.Context) *widget.Container {
 		),
 	)
 
+	// The description and its shadow: the same text, the shadow see-through
+	// black and shifted down and right, which keeps it readable over any
+	// backdrop. Both are the same size, each padded on the side the other is
+	// shifted to.
 	descTF := ui.TextFace(16)
-	s.descText = widget.NewText(
-		widget.TextOpts.Text("", &descTF, ui.MenuButtonTextColor),
-		widget.TextOpts.Position(widget.TextPositionStart, widget.TextPositionStart),
-		widget.TextOpts.MaxWidth(300),
-	)
+	newDescText := func(c color.Color, padding widget.Insets) *widget.Text {
+		return widget.NewText(
+			widget.TextOpts.Text("", &descTF, c),
+			widget.TextOpts.Position(widget.TextPositionStart, widget.TextPositionStart),
+			widget.TextOpts.MaxWidth(300),
+			widget.TextOpts.Padding(&padding),
+			// Beside a button taller than the text, the text sits in the middle.
+			widget.TextOpts.WidgetOpts(widget.WidgetOpts.LayoutData(widget.AnchorLayoutData{
+				VerticalPosition: widget.AnchorLayoutPositionCenter,
+			})),
+		)
+	}
+	s.descText = newDescText(ui.MenuButtonTextColor, widget.Insets{Right: descShadowOffset, Bottom: descShadowOffset})
+	s.descShadow = newDescText(descShadowColor, widget.Insets{Left: descShadowOffset, Top: descShadowOffset})
 
-	descContainer := widget.NewContainer(
-		widget.ContainerOpts.Layout(widget.NewRowLayout(
-			widget.RowLayoutOpts.Direction(widget.DirectionVertical),
-			widget.RowLayoutOpts.Padding(&widget.Insets{
-				Top: 55,
-			}),
-		)),
+	// The description column has no layout: showDesc puts the text level
+	// with the button the cursor is over.
+	s.descArea = widget.NewContainer(
 		widget.ContainerOpts.WidgetOpts(
 			widget.WidgetOpts.MinSize(250, 100),
+			widget.WidgetOpts.LayoutData(widget.RowLayoutData{
+				Stretch: true,
+			}),
 		),
 	)
-	descContainer.AddChild(s.descText)
+	// The box holds the text over its shadow. Hidden while no description
+	// is shown.
+	s.descBox = widget.NewContainer(
+		widget.ContainerOpts.Layout(widget.NewAnchorLayout()),
+	)
+	s.descBox.AddChild(s.descShadow, s.descText)
+	s.descBox.GetWidget().SetVisibility(widget.Visibility_Hide)
+	s.descArea.AddChild(s.descBox)
 
 	playButton := s.mainMenuButtonWithDesc("PLAY", 30, "Challenge other players online",
 		func(_ *widget.ButtonClickedEventArgs) {
@@ -348,7 +417,7 @@ func (s *MainScreen) mainMenu(ctx *game.Context) *widget.Container {
 	}
 
 	rowC.AddChild(menuC)
-	rowC.AddChild(descContainer)
+	rowC.AddChild(s.descArea)
 
 	c.AddChild(rowC)
 
@@ -356,18 +425,91 @@ func (s *MainScreen) mainMenu(ctx *game.Context) *widget.Container {
 }
 
 // mainMenuButtonWithDesc creates a main menu button (see ui.MenuButton) that
-// shows desc under the menu while the cursor is over it.
+// shows desc beside it while the cursor is over it.
 func (s *MainScreen) mainMenuButtonWithDesc(text string, size float64, desc string, clickHandler widget.ButtonClickedHandlerFunc) *widget.Button {
-	return ui.MenuButton(text, size,
+	var btn *widget.Button
+	btn = ui.MenuButton(text, size,
 		func() {
 			if desc != "" {
-				s.descText.Label = desc
+				s.showDesc(btn, desc)
 			}
 		},
-		func() { s.descText.Label = "" },
+		func() {
+			// The cursor may enter the next button before it leaves this
+			// one: only the button the description is for hides it.
+			if s.descFor == btn {
+				s.descFor = nil // updateDescFade fades it out
+			}
+		},
 		clickHandler,
 	)
+	return btn
 }
+
+// showDesc shows desc just right of btn, its top level with the button's
+// top and at least as tall as the button, so a short description lines up
+// with it on both edges and a longer one runs down from it.
+func (s *MainScreen) showDesc(btn *widget.Button, desc string) {
+	s.descFor = btn
+	s.descText.Label = desc
+	s.descShadow.Label = desc
+
+	b := btn.GetWidget().Rect
+	w, h := s.descBox.PreferredSize()
+	h = max(h, b.Dy())
+	x := b.Max.X + descGap
+	s.descBox.SetLocation(stdImage.Rect(x, b.Min.Y, x+w, b.Min.Y+h))
+	s.descBox.RequestRelayout()
+	s.descBox.GetWidget().SetVisibility(widget.Visibility_Show)
+}
+
+// updateDescFade fades the description in while the cursor is over a
+// button that has one, and out once it leaves. Moving from one such button
+// to another keeps it shown.
+func (s *MainScreen) updateDescFade() {
+	target, dur := 0.0, descFadeOut
+	if s.descFor != nil {
+		target, dur = 1, descFadeIn
+	}
+	if s.descAlpha == target {
+		return
+	}
+
+	step := 1 / (dur.Seconds() * float64(ebiten.TPS()))
+	if s.descAlpha < target {
+		s.descAlpha = min(s.descAlpha+step, target)
+	} else {
+		s.descAlpha = max(s.descAlpha-step, target)
+	}
+
+	s.descText.SetColor(withAlpha(ui.MenuButtonTextColor, s.descAlpha))
+	s.descShadow.SetColor(withAlpha(descShadowColor, s.descAlpha))
+	if s.descAlpha == 0 {
+		s.descBox.GetWidget().SetVisibility(widget.Visibility_Hide)
+	}
+}
+
+// withAlpha returns c with its opacity scaled by a, from 0 to 1.
+func withAlpha(c color.Color, a float64) color.NRGBA {
+	n, _ := color.NRGBAModel.Convert(c).(color.NRGBA)
+	n.A = uint8(float64(n.A) * a)
+	return n
+}
+
+// descShadowColor is a menu description's shadow: black, 25% see-through.
+// descShadowOffset is how far down and right of the text it falls.
+var descShadowColor = color.NRGBA{A: 0xbf}
+
+const (
+	descShadowOffset = 2
+	// descGap is the space between a menu button and its description.
+	descGap = 12
+
+	// descFadeIn and descFadeOut are how long a menu description takes to
+	// appear and to go.
+	descFadeIn  = 350 * time.Millisecond
+	descFadeOut = 120 * time.Millisecond
+)
 
 // practiceMusicFade is how long the menu music fades out when Practice
 // starts.
@@ -377,6 +519,11 @@ const practiceMusicFade = 3 * time.Second
 // the player and starts an arena screen backed by a connected mock client.
 func newScenarioScreen(ctx *game.Context, lineup party.Party) game.Screen {
 	sc := scenario.Load(scenario.Default, lineup)
+	// Name the player as the game server does online: by username when
+	// signed in, so the game log and the results show who they are.
+	if ctx.User != nil && ctx.User.Username() != "" {
+		sc.P1.Name = ctx.User.Username()
+	}
 	session := server.NewSessionFromSnapshot(sc.Arena())
 
 	if !sc.DisableBot {

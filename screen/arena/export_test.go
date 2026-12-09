@@ -2,9 +2,12 @@ package arena
 
 import (
 	"image"
+	"time"
 
+	game "github.com/goplease-game/client"
 	"github.com/goplease-game/client/config"
 	"github.com/goplease-game/client/ds"
+	"github.com/goplease-game/client/ws"
 )
 
 // Internals the arena_test package tests.
@@ -37,3 +40,46 @@ func IsDetailsTarget(activeUnitID string, u *ds.Unit) bool {
 	s := &Screen{activeUnitID: activeUnitID}
 	return s.isDetailsTarget(u)
 }
+
+// DeployCellTaken restores board on an arena whose deploy cells are coords
+// and tells whether the deploy cell at coord counts as taken.
+func DeployCellTaken(board ds.Board, coords []ds.HexCoord, coord ds.HexCoord) bool {
+	s := &Screen{board: board}
+	for _, c := range coords {
+		s.dropZoneCells = append(s.dropZoneCells, &DropZoneCell{coord: c})
+	}
+	s.takeOccupiedDeployCells()
+
+	for _, sc := range s.dropZoneCells {
+		if sc.coord == coord {
+			return sc.occupied
+		}
+	}
+	return false
+}
+
+// LeaveProbe drives leaving a match on an arena that talks to server.
+type LeaveProbe struct{ s *Screen }
+
+func NewLeaveProbe(server ws.Client) *LeaveProbe {
+	return &LeaveProbe{s: &Screen{server: server}}
+}
+
+// Leave leaves the match for next, or out of the game when next is nil.
+func (p *LeaveProbe) Leave(next func() game.Screen) { p.s.leave(next) }
+
+// Answer hands the arena the server's game over.
+func (p *LeaveProbe) Answer(action ws.Action) {
+	p.s.handleGameOver(ws.InMessage{Action: action, Data: []byte("{}")})
+}
+
+// Wait lets the time for the server's answer run out, then updates.
+func (p *LeaveProbe) Wait() {
+	if p.s.leavingTo != nil {
+		p.s.leavingTo.since = time.Now().Add(-time.Hour)
+	}
+	p.s.updateLeaving()
+}
+
+// Next is the screen the arena goes to, and whether it closes the game.
+func (p *LeaveProbe) Next() (game.Screen, bool) { return p.s.nextScreen, p.s.exitGame }

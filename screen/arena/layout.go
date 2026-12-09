@@ -81,12 +81,6 @@ func (s *Screen) createHeader() *widget.Container {
 		s.toggleGameMenu()
 	})
 
-	logImage := asset.Image("log.png", 24)
-	logBtn := ui.ImageButton(logImage, func(_ *widget.ButtonClickedEventArgs) {
-		s.toggleGameLog()
-	})
-
-	controls.AddChild(logBtn)
 	controls.AddChild(menuBtn)
 
 	h.AddChild(controls)
@@ -179,9 +173,11 @@ func (s *Screen) hideNextAction() {
 	s.nextActionHourglass.GetWidget().SetVisibility(widget.Visibility_Hide)
 }
 
-// createStatusBar builds the thin bar above the footer that shows game status text.
+// createStatusBar builds the thin bar above the footer that shows game
+// status text in the middle and the game log button on the left, right
+// under the log.
 func (s *Screen) createStatusBar() *widget.Container {
-	s.statusBarRef = widget.NewContainer(
+	bar := widget.NewContainer(
 		widget.ContainerOpts.BackgroundImage(image.NewNineSliceColor(statusBarBgColor)),
 		widget.ContainerOpts.Layout(widget.NewAnchorLayout()),
 		widget.ContainerOpts.WidgetOpts(
@@ -194,9 +190,32 @@ func (s *Screen) createStatusBar() *widget.Container {
 		),
 	)
 
+	// The status text gets a container of its own: refreshStatusBar
+	// replaces everything in it, which would take the log button too.
+	s.statusBarRef = widget.NewContainer(
+		widget.ContainerOpts.Layout(widget.NewAnchorLayout()),
+		widget.ContainerOpts.WidgetOpts(
+			widget.WidgetOpts.LayoutData(widget.AnchorLayoutData{
+				StretchHorizontal: true,
+				StretchVertical:   true,
+			}),
+		),
+	)
+	bar.AddChild(s.statusBarRef)
+
+	logBtn := ui.FlatButton("LOG", 16, func(_ *widget.ButtonClickedEventArgs) {
+		s.toggleGameLog()
+	})
+	logBtn.GetWidget().LayoutData = widget.AnchorLayoutData{
+		HorizontalPosition: widget.AnchorLayoutPositionStart,
+		VerticalPosition:   widget.AnchorLayoutPositionStart,
+		Padding:            &widget.Insets{Left: 12, Top: 4},
+	}
+	bar.AddChild(logBtn)
+
 	s.setStatus("Waiting for opponent...")
 
-	return s.statusBarRef
+	return bar
 }
 
 // buildNextMoveButton creates the Next/End Turn button and stores it in s.nextActionBtn.
@@ -371,7 +390,7 @@ func (s *Screen) createGameMenu() *widget.Container {
 	if s.OnRestartScreen != nil {
 		add("Restart", func(_ *widget.ButtonClickedEventArgs) {
 			s.closeGameMenu()
-			s.nextScreen = s.OnRestartScreen()
+			s.leave(s.OnRestartScreen)
 		})
 	}
 
@@ -381,13 +400,16 @@ func (s *Screen) createGameMenu() *widget.Container {
 			Action: ws.Surrender,
 		})
 	})
+	// Leaving a match surrenders it, so the opponent wins at once.
 	add("Exit to main screen", func(_ *widget.ButtonClickedEventArgs) {
-		s.nextScreen = s.OnExitScreen()
+		s.closeGameMenu()
+		s.leave(s.OnExitScreen)
 	})
 	// A browser tab cannot be closed by the game, as on the main screen.
 	if !config.IsWASM() {
 		add("Exit game", func(_ *widget.ButtonClickedEventArgs) {
-			s.exitGame = true
+			s.closeGameMenu()
+			s.leave(nil)
 		})
 	}
 

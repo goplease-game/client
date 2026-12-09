@@ -349,15 +349,7 @@ func (s *SearchScreen) handleMessage(msg ws.InMessage) game.Screen {
 		if err != nil {
 			log.Fatalf("new game: failed to unmarshal: %v", err)
 		}
-		snap := ds.GameSnapshot{
-			ArenaID:                    data.ArenaID,
-			Board:                      data.Board,
-			Player:                     *data.Player,
-			OpponentName:               data.Opponent,
-			Round:                      1,
-			TurnTimeSeconds:            data.TurnTimeSeconds,
-			MaxPhantomAPPerUnitPerTurn: data.MaxPhantomAPPerUnitPerTurn,
-		}
+		snap := onlineSnapshot(data)
 		return NewArenaScreen(s.ctx, snap, nil)
 	case ws.ErrorAction:
 		var e ds.ErrorResponse

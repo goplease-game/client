@@ -44,6 +44,18 @@ func (p *ClientProvider) SwitchToReal() {
 	p.current = NewWSClient(p.tickets)
 }
 
+// Renew disconnects the current client and installs a fresh WSClient, for
+// connecting again after the connection dropped: a WSClient that has been
+// disconnected cannot connect again.
+func (p *ClientProvider) Renew() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.current != nil {
+		p.current.Disconnect()
+	}
+	p.current = NewWSClient(p.tickets)
+}
+
 // SwitchToMock disconnects the current client and installs a MockClient
 // backed by the given session and player ID.
 func (p *ClientProvider) SwitchToMock(session *game.Session, playerID ds.ID) *MockClient {
