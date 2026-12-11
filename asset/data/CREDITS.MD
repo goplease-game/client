@@ -62,3 +62,6 @@ Abilities:
   * equalize: https://game-icons.net/1x1/delapouite/lovers.html
   * purify: https://game-icons.net/1x1/lorc/shining-heart.html
   * vial: https://game-icons.net/1x1/lorc/glass-heart.html
+
+UI icons (asset/icons) are from [Tabler Icons](https://tabler.io/icons) (MIT), see asset/icons/LICENSE:
+ * brand-discord-filled.svg, check.svg, message-filled.svg, spider.svg, user-filled.svg, x.svg

@@ -30,12 +30,18 @@ func OpenLink(key string) error {
 	return OpenURL(url)
 }
 
+// The colours of text links, for things drawn to look like one.
+var (
+	LinkColor      = ui.RGBFromHex("#00a8e8")
+	LinkHoverColor = colornames.Gold
+)
+
 // SetLinksTheme applies a custom theme to the widget with colors for text links.
 func SetLinksTheme(w *widget.Widget) {
 	th := themes.GetBasicLightTheme()
 	th.TextTheme.LinkColor = &widget.TextLinkColor{
-		Idle:  ui.RGBFromHex("#00a8e8"),
-		Hover: colornames.Gold,
+		Idle:  LinkColor,
+		Hover: LinkHoverColor,
 	}
 
 	w.SetTheme(th)

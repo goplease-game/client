@@ -8,6 +8,7 @@ type GameSnapshot struct {
 	Board           Board   `json:"board"`
 	Player          Player  `json:"player"`
 	OpponentName    string  `json:"opponent_name"`
+	OpponentIsBot   bool    `json:"opponent_is_bot,omitempty"`
 	UnitsQueue      []*Unit `json:"units_queue"`
 	ActiveUnitID    string  `json:"active_unit_id"`
 	Round           int     `json:"round"`
@@ -37,6 +38,8 @@ type NewGamePayload struct {
 	ActiveUnitID string `json:"active_unit_id,omitempty"`
 	// RejoinToken is the secret key to get back into this match.
 	RejoinToken string `json:"rejoin_token,omitempty"`
+	// OpponentIsBot is set when the opponent is computer-controlled.
+	OpponentIsBot bool `json:"opponent_is_bot,omitempty"`
 }
 
 // RejoinMatchPayload asks the server to get back into a match, or, with

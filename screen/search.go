@@ -162,7 +162,7 @@ func NewSearchScreen(ctx *game.Context, prevScreen *MainScreen) *SearchScreen {
 		bg:         prevScreen.bg,
 	}
 
-	s.serverCl.Get().Connect(uuid.New().String())
+	s.serverCl.ConnectFresh(uuid.New().String())
 
 	panel := ui.NewPanel(SearchingOppLabel)
 

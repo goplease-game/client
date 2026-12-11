@@ -42,6 +42,7 @@ type Screen struct {
 	board              ds.Board
 	player             ds.Player
 	opponentName       string
+	opponentIsBot      bool
 	isMyTurn           bool
 	unitsQueue         []*ds.Unit
 	corpses            map[string]*ds.Unit // dead units by ID, including ones already gone from the board
@@ -178,10 +179,24 @@ type Screen struct {
 	// arena without details windows.
 	OnShowUnitDetails func(u *ds.Unit, gameUI *ebitenui.UI, screenW, screenH int, onClose func()) (closeWindow func())
 
-	// detailsUI holds the unit details window, above everything else.
+	// OnFeedback opens the feedback window in gameUI over a screen of the
+	// given size and returns a func that closes it; onClose runs once it is
+	// gone. nil leaves the game menu without the Feedback button.
+	OnFeedback func(gameUI *ebitenui.UI, screenW, screenH int, onClose func()) (closeWindow func())
+
+	// detailsUI holds the unit details window or the feedback window, above
+	// everything else.
 	detailsUI *ebitenui.UI
-	// closeUnitDetails closes the open details window; nil while none is open.
+	// closeUnitDetails closes the open details or feedback window; nil
+	// while none is open.
 	closeUnitDetails func()
+	// feedbackOpen is set while the feedback window is up: the player is
+	// typing, so no key acts on the game.
+	feedbackOpen bool
+	// feedbackShot is the game as drawn when the feedback window opened,
+	// for the player to send; feedbackShotWanted asks the next draw for it.
+	feedbackShot       *ebiten.Image
+	feedbackShotWanted bool
 	// ignoreClickRelease skips the release of the click that closed the
 	// details window, so it does not also act on the board under it.
 	ignoreClickRelease bool
@@ -222,6 +237,7 @@ func NewScreen(snap ds.GameSnapshot, server ws.Client) *Screen {
 		roomID:                     snap.ArenaID,
 		player:                     snap.Player,
 		opponentName:               snap.OpponentName,
+		opponentIsBot:              snap.OpponentIsBot,
 		unitsQueue:                 snap.UnitsQueue,
 		activeUnitID:               snap.ActiveUnitID,
 		roundNumber:                snap.Round,
@@ -385,6 +401,7 @@ func (s *Screen) Draw(screen *ebiten.Image) {
 	}
 	s.pendingDrawOps = nil
 
+	s.takeFeedbackShot(screen)
 	if s.unitDetailsOpen() {
 		s.detailsUI.Draw(screen)
 	}
@@ -591,13 +608,14 @@ func (s *Screen) updateActiveUnitStatusLabel() {
 // Used before navigating away from the screen so state can be restored.
 func (s *Screen) takeSnapshot() ds.GameSnapshot {
 	return ds.GameSnapshot{
-		ArenaID:      s.roomID,
-		Board:        s.board,
-		Player:       s.player,
-		OpponentName: s.opponentName,
-		UnitsQueue:   s.unitsQueue,
-		ActiveUnitID: s.activeUnitID,
-		Round:        s.roundNumber,
+		ArenaID:       s.roomID,
+		Board:         s.board,
+		Player:        s.player,
+		OpponentName:  s.opponentName,
+		OpponentIsBot: s.opponentIsBot,
+		UnitsQueue:    s.unitsQueue,
+		ActiveUnitID:  s.activeUnitID,
+		Round:         s.roundNumber,
 	}
 }
 

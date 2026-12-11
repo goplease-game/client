@@ -6,6 +6,7 @@ import (
 
 	game "github.com/goplease-game/client"
 	"github.com/goplease-game/client/config"
+	contentclient "github.com/goplease-game/client/content-client"
 	"github.com/goplease-game/client/ds"
 	"github.com/goplease-game/client/ws"
 )
@@ -83,3 +84,24 @@ func (p *LeaveProbe) Wait() {
 
 // Next is the screen the arena goes to, and whether it closes the game.
 func (p *LeaveProbe) Next() (game.Screen, bool) { return p.s.nextScreen, p.s.exitGame }
+
+// PlayerLogText converts a log line naming the player and the opponent
+// to BBCode, for an arena played by playerID against a bot or not.
+func PlayerLogText(playerID string, opponentIsBot bool, text string) string {
+	s := &Screen{player: ds.Player{ID: playerID}, opponentIsBot: opponentIsBot}
+	return s.toBBCode(text)
+}
+
+// LogLine is a game log message from the server, for GameLogOf.
+type LogLine struct{ Kind, Text string }
+
+// GameLogOf returns the game log an arena played by playerID sends with
+// feedback, once the server logged lines.
+func GameLogOf(playerID string, at time.Time, lines ...LogLine) []contentclient.GameLogEntry {
+	s := &Screen{player: ds.Player{ID: playerID}, logWindow: &gameLogWindow{}}
+	for _, l := range lines {
+		s.logWindow.messages = append(s.logWindow.messages, logMessage{Time: at, Kind: l.Kind, Text: l.Text})
+	}
+
+	return s.GameLog()
+}

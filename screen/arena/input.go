@@ -67,7 +67,8 @@ func (s *Screen) handleHotkeys(keys *config.Keybindings, tutorialWasVisible, det
 		}
 	}
 
-	if game.KeyJustPressed(keys.ShowGameLog) {
+	// The log key is a letter the player may be typing into feedback.
+	if !s.feedbackOpen && game.KeyJustPressed(keys.ShowGameLog) {
 		s.toggleGameLog()
 	}
 

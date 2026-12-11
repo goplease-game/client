@@ -10,6 +10,7 @@ import (
 
 	"github.com/ebitenui/ebitenui/image"
 	"github.com/ebitenui/ebitenui/widget"
+	"github.com/goplease-game/client/asset"
 	"github.com/goplease-game/client/ui"
 )
 
@@ -61,6 +62,8 @@ func (s *Screen) toBBCode(text string) string {
 		col := logEnemyColor
 		if id == s.player.ID {
 			col = logFriendlyColor
+		} else if s.opponentIsBot {
+			name = ui.InlineIcon(asset.IconSpider) + " " + name
 		}
 		return fmt.Sprintf("[color=%s]%s[/color]", col, name)
 	})
@@ -105,7 +108,8 @@ func (s *Screen) createLogPanel() *widget.Container {
 		),
 	)
 
-	textFace := ui.TextFace(14)
+	// With inline icons, so the bot's name can show it is a bot.
+	textFace := ui.WithInlineIcons(ui.TextFace(14))
 
 	textarea := widget.NewTextArea(
 		widget.TextAreaOpts.ContainerOpts(

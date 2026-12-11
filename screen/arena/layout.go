@@ -363,8 +363,8 @@ func (s *Screen) updateNextActionLabel() {
 }
 
 // createGameMenu builds a full-screen semi-transparent overlay with a centered
-// menu window: Return to game, Restart, Surrender, Exit to main screen and,
-// outside the browser, Exit game. The window's × closes it. Hidden by default.
+// menu window: Return to game, Restart, Surrender, Feedback, Exit to main
+// screen and, outside the browser, Exit game. The window's × closes it. Hidden by default.
 func (s *Screen) createGameMenu() *widget.Container {
 	overlay := widget.NewContainer(
 		widget.ContainerOpts.BackgroundImage(image.NewNineSliceColor(color.NRGBA{0, 0, 0, 160})),
@@ -400,6 +400,14 @@ func (s *Screen) createGameMenu() *widget.Container {
 			Action: ws.Surrender,
 		})
 	})
+	// Feedback stands out, so players find where to tell us what they think.
+	if s.OnFeedback != nil {
+		label := ui.InlineIcon(asset.IconMessage) + " Feedback"
+		dialog.AddContent(ui.AccentMenuButton(label, gameMenuTextSize, func(_ *widget.ButtonClickedEventArgs) {
+			s.closeGameMenu()
+			s.showFeedback()
+		}))
+	}
 	// Leaving a match surrenders it, so the opponent wins at once.
 	add("Exit to main screen", func(_ *widget.ButtonClickedEventArgs) {
 		s.closeGameMenu()

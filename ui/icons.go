@@ -2,47 +2,30 @@ package ui
 
 import (
 	"image/color"
+	"math"
 
 	"github.com/hajimehoshi/ebiten/v2"
-	"github.com/hajimehoshi/ebiten/v2/vector"
+	"github.com/hajimehoshi/ebiten/v2/text/v2"
 )
 
-// UserIcon draws a size×size "person" glyph (head and shoulders) in clr.
-func UserIcon(size int, clr color.Color) *ebiten.Image {
-	img := ebiten.NewImage(size, size)
-	s := float32(size)
+// IconLabel draws icon followed by label in clr, gap pixels apart and
+// centred on one line, as one image: ebitenui's text-and-image button
+// always puts the image right of the text. Icons come from asset.Icon.
+func IconLabel(icon *ebiten.Image, label string, face text.Face, clr color.Color, gap int) *ebiten.Image {
+	tw, th := text.Measure(label, face, 0)
+	iw, ih := icon.Bounds().Dx(), icon.Bounds().Dy()
+	h := max(ih, int(math.Ceil(th)))
 
-	// Head.
-	vector.FillCircle(img, s/2, s*0.32, s*0.22, clr, true)
-	// Shoulders: a circle centred below the image, clipped by its bounds.
-	vector.FillCircle(img, s/2, s*1.02, s*0.42, clr, true)
+	img := ebiten.NewImage(iw+gap+int(math.Ceil(tw)), h)
 
-	return img
-}
+	iop := &ebiten.DrawImageOptions{}
+	iop.GeoM.Translate(0, float64(h-ih)/2) //nolint:mnd
+	img.DrawImage(icon, iop)
 
-// CrossIcon draws a size×size cross (×) in clr.
-func CrossIcon(size int, clr color.Color) *ebiten.Image {
-	img := ebiten.NewImage(size, size)
-	s := float32(size)
-	w := s * 0.16
-	lo, hi := s*0.18, s*0.82
-
-	vector.StrokeLine(img, lo, lo, hi, hi, w, clr, true)
-	vector.StrokeLine(img, lo, hi, hi, lo, w, clr, true)
-
-	return img
-}
-
-// CheckIcon draws a size×size check mark in clr.
-func CheckIcon(size int, clr color.Color) *ebiten.Image {
-	img := ebiten.NewImage(size, size)
-	s := float32(size)
-	w := s * 0.14
-
-	vector.StrokeLine(img, s*0.14, s*0.52, s*0.40, s*0.78, w, clr, true)
-	vector.StrokeLine(img, s*0.40, s*0.78, s*0.88, s*0.24, w, clr, true)
-	// Round the joint so the two strokes meet without a notch.
-	vector.FillCircle(img, s*0.40, s*0.78, w/2, clr, true)
+	top := &text.DrawOptions{}
+	top.GeoM.Translate(float64(iw+gap), (float64(h)-th)/2) //nolint:mnd
+	top.ColorScale.ScaleWithColor(clr)
+	text.Draw(img, label, face, top)
 
 	return img
 }

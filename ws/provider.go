@@ -56,6 +56,16 @@ func (p *ClientProvider) Renew() {
 	p.current = NewWSClient(p.tickets)
 }
 
+// ConnectFresh renews the client and connects it, for starting a new
+// match. A connection left open from an earlier match is not reused: the
+// game server takes who the player is and which party they play from the
+// ticket sent when connecting, and the player may have signed in or out or
+// chosen another party since.
+func (p *ClientProvider) ConnectFresh(playerID string) {
+	p.Renew()
+	p.Get().Connect(playerID)
+}
+
 // SwitchToMock disconnects the current client and installs a MockClient
 // backed by the given session and player ID.
 func (p *ClientProvider) SwitchToMock(session *game.Session, playerID ds.ID) *MockClient {

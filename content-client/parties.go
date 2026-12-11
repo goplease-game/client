@@ -257,12 +257,24 @@ func (c *Client) doJSON(ctx context.Context, method, path, token string, in, out
 			return nil
 		}
 		return json.NewDecoder(resp.Body).Decode(out)
+	default:
+		return responseError(resp)
+	}
+}
+
+// responseError turns a response's error status into ErrUnauthorized,
+// ErrNotFound, ErrPartyLimit, ErrTooManyRequests, *InputError or, for any
+// other, an errUnexpectedStatus error.
+func responseError(resp *http.Response) error {
+	switch resp.StatusCode {
 	case http.StatusUnauthorized:
 		return ErrUnauthorized
 	case http.StatusNotFound:
 		return ErrNotFound
 	case http.StatusConflict:
 		return ErrPartyLimit
+	case http.StatusTooManyRequests:
+		return ErrTooManyRequests
 	case http.StatusUnprocessableEntity:
 		var e errorResponse
 		_ = json.NewDecoder(resp.Body).Decode(&e)

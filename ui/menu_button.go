@@ -8,10 +8,31 @@ import (
 // MenuButton is the main menu's button: text of the given size that grows
 // a little and shifts down under the cursor, with the hover sound. It
 // fills the width of a vertical RowLayout. onEnter and onExit, if set, run
-// when the cursor enters and leaves it.
+// when the cursor enters and leaves it. The text may hold InlineIcon icons.
 func MenuButton(text string, size float64, onEnter, onExit func(), clickHandler widget.ButtonClickedHandlerFunc) *widget.Button {
-	tf := TextFace(size)
-	tfHover := TextFace(size + 2) //nolint:mnd
+	return menuButton(text, size, ButtonImage(), &widget.ButtonTextColor{
+		Idle:    MenuButtonTextColor,
+		Hover:   MenuButtonHoverTextColor,
+		Pressed: MenuButtonTextColor,
+	}, onEnter, onExit, clickHandler)
+}
+
+// AccentMenuButton is a MenuButton in the primary button's colours, for an
+// entry the player should notice among the others.
+func AccentMenuButton(text string, size float64, clickHandler widget.ButtonClickedHandlerFunc) *widget.Button {
+	return menuButton(text, size, primaryButtonImage(), &widget.ButtonTextColor{
+		Idle:    PrimaryButtonTextColor,
+		Hover:   PrimaryButtonTextColor,
+		Pressed: PrimaryButtonTextColor,
+	}, nil, nil, clickHandler)
+}
+
+func menuButton(
+	text string, size float64, img *widget.ButtonImage, textColor *widget.ButtonTextColor,
+	onEnter, onExit func(), clickHandler widget.ButtonClickedHandlerFunc,
+) *widget.Button {
+	tf := WithInlineIcons(TextFace(size))
+	tfHover := WithInlineIcons(TextFace(size + 2)) //nolint:mnd
 	var button *widget.Button
 	button = widget.NewButton(
 		widget.ButtonOpts.WidgetOpts(
@@ -20,12 +41,8 @@ func MenuButton(text string, size float64, onEnter, onExit func(), clickHandler 
 				Stretch:  true,
 			}),
 		),
-		widget.ButtonOpts.Image(ButtonImage()),
-		widget.ButtonOpts.Text(text, &tf, &widget.ButtonTextColor{
-			Idle:    MenuButtonTextColor,
-			Hover:   MenuButtonHoverTextColor,
-			Pressed: MenuButtonTextColor,
-		}),
+		widget.ButtonOpts.Image(img),
+		widget.ButtonOpts.Text(text, &tf, textColor),
 		widget.ButtonOpts.TextPadding(&widget.Insets{Left: 45, Right: 45, Top: 15, Bottom: 15}), //nolint:mnd
 		widget.ButtonOpts.PressedHandler(func(_ *widget.ButtonPressedEventArgs) {
 			button.Text().SetPadding(&widget.Insets{Top: 1, Bottom: -1})

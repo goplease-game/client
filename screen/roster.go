@@ -10,6 +10,7 @@ import (
 	"github.com/ebitenui/ebitenui/image"
 	"github.com/ebitenui/ebitenui/widget"
 	game "github.com/goplease-game/client"
+	"github.com/goplease-game/client/asset"
 	"github.com/goplease-game/client/backdrop"
 	contentclient "github.com/goplease-game/client/content-client"
 	"github.com/goplease-game/client/ui"
@@ -317,7 +318,7 @@ func (s *RosterScreen) partyHeader(p contentclient.Party) *widget.Container {
 	if s.playing(p) {
 		nameW := textW - rosterCheckSize - rosterCheckGap
 		name = row(rosterCheckGap,
-			centered(widget.NewGraphic(widget.GraphicOpts.Image(ui.CheckIcon(rosterCheckSize, rosterSelectedColor)))),
+			centered(widget.NewGraphic(widget.GraphicOpts.Image(asset.Icon(asset.IconCheck, rosterCheckSize, rosterSelectedColor)))),
 			centered(rosterText(ellipsize(p.Name, 20, nameW), 20, rosterSelectedColor)), //nolint:mnd
 		)
 	}
