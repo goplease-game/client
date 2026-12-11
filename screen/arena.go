@@ -6,6 +6,7 @@ import (
 	"github.com/ebitenui/ebitenui"
 	game "github.com/goplease-game/client"
 	"github.com/goplease-game/client/config"
+	contentclient "github.com/goplease-game/client/content-client"
 	"github.com/goplease-game/client/ds"
 	"github.com/goplease-game/client/screen/arena"
 	"github.com/goplease-game/game-server/party"
@@ -29,6 +30,16 @@ func NewArenaScreen(ctx *game.Context, snap ds.GameSnapshot, practice *party.Par
 	}
 	ar.OnExitScreen = func() game.Screen {
 		return NewMainScreen(ctx)
+	}
+
+	// A practice match has no arena on the server, so it is sent without one.
+	matchID := snap.ArenaID
+	if practice != nil {
+		matchID = ""
+	}
+	match := &feedbackMatch{gameLog: ar.GameLog, screenshot: ar.Screenshot}
+	ar.OnFeedback = func(gameUI *ebitenui.UI, screenW, screenH int, onClose func()) func() {
+		return openFeedback(ctx, contentclient.FeedbackFromMatch, matchID, match, gameUI, screenW, screenH, onClose).close
 	}
 
 	if practice != nil {
@@ -64,7 +75,7 @@ func watchOnlineMatch(ar *arena.Screen, ctx *game.Context, snap ds.GameSnapshot)
 
 	ar.OnMatchOver = forgetActiveMatch
 	ar.OnConnectionLost = func() game.Screen {
-		return NewRejoinScreen(ctx, snap.RejoinToken, false)
+		return NewRejoinScreen(ctx, snap.RejoinToken)
 	}
 }
 

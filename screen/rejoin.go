@@ -28,13 +28,11 @@ const (
 )
 
 // RejoinScreen connects to the game server and gets the player back into
-// the match their rejoin token is for, or, when abandoning, leaves that
-// match (the player loses). It retries while the server would still wait
-// for the player.
+// the match their rejoin token is for. It retries while the server would
+// still wait for the player.
 type RejoinScreen struct {
-	ctx     *game.Context
-	token   string
-	abandon bool
+	ctx   *game.Context
+	token string
 
 	ui         *ebitenui.UI
 	bg         backdrop.Backdrop
@@ -49,23 +47,17 @@ type RejoinScreen struct {
 	done bool
 }
 
-// NewRejoinScreen starts getting back into the match of token, or leaving
-// it when abandon is set.
-func NewRejoinScreen(ctx *game.Context, token string, abandon bool) *RejoinScreen {
+// NewRejoinScreen starts getting back into the match of token.
+func NewRejoinScreen(ctx *game.Context, token string) *RejoinScreen {
 	conf := config.Get()
 	s := &RejoinScreen{
 		ctx:     ctx,
 		token:   token,
-		abandon: abandon,
 		bg:      backdrop.RandomOf(backdrop.MainScreen, conf.WindowW, conf.WindowH),
 		started: time.Now(),
 	}
 
-	title := "Getting back into the match"
-	if abandon {
-		title = "Leaving the match"
-	}
-	panel := ui.NewPanel(title)
+	panel := ui.NewPanel("Getting back into the match")
 
 	tf := ui.TextFace(20) //nolint:mnd
 	s.statusLbl = widget.NewText(
@@ -116,7 +108,7 @@ func (s *RejoinScreen) Update(_ *game.Game) (game.Screen, error) {
 			s.sent = true
 			server.Send(ws.OutMessage{
 				Action: ws.RejoinMatchAction,
-				Data:   ds.RejoinMatchPayload{Token: s.token, Abandon: s.abandon},
+				Data:   ds.RejoinMatchPayload{Token: s.token},
 			})
 		}
 	case ws.StatusError, ws.StatusDisconnected:
@@ -158,8 +150,7 @@ func (s *RejoinScreen) Resize(width, height int) {
 // connect starts a new connection: a client whose connection dropped
 // cannot connect again.
 func (s *RejoinScreen) connect() {
-	s.ctx.Server.Renew()
-	s.ctx.Server.Get().Connect(uuid.New().String())
+	s.ctx.Server.ConnectFresh(uuid.New().String())
 	s.lastAttempt = time.Now()
 	s.sent = false
 }
@@ -183,7 +174,7 @@ func (s *RejoinScreen) handleMessage(msg ws.InMessage) game.Screen {
 		s.finish("The match has already ended.")
 
 	case ws.YouLose:
-		// The answer to leaving the match.
+		// The match was lost meanwhile.
 		forgetActiveMatch()
 		return NewMainScreen(s.ctx)
 

@@ -120,7 +120,7 @@ func NewWaitForFriendScreen(ctx *game.Context, prevScreen *PlayWithFriendScreen)
 		prevScreen: prevScreen,
 	}
 
-	s.provider.Get().Connect(uuid.New().String())
+	s.provider.ConnectFresh(uuid.New().String())
 
 	panel := ui.NewPanel("Waiting for a friend…")
 	s.panel = panel
@@ -276,7 +276,7 @@ func NewJoinFriendScreen(ctx *game.Context, prevScreen *PlayWithFriendScreen) *J
 		prevScreen: prevScreen,
 	}
 
-	s.provider.Get().Connect(uuid.New().String())
+	s.provider.ConnectFresh(uuid.New().String())
 
 	panel := ui.NewPanel("Join friend's game")
 

@@ -18,3 +18,15 @@ func ConnectWithTicket(c *WSClient, connected string) {
 func NewTestClient(tickets TicketFunc) *WSClient {
 	return &WSClient{tickets: tickets}
 }
+
+// LeaveMatchWithin leaves the match of token on c as LeaveMatch does,
+// giving up after timeout.
+var LeaveMatchWithin = leaveMatch
+
+// SetStatus sets c's connection status, as if it had connected or failed.
+func SetStatus(c *WSClient, s ConnStatus) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	c.status = s
+}

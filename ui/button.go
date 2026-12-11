@@ -179,22 +179,31 @@ func TextFaceBold(size float64) text.Face {
 	return &text.GoTextFace{Source: boldSource, Size: size}
 }
 
+// SubtleGreenColor is the soft green friendly units stand on in a match,
+// also the highlight colour of buttons.
+var SubtleGreenColor = RGBFromHex("B0DB9C")
+
 // Colours of the primary button, the one action a screen suggests first.
 var (
-	PrimaryButtonBgColor   = RGBFromHex("F2C14E")
+	PrimaryButtonBgColor   = SubtleGreenColor
 	PrimaryButtonTextColor = RGBFromHex("2b3a4a")
 )
+
+// primaryButtonImage is the background of buttons in the highlight colour.
+func primaryButtonImage() *widget.ButtonImage {
+	return &widget.ButtonImage{
+		Idle:     image.NewBorderedNineSliceColor(PrimaryButtonBgColor, DarkenRGB(PrimaryButtonBgColor, 20), 2), //nolint:mnd
+		Hover:    image.NewNineSliceColor(LightenRGB(PrimaryButtonBgColor, 15)),                                 //nolint:mnd
+		Pressed:  image.NewNineSliceColor(DarkenRGB(PrimaryButtonBgColor, 10)),                                  //nolint:mnd
+		Disabled: image.NewNineSliceColor(DisabledButtonBgColor),
+	}
+}
 
 // PrimaryButton is a SecondaryButton in the highlight colour, with a bold
 // label, for the action a screen suggests first, like Play Again.
 func PrimaryButton(text string, size float64, clickHandler widget.ButtonClickedHandlerFunc) *widget.Button {
 	return styledButton(text, TextFaceBold(size), &widget.Insets{Left: 32, Right: 32, Top: 10, Bottom: 10}, //nolint:mnd
-		&widget.ButtonImage{
-			Idle:     image.NewBorderedNineSliceColor(PrimaryButtonBgColor, DarkenRGB(PrimaryButtonBgColor, 25), 2), //nolint:mnd
-			Hover:    image.NewNineSliceColor(LightenRGB(PrimaryButtonBgColor, 20)),                                 //nolint:mnd
-			Pressed:  image.NewNineSliceColor(DarkenRGB(PrimaryButtonBgColor, 10)),                                  //nolint:mnd
-			Disabled: image.NewNineSliceColor(DisabledButtonBgColor),
-		},
+		primaryButtonImage(),
 		&widget.ButtonTextColor{
 			Idle:     PrimaryButtonTextColor,
 			Hover:    PrimaryButtonTextColor,

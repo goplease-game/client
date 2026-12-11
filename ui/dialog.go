@@ -49,14 +49,14 @@ func NewDialog(title string, onClose func()) *Panel {
 
 // CloseButton is a small square button with an ×, for closing a window.
 func CloseButton(onClick func()) *widget.Button {
-	icon := CrossIcon(dialogCloseIcon, MenuButtonTextColor)
+	icon := asset.Icon(asset.IconX, dialogCloseIcon, MenuButtonTextColor)
 
 	return widget.NewButton(
 		widget.ButtonOpts.Image(ButtonImage()),
 		widget.ButtonOpts.GraphicPadding(*widget.NewInsetsSimple(dialogClosePadding)),
 		widget.ButtonOpts.Graphic(&widget.GraphicImage{
 			Idle:  icon,
-			Hover: asset.TintImage(icon, MenuButtonHoverTextColor),
+			Hover: asset.Icon(asset.IconX, dialogCloseIcon, MenuButtonHoverTextColor),
 		}),
 		widget.ButtonOpts.CursorEnteredHandler(func(_ *widget.ButtonHoverEventArgs) {
 			sfx.Play("button_hover.ogg")

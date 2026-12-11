@@ -503,22 +503,11 @@ func volumeLabelText(volume float64) string {
 }
 
 func sliderTrackImage() *widget.SliderTrackImage {
-	idle := image.NewNineSliceColor(ui.RGBFromHex("#2A3540"))
-	return &widget.SliderTrackImage{
-		Idle:     idle,
-		Hover:    idle,
-		Disabled: idle,
-	}
+	return ui.ScrollTrackImage()
 }
 
 func sliderHandleImage() *widget.ButtonImage {
-	idle := image.NewNineSliceColor(ui.MenuButtonBgColor)
-	hover := image.NewNineSliceColor(ui.MenuButtonHoverBgColor)
-	return &widget.ButtonImage{
-		Idle:    idle,
-		Hover:   hover,
-		Pressed: hover,
-	}
+	return ui.ScrollHandleImage()
 }
 
 var (

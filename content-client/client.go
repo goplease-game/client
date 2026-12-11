@@ -44,6 +44,17 @@ func New() *Client {
 	}
 }
 
+// NewWithURL returns a client for the content server at baseURL, such as
+// "http://127.0.0.1:8080".
+func NewWithURL(baseURL string) *Client {
+	return &Client{
+		baseURL: baseURL,
+		cl: &http.Client{
+			Timeout: defaultTimeout,
+		},
+	}
+}
+
 // DeviceAuthRequest is a started device authorization flow.
 type DeviceAuthRequest struct {
 	DeviceCode      string `json:"device_code"`

@@ -17,6 +17,7 @@ import (
 	"github.com/goplease-game/client/asset"
 	"github.com/goplease-game/client/backdrop"
 	"github.com/goplease-game/client/config"
+	contentclient "github.com/goplease-game/client/content-client"
 	"github.com/goplease-game/client/ds"
 	"github.com/goplease-game/client/scenario"
 	"github.com/goplease-game/client/sfx"
@@ -162,24 +163,31 @@ func NewMainScreen(ctx *game.Context) *MainScreen {
 	versions.AddChild(clientV)
 	versions.AddChild(serverV)
 
-	discordLink := widget.NewText(
-		widget.TextOpts.ProcessBBCode(true),
-		widget.TextOpts.LinkClickedHandler(func(_ *widget.LinkEventArgs) {
+	// A link with an icon: a bare button whose icon and text are drawn as
+	// one image in the link colours, so both light up together on hover.
+	discordLabel := func(clr color.Color) *ebiten.Image {
+		return ui.IconLabel(asset.Icon(asset.IconDiscord, 16, clr), "Community Discord", versionTF, clr, 5) //nolint:mnd
+	}
+	noBg := image.NewNineSliceColor(color.NRGBA{})
+	discordLink := widget.NewButton(
+		widget.ButtonOpts.Image(&widget.ButtonImage{Idle: noBg, Hover: noBg, Pressed: noBg}),
+		widget.ButtonOpts.Graphic(&widget.GraphicImage{
+			Idle:  discordLabel(game.LinkColor),
+			Hover: discordLabel(game.LinkHoverColor),
+		}),
+		widget.ButtonOpts.ClickedHandler(func(_ *widget.ButtonClickedEventArgs) {
 			err := game.OpenLink("discord")
 			if err != nil {
 				fmt.Printf("open URL error: %v\n", err)
 			}
 		}),
-		widget.TextOpts.Text("[link=discord]Community Discord[/link]", &versionTF, color.White),
-		widget.TextOpts.Position(widget.TextPositionEnd, widget.TextPositionEnd),
-		widget.TextOpts.WidgetOpts(
+		widget.ButtonOpts.WidgetOpts(
 			widget.WidgetOpts.LayoutData(widget.AnchorLayoutData{
 				HorizontalPosition: widget.AnchorLayoutPositionEnd,
 				VerticalPosition:   widget.AnchorLayoutPositionEnd,
 			}),
 		),
 	)
-	game.SetLinksTheme(discordLink.GetWidget())
 
 	footer.AddChild(versions)
 	footer.AddChild(discordLink)
@@ -200,6 +208,7 @@ func (s *MainScreen) Update(_ *game.Game) (game.Screen, error) {
 		return nil, ebiten.Termination
 	}
 
+	s.usr.CheckSession()
 	s.refreshUserBar()
 
 	if !s.rejoinAsked {
@@ -233,9 +242,10 @@ func (s *MainScreen) Resize(width, height int) {
 }
 
 // askRejoin asks a player who is still in an online match (the game was
-// closed or the connection dropped) whether to get back into it. No leaves
-// the match, which the player then loses; closing the question asks again
-// next time.
+// closed or the connection dropped) whether to get back into it. No forgets
+// the match at once and leaves it in the background, so the player loses it
+// and is not asked again, even when the server cannot be reached; closing
+// the question asks again next time.
 func (s *MainScreen) askRejoin() {
 	am := config.Get().ActiveMatch
 	if am == nil || am.Token == "" {
@@ -250,11 +260,12 @@ func (s *MainScreen) askRejoin() {
 	panel.AddControl(
 		ui.SecondaryButton("Yes", 14, func(_ *widget.ButtonClickedEventArgs) { //nolint:mnd
 			m.close()
-			s.nextScreen = NewRejoinScreen(s.ctx, token, false)
+			s.nextScreen = NewRejoinScreen(s.ctx, token)
 		}),
 		ui.SecondaryButton("No", 14, func(_ *widget.ButtonClickedEventArgs) { //nolint:mnd
 			m.close()
-			s.nextScreen = NewRejoinScreen(s.ctx, token, true)
+			forgetActiveMatch()
+			s.ctx.Server.LeaveMatch(token)
 		}),
 	)
 
@@ -524,6 +535,8 @@ func newScenarioScreen(ctx *game.Context, lineup party.Party) game.Screen {
 	if ctx.User != nil && ctx.User.Username() != "" {
 		sc.P1.Name = ctx.User.Username()
 	}
+	// The bot plays P2, so the game log can mark it as one.
+	sc.P2.IsBot = !sc.DisableBot
 	session := server.NewSessionFromSnapshot(sc.Arena())
 
 	if !sc.DisableBot {
@@ -547,6 +560,7 @@ func newScenarioScreen(ctx *game.Context, lineup party.Party) game.Screen {
 				UnitsQueue:                 data.Queue,
 				Player:                     *data.Player,
 				OpponentName:               data.Opponent,
+				OpponentIsBot:              data.OpponentIsBot,
 				Round:                      data.Round,
 				TurnTimeSeconds:            data.TurnTimeSeconds,
 				MaxPhantomAPPerUnitPerTurn: data.MaxPhantomAPPerUnitPerTurn,
@@ -596,14 +610,13 @@ func fetchVersion(url string, out *widget.Text) {
 }
 
 // userBar builds the full-width translucent strip at the top of the screen
-// showing "Guest [Login]" or the authenticated username. Refreshed every frame in Update() via refreshUserBar.
+// showing "Guest [Login]" or the authenticated username on the left and the
+// Feedback button on the right. Refreshed every frame in Update() via refreshUserBar.
 func (s *MainScreen) userBar() *widget.Container {
-	c := widget.NewContainer(
+	bar := widget.NewContainer(
 		widget.ContainerOpts.BackgroundImage(image.NewNineSliceColor(color.NRGBA{R: 255, G: 255, B: 255, A: 50})),
-		widget.ContainerOpts.Layout(widget.NewRowLayout(
-			widget.RowLayoutOpts.Direction(widget.DirectionHorizontal),
-			widget.RowLayoutOpts.Spacing(12),
-			widget.RowLayoutOpts.Padding(widget.NewInsetsSimple(8)),
+		widget.ContainerOpts.Layout(widget.NewAnchorLayout(
+			widget.AnchorLayoutOpts.Padding(widget.NewInsetsSimple(8)),
 		)),
 		widget.ContainerOpts.WidgetOpts(
 			widget.WidgetOpts.LayoutData(widget.AnchorLayoutData{
@@ -614,11 +627,25 @@ func (s *MainScreen) userBar() *widget.Container {
 		),
 	)
 
+	// The user's part, on the left.
+	c := widget.NewContainer(
+		widget.ContainerOpts.Layout(widget.NewRowLayout(
+			widget.RowLayoutOpts.Direction(widget.DirectionHorizontal),
+			widget.RowLayoutOpts.Spacing(12),
+		)),
+		widget.ContainerOpts.WidgetOpts(
+			widget.WidgetOpts.LayoutData(widget.AnchorLayoutData{
+				HorizontalPosition: widget.AnchorLayoutPositionStart,
+				VerticalPosition:   widget.AnchorLayoutPositionCenter,
+			}),
+		),
+	)
+
 	tf := ui.TextFace(16)
 	centered := widget.WidgetOpts.LayoutData(widget.RowLayoutData{Position: widget.RowLayoutPositionCenter})
 
 	s.guestIcon = widget.NewGraphic(
-		widget.GraphicOpts.Image(ui.UserIcon(24, color.White)),
+		widget.GraphicOpts.Image(asset.Icon(asset.IconUser, 24, color.White)),
 		widget.GraphicOpts.WidgetOpts(centered),
 	)
 
@@ -658,12 +685,12 @@ func (s *MainScreen) userBar() *widget.Container {
 
 	// The icon is its own transparent button (ebitenui's text+image button
 	// always puts the image right of the text) that opens the same menu.
-	icon := ui.UserIcon(24, nameColor)
+	icon := asset.Icon(asset.IconUser, 24, nameColor)
 	s.userIcon = widget.NewButton(
 		widget.ButtonOpts.Image(&widget.ButtonImage{Idle: transparent, Hover: transparent, Pressed: transparent}),
 		widget.ButtonOpts.Graphic(&widget.GraphicImage{
 			Idle:    icon,
-			Hover:   ui.UserIcon(24, ui.LightenRGB(nameColor, 35)),
+			Hover:   asset.Icon(asset.IconUser, 24, ui.LightenRGB(nameColor, 35)),
 			Pressed: icon,
 		}),
 		widget.ButtonOpts.WidgetOpts(centered),
@@ -672,7 +699,34 @@ func (s *MainScreen) userBar() *widget.Container {
 		}),
 	)
 
-	s.userBarC = c
+	// Icon and text are drawn as one image, so the icon can sit left of
+	// the text.
+	feedbackLabel := func(clr color.Color) *ebiten.Image {
+		return ui.IconLabel(asset.Icon(asset.IconMessage, 18, clr), "Feedback", tf, clr, 6) //nolint:mnd
+	}
+	feedbackIdle := feedbackLabel(ui.MenuButtonTextColor)
+	feedback := widget.NewButton(
+		widget.ButtonOpts.Image(ui.ButtonImage()),
+		widget.ButtonOpts.Graphic(&widget.GraphicImage{
+			Idle:    feedbackIdle,
+			Hover:   feedbackLabel(ui.MenuButtonHoverTextColor),
+			Pressed: feedbackIdle,
+		}),
+		widget.ButtonOpts.GraphicPadding(*widget.NewInsetsSimple(5)),
+		widget.ButtonOpts.WidgetOpts(widget.WidgetOpts.LayoutData(widget.AnchorLayoutData{
+			HorizontalPosition: widget.AnchorLayoutPositionEnd,
+			VerticalPosition:   widget.AnchorLayoutPositionCenter,
+		})),
+		widget.ButtonOpts.ClickedHandler(func(_ *widget.ButtonClickedEventArgs) {
+			openFeedback(s.ctx, contentclient.FeedbackFromMainMenu, "", nil, s.ui, s.screenW, s.screenH, nil)
+		}),
+	)
+
+	// The whole bar relays out when a button's text changes, so the user's
+	// part gets its new width.
+	s.userBarC = bar
+	bar.AddChild(c)
+	bar.AddChild(feedback)
 	c.AddChild(s.guestIcon)
 	c.AddChild(s.userBarText)
 	c.AddChild(s.userBarButton)
@@ -689,7 +743,7 @@ func (s *MainScreen) userBar() *widget.Container {
 	s.userBox.AddChild(s.userNameBtn)
 	c.AddChild(s.userBox)
 
-	return c
+	return bar
 }
 
 // toggleUserMenu opens the dropdown under the username, or closes it if it

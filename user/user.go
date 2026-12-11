@@ -37,6 +37,11 @@ const (
 	deviceAuthTTL   = 10 * time.Minute
 	maxPollInterval = 30 * time.Second
 	logoutTimeout   = 10 * time.Second
+
+	// sessionCheckInterval is how often CheckSession asks the content
+	// server whether the session is still valid.
+	sessionCheckInterval = 30 * time.Second
+	sessionCheckTimeout  = 10 * time.Second
 )
 
 // User holds client-side auth state: guest, mid-login, or authenticated.
@@ -55,6 +60,11 @@ type User struct {
 
 	cl         *contentclient.Client
 	cancelPoll context.CancelFunc
+
+	// lastCheck is when CheckSession last heard back from the content
+	// server; checking is set while a check is in flight.
+	lastCheck time.Time
+	checking  bool
 
 	// OnAuthError is called on the polling goroutine if login fails or is
 	// denied. UI code should set this to show an error and reset to Guest.
@@ -173,6 +183,31 @@ func (u *User) GameTicket(ctx context.Context) (string, error) {
 	return ticket, nil
 }
 
+// CheckSession asks the content server, in the background, whether the
+// session is still valid, so a sign-out made elsewhere (on the website, on
+// another device) shows in the game without waiting for the next match.
+// It is cheap to call every frame: it checks at most once per
+// sessionCheckInterval and does nothing for a guest. A session the server
+// rejects is dropped and the user becomes a guest; when the server cannot
+// be reached, the session is kept.
+func (u *User) CheckSession() {
+	u.mu.Lock()
+	if u.status != StatusAuthenticated || u.checking || time.Since(u.lastCheck) < sessionCheckInterval {
+		u.mu.Unlock()
+		return
+	}
+	u.checking = true
+	token := u.token
+	u.mu.Unlock()
+
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), sessionCheckTimeout)
+		defer cancel()
+
+		u.checkSession(ctx, token)
+	}()
+}
+
 // Party returns the ID of the party the user plays, "" for the default one.
 func (u *User) Party() string {
 	u.mu.RLock()
@@ -238,6 +273,27 @@ func (u *User) Logout() {
 			log.Printf("sign out: %v", err)
 		}
 	}()
+}
+
+// checkSession asks the content server whether token is still valid,
+// and drops the session if it is not.
+func (u *User) checkSession(ctx context.Context, token string) {
+	// Any endpoint that needs a session will do; the parties list is cheap.
+	_, err := u.cl.Parties(ctx, token)
+
+	u.mu.Lock()
+	u.checking = false
+	u.lastCheck = time.Now()
+	u.mu.Unlock()
+
+	if errors.Is(err, contentclient.ErrUnauthorized) {
+		log.Printf("[user] session is no longer valid, signed out")
+		u.dropSession(token)
+		return
+	}
+	if err != nil {
+		log.Printf("[user] check session: %v", err)
+	}
 }
 
 // dropSession forgets token if it is still the current one. Unlike Logout,
@@ -325,6 +381,7 @@ func (u *User) completeLogin(token, username string) {
 	u.username = username
 	u.status = StatusAuthenticated
 	u.cancelPoll = nil
+	u.lastCheck = time.Now()
 	u.mu.Unlock()
 }
 

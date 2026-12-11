@@ -19,18 +19,39 @@ func (s *Screen) showUnitDetails(u *ds.Unit) {
 		return
 	}
 
+	s.ensureDetailsUI()
+	r := s.ui.Container.GetWidget().Rect
+	s.closeUnitDetails = s.OnShowUnitDetails(u, s.detailsUI, r.Dx(), r.Dy(), s.detailsClosed)
+}
+
+// showFeedback opens the feedback window the way a details window opens:
+// the arena underneath takes no input, keys included, until it is closed.
+func (s *Screen) showFeedback() {
+	if s.OnFeedback == nil || s.unitDetailsOpen() {
+		return
+	}
+
+	s.ensureDetailsUI()
+	r := s.ui.Container.GetWidget().Rect
+	s.feedbackOpen = true
+	s.feedbackShotWanted = true
+	s.closeUnitDetails = s.OnFeedback(s.detailsUI, r.Dx(), r.Dy(), s.detailsClosed)
+}
+
+func (s *Screen) ensureDetailsUI() {
 	if s.detailsUI == nil {
 		s.detailsUI = &ebitenui.UI{Container: widget.NewContainer(
 			widget.ContainerOpts.Layout(widget.NewAnchorLayout()),
 		)}
 	}
+}
 
-	r := s.ui.Container.GetWidget().Rect
-	s.closeUnitDetails = s.OnShowUnitDetails(u, s.detailsUI, r.Dx(), r.Dy(), func() {
-		s.closeUnitDetails = nil
-		// Closed by a click outside it: that click ends over the board.
-		s.ignoreClickRelease = ebiten.IsMouseButtonPressed(ebiten.MouseButtonLeft)
-	})
+// detailsClosed runs once a details or feedback window is gone.
+func (s *Screen) detailsClosed() {
+	s.closeUnitDetails = nil
+	s.feedbackOpen = false
+	// Closed by a click outside it: that click ends over the board.
+	s.ignoreClickRelease = ebiten.IsMouseButtonPressed(ebiten.MouseButtonLeft)
 }
 
 // isDetailsTarget reports whether a click on u opens its details: any unit

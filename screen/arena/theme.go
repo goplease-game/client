@@ -26,7 +26,7 @@ var (
 	unitCardHoverFgColor   = ui.RGBFromHex("f5df4d")
 	unitCardHighlightColor = colornames.Gold
 	unitDragBgColor        = ui.RGBFromHex("78B3CE")
-	unitFriendlyBgColor    = ui.RGBFromHex("B0DB9C")
+	unitFriendlyBgColor    = ui.SubtleGreenColor
 	unitEnemyBgColor       = ui.RGBFromHex("EA7B7B")
 	unitMoveToCellColor    = ui.RGBFromHex("6e8596")
 	unitPulseColor1        = ui.RGBFromHex("FFC700")

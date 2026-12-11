@@ -14,6 +14,7 @@ func onlineSnapshot(data ds.NewGamePayload) ds.GameSnapshot {
 		UnitsQueue:                 data.Queue,
 		Player:                     *data.Player,
 		OpponentName:               data.Opponent,
+		OpponentIsBot:              data.OpponentIsBot,
 		ActiveUnitID:               data.ActiveUnitID,
 		Round:                      max(data.Round, 1),
 		TurnTimeSeconds:            data.TurnTimeSeconds,
