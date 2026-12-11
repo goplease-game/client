@@ -1,6 +1,6 @@
 //go:build !js
 
-package user
+package user_test
 
 import (
 	"context"
@@ -9,12 +9,13 @@ import (
 	"testing"
 
 	contentclient "github.com/goplease-game/client/content-client"
+	"github.com/goplease-game/client/user"
 )
 
 // signedIn returns a user signed in with token "tok", talking to a content
 // server that answers every request with status. The persisted session goes
 // to a temporary config dir, so the real one is left alone.
-func signedIn(t *testing.T, status int) *User {
+func signedIn(t *testing.T, status int) *user.User {
 	t.Helper()
 
 	dir := t.TempDir()
@@ -31,21 +32,18 @@ func signedIn(t *testing.T, status int) *User {
 	}))
 	t.Cleanup(srv.Close)
 
-	u := &User{cl: contentclient.NewWithURL(srv.URL)}
-	u.completeLogin("tok", "alice")
-
-	return u
+	return user.NewSignedIn(contentclient.NewWithURL(srv.URL), "tok", "alice")
 }
 
 func TestCheckSessionDropsRejectedSession(t *testing.T) {
 	u := signedIn(t, http.StatusUnauthorized)
 
-	u.checkSession(context.Background(), "tok")
+	u.CheckSessionNow(context.Background(), "tok")
 
-	if u.Status() != StatusGuest || u.Token() != "" || u.Username() != "" {
+	if u.Status() != user.StatusGuest || u.Token() != "" || u.Username() != "" {
 		t.Fatalf("status %v, token %q, username %q; want a guest", u.Status(), u.Token(), u.Username())
 	}
-	if _, _, ok := loadPersistedSession(); ok {
+	if user.HasPersistedSession() {
 		t.Fatal("persisted session was not cleared")
 	}
 }
@@ -54,9 +52,9 @@ func TestCheckSessionKeepsSession(t *testing.T) {
 	for _, status := range []int{http.StatusOK, http.StatusInternalServerError} {
 		u := signedIn(t, status)
 
-		u.checkSession(context.Background(), "tok")
+		u.CheckSessionNow(context.Background(), "tok")
 
-		if u.Status() != StatusAuthenticated || u.Token() != "tok" {
+		if u.Status() != user.StatusAuthenticated || u.Token() != "tok" {
 			t.Fatalf("server answered %d: status %v, token %q; want still signed in", status, u.Status(), u.Token())
 		}
 	}
@@ -68,10 +66,7 @@ func TestCheckSessionThrottles(t *testing.T) {
 	// Just signed in, so there is nothing to check yet.
 	u.CheckSession()
 
-	u.mu.RLock()
-	checking := u.checking
-	u.mu.RUnlock()
-	if checking {
+	if u.Checking() {
 		t.Fatal("CheckSession started a check right after sign-in")
 	}
 }

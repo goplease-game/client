@@ -265,6 +265,74 @@ func (b *TextBox) Update(updObj *widget.UpdateObject) {
 	b.Container.Update(updObj)
 }
 
+// Render draws the box, then the selection, the text and the caret.
+func (b *TextBox) Render(screen *ebiten.Image) {
+	b.Container.Render(screen)
+
+	r := b.textRect()
+	dst, ok := screen.SubImage(r).(*ebiten.Image)
+	if !ok {
+		return
+	}
+	caretOn := !b.Disabled && (b.ticks/textBoxBlink)%2 == 0 //nolint:mnd
+
+	if b.rendered == "" {
+		b.drawText(dst, b.placeholder, r.Min.X, r.Min.Y, textBoxPlaceholderColor)
+		if caretOn {
+			b.drawCaret(dst, float32(r.Min.X), float32(r.Min.Y))
+		}
+		return
+	}
+
+	selA, selB := b.edit.selection()
+	if b.composition != "" {
+		selA, selB = 0, 0 // the selection gives way to what is composed
+	}
+	compA, compB := selA, selA
+	if b.composition != "" {
+		compA, _ = b.edit.selection()
+		compB = compA + len(b.composition)
+	}
+
+	spaceW := text.AdvanceAt(" ", 1, b.face)
+	for li := b.top; li < min(b.top+b.visLines, len(b.spans)); li++ {
+		sp := b.spans[li]
+		x := float32(r.Min.X)
+		y := float32(r.Min.Y) + float32(float64(li-b.top)*b.lineH)
+
+		// The selection, with a space's width more where it takes in the
+		// new line.
+		if a, z := max(selA, sp.start), min(selB, sp.end); a < z || selA <= sp.end && selB > sp.end {
+			x0 := x + float32(b.advance(sp.start, a))
+			x1 := x + float32(b.advance(sp.start, max(a, z)))
+			if selB > sp.end && sp.hard {
+				x1 += float32(spaceW)
+			}
+			vector.FillRect(dst, x0, y, x1-x0, float32(b.lineH), textBoxSelectionColor, false)
+		}
+
+		b.drawText(dst, b.rendered[sp.start:sp.end], r.Min.X, int(y), textBoxTextColor)
+
+		// What the IME is composing is underlined.
+		if a, z := max(compA, sp.start), min(compB, sp.end); a < z {
+			x0 := x + float32(b.advance(sp.start, a))
+			x1 := x + float32(b.advance(sp.start, z))
+			vector.FillRect(dst, x0, y+float32(b.lineH)-2, x1-x0, 1, textBoxTextColor, false)
+		}
+	}
+
+	if caretOn {
+		caret := b.renderedCaret()
+		li := b.lineOf(caret)
+		if li >= b.top && li < b.top+b.visLines {
+			sp := b.spans[li]
+			b.drawCaret(dst,
+				float32(r.Min.X)+float32(b.advance(sp.start, caret)),
+				float32(r.Min.Y)+float32(float64(li-b.top)*b.lineH))
+		}
+	}
+}
+
 // handleInput applies this tick's pasting, typing, keys and mouse.
 func (b *TextBox) handleInput() {
 	select {
@@ -329,8 +397,18 @@ func (b *TextBox) handleKeys() {
 	// On macOS moving by word is Option (Alt), as Cmd is for commands.
 	word := ebiten.IsKeyPressed(ebiten.KeyControl) || ebiten.IsKeyPressed(ebiten.KeyAlt)
 	shift := ebiten.IsKeyPressed(ebiten.KeyShift)
-	e := &b.edit
 
+	// The first key that acts wins, edits before moves before commands.
+	if b.handleEditKeys(word) || b.handleMoveKeys(ctrl, word, shift) {
+		return
+	}
+	b.handleCommandKeys(ctrl)
+}
+
+// handleEditKeys applies Enter, Backspace and Delete, by word with word,
+// and reports whether one of them acted.
+func (b *TextBox) handleEditKeys(word bool) bool {
+	e := &b.edit
 	switch {
 	case repeating(ebiten.KeyEnter) || repeating(ebiten.KeyNumpadEnter):
 		b.confirm()
@@ -341,7 +419,18 @@ func (b *TextBox) handleKeys() {
 	case repeating(ebiten.KeyDelete):
 		b.confirm()
 		b.change(e.deleteForward(word))
+	default:
+		return false
+	}
 
+	return true
+}
+
+// handleMoveKeys moves the caret by the arrows, Page Up and Down, Home and
+// End, selecting with shift, and reports whether one of them acted.
+func (b *TextBox) handleMoveKeys(ctrl, word, shift bool) bool {
+	e := &b.edit
+	switch {
 	case repeating(ebiten.KeyLeft):
 		b.confirm()
 		switch {
@@ -390,7 +479,17 @@ func (b *TextBox) handleKeys() {
 		} else {
 			b.moveCaret(b.lineEnd(b.lineOf(e.caret)), shift)
 		}
+	default:
+		return false
+	}
 
+	return true
+}
+
+// handleCommandKeys applies select all, copy, cut and paste, with ctrl.
+func (b *TextBox) handleCommandKeys(ctrl bool) {
+	e := &b.edit
+	switch {
 	case ctrl && inpututil.IsKeyJustPressed(ebiten.KeyA):
 		b.confirm()
 		e.selectAll()
@@ -592,9 +691,16 @@ func (b *TextBox) lineOf(off int) int {
 	return lo
 }
 
-// advance returns how wide the laid-out text from start to end is.
+// advance returns how wide the laid-out text from start to end is, on the
+// line start is on: shaped as the whole line, as it is drawn.
 func (b *TextBox) advance(start, end int) float64 {
-	return text.Advance(b.rendered[start:end], b.face)
+	sp := b.spans[b.lineOf(start)]
+	line := b.rendered[sp.start:sp.end]
+	at := func(off int) float64 {
+		return text.AdvanceAt(line, min(max(off-sp.start, 0), len(line)), b.face)
+	}
+
+	return at(end) - at(start)
 }
 
 // renderedCaret returns where the caret is in the laid-out text.
@@ -694,74 +800,6 @@ func (b *TextBox) syncSlider() {
 func (b *TextBox) sliderPage() int {
 	maxTop := b.maxTop()
 	return max(int(math.Round(float64(b.visLines*(maxTop+1))/float64(maxTop+b.visLines))), 1)
-}
-
-// Render draws the box, then the selection, the text and the caret.
-func (b *TextBox) Render(screen *ebiten.Image) {
-	b.Container.Render(screen)
-
-	r := b.textRect()
-	dst, ok := screen.SubImage(r).(*ebiten.Image)
-	if !ok {
-		return
-	}
-	caretOn := !b.Disabled && (b.ticks/textBoxBlink)%2 == 0 //nolint:mnd
-
-	if b.rendered == "" {
-		b.drawText(dst, b.placeholder, r.Min.X, r.Min.Y, textBoxPlaceholderColor)
-		if caretOn {
-			b.drawCaret(dst, float32(r.Min.X), float32(r.Min.Y))
-		}
-		return
-	}
-
-	selA, selB := b.edit.selection()
-	if b.composition != "" {
-		selA, selB = 0, 0 // the selection gives way to what is composed
-	}
-	compA, compB := selA, selA
-	if b.composition != "" {
-		compA, _ = b.edit.selection()
-		compB = compA + len(b.composition)
-	}
-
-	spaceW := text.Advance(" ", b.face)
-	for li := b.top; li < min(b.top+b.visLines, len(b.spans)); li++ {
-		sp := b.spans[li]
-		x := float32(r.Min.X)
-		y := float32(r.Min.Y) + float32(float64(li-b.top)*b.lineH)
-
-		// The selection, with a space's width more where it takes in the
-		// new line.
-		if a, z := max(selA, sp.start), min(selB, sp.end); a < z || selA <= sp.end && selB > sp.end {
-			x0 := x + float32(b.advance(sp.start, a))
-			x1 := x + float32(b.advance(sp.start, max(a, z)))
-			if selB > sp.end && sp.hard {
-				x1 += float32(spaceW)
-			}
-			vector.FillRect(dst, x0, y, x1-x0, float32(b.lineH), textBoxSelectionColor, false)
-		}
-
-		b.drawText(dst, b.rendered[sp.start:sp.end], r.Min.X, int(y), textBoxTextColor)
-
-		// What the IME is composing is underlined.
-		if a, z := max(compA, sp.start), min(compB, sp.end); a < z {
-			x0 := x + float32(b.advance(sp.start, a))
-			x1 := x + float32(b.advance(sp.start, z))
-			vector.FillRect(dst, x0, y+float32(b.lineH)-2, x1-x0, 1, textBoxTextColor, false)
-		}
-	}
-
-	if caretOn {
-		caret := b.renderedCaret()
-		li := b.lineOf(caret)
-		if li >= b.top && li < b.top+b.visLines {
-			sp := b.spans[li]
-			b.drawCaret(dst,
-				float32(r.Min.X)+float32(b.advance(sp.start, caret)),
-				float32(r.Min.Y)+float32(float64(li-b.top)*b.lineH))
-		}
-	}
 }
 
 func (b *TextBox) drawText(dst *ebiten.Image, s string, x, y int, clr color.Color) {

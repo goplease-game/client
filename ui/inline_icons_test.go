@@ -23,14 +23,14 @@ func TestInlineIconTakesRoom(t *testing.T) {
 	icon := ui.InlineIcon(asset.IconSpider)
 
 	if icon == "" {
-		t.Fatal("no rune for the robot icon")
+		t.Fatal("no rune for the spider icon")
 	}
-	w := text.Advance(icon, face)
+	w := text.AdvanceAt(icon, len(icon), face)
 	if w < 10 || w > 20 {
-		t.Errorf("robot icon is %v wide, want about the size of 14px text", w)
+		t.Errorf("spider icon is %v wide, want about the size of 14px text", w)
 	}
 	// Text around the icon is measured as before.
-	if got, want := text.Advance(icon+"Bob", face), w+text.Advance("Bob", face); got != want {
+	if got, want := text.AdvanceAt(icon+"Bob", len(icon+"Bob"), face), w+text.AdvanceAt("Bob", len("Bob"), face); got != want {
 		t.Errorf("icon+text is %v wide, want %v", got, want)
 	}
 }

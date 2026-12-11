@@ -1,10 +1,12 @@
-package ws
+package ws_test
 
 import (
 	"context"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/goplease-game/client/ws"
 )
 
 // A new match gets a new connection, and so a new ticket, even when the
@@ -15,7 +17,7 @@ func TestConnectFreshAsksForNewTicket(t *testing.T) {
 	party.Store("first")
 	got := make(chan string, 16) //nolint:mnd
 
-	p := NewClientProvider(func(context.Context) (string, error) {
+	p := ws.NewClientProvider(func(context.Context) (string, error) {
 		select {
 		case got <- party.Load().(string):
 		default:
@@ -24,11 +26,9 @@ func TestConnectFreshAsksForNewTicket(t *testing.T) {
 	})
 	p.SwitchToReal()
 
-	old := p.Get().(*WSClient)
+	old := p.Get().(*ws.WSClient)
 	// Pretend the earlier match left the connection open.
-	old.mu.Lock()
-	old.status = StatusConnected
-	old.mu.Unlock()
+	ws.SetStatus(old, ws.StatusConnected)
 
 	party.Store("second")
 	p.ConnectFresh("player")
@@ -37,7 +37,7 @@ func TestConnectFreshAsksForNewTicket(t *testing.T) {
 	if p.Get() == old {
 		t.Fatal("ConnectFresh reused the open client")
 	}
-	if old.Status() != StatusDisconnected {
+	if old.Status() != ws.StatusDisconnected {
 		t.Fatalf("old client status %v, want disconnected", old.Status())
 	}
 

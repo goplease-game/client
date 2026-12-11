@@ -309,5 +309,5 @@ func wrapParagraph(spans []lineSpan, s string, start, end int, face text.Face, w
 
 // fits reports whether s fits in width, or is one character that has to.
 func fits(s string, face text.Face, width float64) bool {
-	return utf8.RuneCountInString(s) <= 1 || text.Advance(s, face) <= width
+	return utf8.RuneCountInString(s) <= 1 || text.AdvanceAt(s, len(s), face) <= width
 }

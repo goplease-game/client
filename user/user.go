@@ -208,25 +208,6 @@ func (u *User) CheckSession() {
 	}()
 }
 
-func (u *User) checkSession(ctx context.Context, token string) {
-	// Any endpoint that needs a session will do; the parties list is cheap.
-	_, err := u.cl.Parties(ctx, token)
-
-	u.mu.Lock()
-	u.checking = false
-	u.lastCheck = time.Now()
-	u.mu.Unlock()
-
-	if errors.Is(err, contentclient.ErrUnauthorized) {
-		log.Printf("[user] session is no longer valid, signed out")
-		u.dropSession(token)
-		return
-	}
-	if err != nil {
-		log.Printf("[user] check session: %v", err)
-	}
-}
-
 // Party returns the ID of the party the user plays, "" for the default one.
 func (u *User) Party() string {
 	u.mu.RLock()
@@ -292,6 +273,27 @@ func (u *User) Logout() {
 			log.Printf("sign out: %v", err)
 		}
 	}()
+}
+
+// checkSession asks the content server whether token is still valid,
+// and drops the session if it is not.
+func (u *User) checkSession(ctx context.Context, token string) {
+	// Any endpoint that needs a session will do; the parties list is cheap.
+	_, err := u.cl.Parties(ctx, token)
+
+	u.mu.Lock()
+	u.checking = false
+	u.lastCheck = time.Now()
+	u.mu.Unlock()
+
+	if errors.Is(err, contentclient.ErrUnauthorized) {
+		log.Printf("[user] session is no longer valid, signed out")
+		u.dropSession(token)
+		return
+	}
+	if err != nil {
+		log.Printf("[user] check session: %v", err)
+	}
 }
 
 // dropSession forgets token if it is still the current one. Unlike Logout,

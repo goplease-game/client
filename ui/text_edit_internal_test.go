@@ -103,7 +103,7 @@ func TestWords(t *testing.T) {
 // end a paragraph.
 func TestWrapSpans(t *testing.T) {
 	face := TextFace(16)
-	width := text.Advance("hello world", face)
+	width := text.AdvanceAt("hello world", len("hello world"), face)
 	s := "hello world again\n\n" + strings.Repeat("x", 40)
 
 	spans := wrapSpans(s, face, width)
@@ -130,7 +130,7 @@ func TestWrapSpans(t *testing.T) {
 // and End stay on a line that wraps on.
 func TestTextBoxCaretLines(t *testing.T) {
 	face := TextFace(16)
-	b := NewTextBox(int(math.Ceil(text.Advance("aaaa bbbb", face))), 3, 16, 100, "")
+	b := NewTextBox(int(math.Ceil(text.AdvanceAt("aaaa bbbb", len("aaaa bbbb"), face))), 3, 16, 100, "")
 	b.SetText("aaaa bbbb cccc\nxy")
 	// Lines: "aaaa bbbb ", "cccc", "xy".
 	if len(b.spans) != 3 || b.spans[0].end != len("aaaa bbbb ") {
