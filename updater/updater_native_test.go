@@ -80,7 +80,6 @@ func fakeGitHub(t *testing.T, tag, archive string, data []byte, sum string) {
 	t.Cleanup(updater.SetReleaseURL(srv.URL + "/latest"))
 }
 
-
 // exists reports whether path is there.
 func exists(path string) bool {
 	_, err := os.Stat(path)
@@ -105,12 +104,9 @@ func TestUpdate(t *testing.T) {
 
 	t.Run("up to date", func(t *testing.T) {
 		fakeGitHub(t, "v0.4.0", archive, data, sum)
-		err := updater.Update("v0.4.0", exe, archive, binary)
+		err := updater.Check("v0.4.0", exe, archive, binary)
 		if err != nil {
 			t.Fatal(err)
-		}
-		if exists(exe + ".new") {
-			t.Fatal("downloaded an update that is not newer")
 		}
 		st := updater.Current()
 		if st.State != updater.UpToDate {
@@ -120,22 +116,42 @@ func TestUpdate(t *testing.T) {
 
 	t.Run("bad checksum", func(t *testing.T) {
 		fakeGitHub(t, "v0.5.0", archive, data, strings.Repeat("0", 64))
-		err := updater.Update("v0.4.0", exe, archive, binary)
+		err := updater.Check("v0.4.0", exe, archive, binary)
+		if err != nil {
+			t.Fatal(err)
+		}
+		err = updater.FetchPending()
 		if err == nil {
 			t.Fatal("want a checksum error")
 		}
 		if exists(exe + ".new") {
 			t.Fatal("kept a download that failed its checksum")
 		}
+		if !updater.CanRetry() {
+			t.Fatal("a failed download of a found release should be retryable")
+		}
 	})
 
 	t.Run("newer", func(t *testing.T) {
 		fakeGitHub(t, "v0.5.0", archive, data, sum)
-		err := updater.Update("v0.4.0", exe, archive, binary)
+		err := updater.Check("v0.4.0", exe, archive, binary)
 		if err != nil {
 			t.Fatal(err)
 		}
+		// Found, but nothing downloaded before the player agrees.
 		st := updater.Current()
+		if st.State != updater.Available || st.Latest != "v0.5.0" {
+			t.Fatalf("status %+v, want Available v0.5.0", st)
+		}
+		if exists(exe + ".new") {
+			t.Fatal("downloaded before Download was asked for")
+		}
+
+		err = updater.FetchPending()
+		if err != nil {
+			t.Fatal(err)
+		}
+		st = updater.Current()
 		if st.State != updater.Ready || st.Latest != "v0.5.0" || st.Percent() != 100 {
 			t.Fatalf("status %+v, want Ready v0.5.0 at 100%%", st)
 		}

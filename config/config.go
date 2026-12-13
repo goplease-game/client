@@ -60,8 +60,8 @@ type Config struct {
 	AutoShowInfoPanel bool `yaml:"auto_show_info_panel"`
 
 	// AutoUpdate makes the native client look for a new release when it
-	// starts and download it, then offer to restart into it. On unless the
-	// config says otherwise, so configs saved before it existed get it too.
+	// starts and offer to download it and restart. On unless the config says
+	// otherwise, so configs saved before it existed get it too.
 	AutoUpdate bool `yaml:"auto_update"`
 
 	// SkipTutorial disables tutorial overlays for new practice/scenario games.

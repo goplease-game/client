@@ -60,9 +60,18 @@ func platformAsset() (archive, binary string, ok bool) {
 	return "", "", false
 }
 
-// Start checks for a newer release than version in the background and, if
-// there is one, downloads it, so that Current reports Ready when Apply can
-// switch to it. A version that is not vX.Y.Z (a dev build) is never updated.
+// found is the newer release Start found, for Download to fetch.
+type found struct {
+	exe, archive, binary string
+	archiveURL, sumsURL  string
+}
+
+// pending is set once Start finds a newer release; guarded by mu.
+var pending *found
+
+// Start looks up the latest release in the background. If it is newer than
+// version, Current reports Available; nothing is downloaded until Download
+// is called. A version that is not vX.Y.Z (a dev build) is never updated.
 func Start(version string) {
 	exe, err := executable()
 	if err != nil {
@@ -79,7 +88,33 @@ func Start(version string) {
 
 	setStatus(func(s *Status) { s.State = Checking })
 	go func() {
-		err := update(version, exe, archive, binary)
+		err := check(version, exe, archive, binary)
+		if err != nil {
+			log.Println("updater:", err)
+			fail(err)
+		}
+	}()
+}
+
+// Download fetches the release Start found in the background; Current
+// reports Ready once Apply can switch to it. It does nothing unless an
+// update is Available, or Failed after it was found (to try again).
+func Download() {
+	mu.Lock()
+	f := pending
+	ok := f != nil && (status.State == Available || status.State == Failed)
+	if ok {
+		status.State = Downloading
+		status.Done = 0
+		status.Err = nil
+	}
+	mu.Unlock()
+	if !ok {
+		return
+	}
+
+	go func() {
+		err := fetch(f)
 		if err != nil {
 			log.Println("updater:", err)
 			fail(err)
@@ -228,7 +263,17 @@ func (r *release) assetURL(name string) (string, int64, bool) {
 	return "", 0, false
 }
 
-func update(version, exe, archive, binary string) error {
+// CanRetry reports whether Download can try again after a failure: a newer
+// release was found and has an archive for this platform.
+func CanRetry() bool {
+	mu.Lock()
+	defer mu.Unlock()
+	return pending != nil
+}
+
+// check looks up the latest release and, if it is newer than version and
+// has this platform's archive, makes it pending and reports Available.
+func check(version, exe, archive, binary string) error {
 	rel, err := latestRelease()
 	if err != nil {
 		return err
@@ -241,6 +286,8 @@ func update(version, exe, archive, binary string) error {
 		return nil
 	}
 
+	setStatus(func(s *Status) { s.Latest = rel.TagName })
+
 	archiveURL, size, ok := rel.assetURL(archive)
 	if !ok {
 		return fmt.Errorf("release %s: %s: %w", rel.TagName, archive, errMissing)
@@ -250,18 +297,25 @@ func update(version, exe, archive, binary string) error {
 		return fmt.Errorf("release %s: %s: %w", rel.TagName, checksumsAsset, errMissing)
 	}
 
-	setStatus(func(s *Status) {
-		s.State = Downloading
-		s.Latest = rel.TagName
-		s.Total = size
-		s.Done = 0
-		s.Err = nil
-	})
+	mu.Lock()
+	defer mu.Unlock()
+	pending = &found{
+		exe: exe, archive: archive, binary: binary,
+		archiveURL: archiveURL, sumsURL: sumsURL,
+	}
+	status.State = Available
+	status.Total = size
+	return nil
+}
 
+// fetch downloads f's archive, checks it against the release's checksums
+// and puts the binary from it next to the running one, then reports Ready.
+func fetch(f *found) error {
 	ctx, cancel := context.WithTimeout(context.Background(), downloadTimeout)
 	defer cancel()
 
-	want, err := fetchChecksum(ctx, sumsURL, archive)
+	exe, archive, binary := f.exe, f.archive, f.binary
+	want, err := fetchChecksum(ctx, f.sumsURL, archive)
 	if err != nil {
 		return err
 	}
@@ -275,7 +329,7 @@ func update(version, exe, archive, binary string) error {
 		_ = os.Remove(tmp.Name())
 	}()
 
-	got, err := download(ctx, archiveURL, tmp)
+	got, err := download(ctx, f.archiveURL, tmp)
 	if err != nil {
 		return err
 	}
