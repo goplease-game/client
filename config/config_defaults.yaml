@@ -19,6 +19,10 @@ volume: 1
 show_game_log: true
 auto_show_info_panel: true
 
+# Look for a new release at start, download it and offer to restart into it
+# (native builds only)
+auto_update: true
+
 skip_tutorial: false
 tutorials_completed: []
 

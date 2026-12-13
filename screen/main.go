@@ -73,6 +73,11 @@ type MainScreen struct {
 	// rejoinAsked is set once the player was asked about the match they
 	// are still in, so they are asked once per visit to the menu.
 	rejoinAsked bool
+
+	updateV *widget.Text // the auto-update's progress, under the versions
+	// rejoinOpen is set while the rejoin question is up, so the update offer
+	// waits for it.
+	rejoinOpen bool
 }
 
 // NewMainScreen creates the main menu screen with Play, Practice, Settings,
@@ -139,7 +144,7 @@ func NewMainScreen(ctx *game.Context) *MainScreen {
 			}
 		}),
 		widget.TextOpts.Text(
-			fmt.Sprintf("Client: [link=source-client]%s @ %s[/link]", game.Commit, date),
+			fmt.Sprintf("Client: [link=source-client]%s (%s) @ %s[/link]", game.Version, game.Commit, date),
 			&versionTF, color.White),
 		widget.TextOpts.Position(widget.TextPositionStart, widget.TextPositionStart),
 	)
@@ -162,6 +167,8 @@ func NewMainScreen(ctx *game.Context) *MainScreen {
 
 	versions.AddChild(clientV)
 	versions.AddChild(serverV)
+	s.updateV = s.updateText(&versionTF)
+	versions.AddChild(s.updateV)
 
 	// A link with an icon: a bare button whose icon and text are drawn as
 	// one image in the link colours, so both light up together on hover.
@@ -210,6 +217,7 @@ func (s *MainScreen) Update(_ *game.Game) (game.Screen, error) {
 
 	s.usr.CheckSession()
 	s.refreshUserBar()
+	s.refreshUpdate()
 
 	if !s.rejoinAsked {
 		s.rejoinAsked = true
@@ -269,7 +277,8 @@ func (s *MainScreen) askRejoin() {
 		}),
 	)
 
-	m.open(s.ui, s.screenW, s.screenH, panel.Build(), nil)
+	s.rejoinOpen = true
+	m.open(s.ui, s.screenW, s.screenH, panel.Build(), func() { s.rejoinOpen = false })
 }
 
 // mainMenu builds the title and menu button column shown on the main screen.
