@@ -32,6 +32,9 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          # The whole history with tags, for the version (git describe).
+          fetch-depth: 0
 
       - uses: actions/setup-go@v5
         with:
@@ -65,11 +68,14 @@ jobs:
         run: |
           echo "SHORT_SHA=${GITHUB_SHA::7}" >> $GITHUB_ENV
           echo "BUILD_DATE=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> $GITHUB_ENV
+          # The latest release tag; the commit hash beside it tells builds
+          # made after the tag apart.
+          echo "VERSION=$(git describe --tags --abbrev=0 --match 'v*' 2>/dev/null || echo dev)" >> $GITHUB_ENV
 
       - name: Build client
         run: |
           GOOS=js GOARCH=wasm go build \
-            -ldflags "-X 'github.com/goplease-game/client.Commit=${SHORT_SHA}' -X 'github.com/goplease-game/client.BuildDate=${BUILD_DATE}'" \
+            -ldflags "-X 'github.com/goplease-game/client.Version=${VERSION}' -X 'github.com/goplease-game/client.Commit=${SHORT_SHA}' -X 'github.com/goplease-game/client.BuildDate=${BUILD_DATE}'" \
             -o asset/wasm/goplease.wasm cmd/game/main.go
 
       - name: Copy wasm_exec.js
