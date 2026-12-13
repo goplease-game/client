@@ -32,7 +32,6 @@ jobs:
           volume: 1
           show_game_log: true
           auto_show_info_panel: true
-          auto_update: true
           keybindings:
             move: M
             ability_1: Z

@@ -32,7 +32,6 @@ type SettingsScreen struct {
 	fullscreenCheckbox        *widget.Checkbox
 	showGameLogCheckbox       *widget.Checkbox
 	autoShowInfoPanelCheckbox *widget.Checkbox
-	autoUpdateCheckbox        *widget.Checkbox // nil in WASM, which is never updated in place
 
 	// tutorialRow holds the Tutorial reset row and its separator line.
 	tutorialRow []*widget.Widget
@@ -275,14 +274,6 @@ func (s *SettingsScreen) buildGeneralTab() *widget.Container {
 	})
 	addRow("Auto show info panel", "Open the unit details panel automatically for active unit.", s.autoShowInfoPanelCheckbox)
 
-	// --- Auto-update ---
-	if !config.IsWASM() {
-		s.autoUpdateCheckbox = settingsCheckbox(cfg.AutoUpdate, func(checked bool) {
-			config.Get().AutoUpdate = checked
-		})
-		addRow("Auto-update", "Check for a new version when the game starts.", s.autoUpdateCheckbox)
-	}
-
 	// --- Tutorial ---
 	// Shown only while there is something to reset: hidden for a player who
 	// has not skipped or finished any chapter, and after a reset.
@@ -469,7 +460,6 @@ func (s *SettingsScreen) resetToDefaults() {
 	cfg.Volume = 0.5
 	cfg.ShowGameLog = true
 	cfg.AutoShowInfoPanel = true
-	cfg.AutoUpdate = true
 	resetTutorial(cfg)
 	s.refreshTutorialRow()
 
@@ -479,9 +469,6 @@ func (s *SettingsScreen) resetToDefaults() {
 	setCheckboxState(s.fullscreenCheckbox, cfg.Fullscreen)
 	setCheckboxState(s.showGameLogCheckbox, cfg.ShowGameLog)
 	setCheckboxState(s.autoShowInfoPanelCheckbox, cfg.AutoShowInfoPanel)
-	if s.autoUpdateCheckbox != nil {
-		setCheckboxState(s.autoUpdateCheckbox, cfg.AutoUpdate)
-	}
 
 	s.volumeSlider.Current = int(cfg.Volume * 100)
 	s.volumeLabel.Label = volumeLabelText(cfg.Volume)

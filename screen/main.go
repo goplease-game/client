@@ -75,6 +75,12 @@ type MainScreen struct {
 	rejoinAsked bool
 
 	updateV *widget.Text // the auto-update's progress, under the versions
+	// updateProgress repeats it in the Updating window while that is open.
+	updateProgress *widget.Text
+	updateModal    *modal // the Updating window, while it is open
+	// updateNotice follows the client version while an update the player
+	// put off is available: "New version is out!" and an Update now button.
+	updateNotice *widget.Container
 	// rejoinOpen is set while the rejoin question is up, so the update offer
 	// waits for it.
 	rejoinOpen bool
@@ -165,7 +171,7 @@ func NewMainScreen(ctx *game.Context) *MainScreen {
 
 	go fetchVersion(game.GameServerAPI("version/"), serverV)
 
-	versions.AddChild(clientV)
+	versions.AddChild(s.clientLine(clientV, &versionTF))
 	versions.AddChild(serverV)
 	s.updateV = s.updateText(&versionTF)
 	versions.AddChild(s.updateV)

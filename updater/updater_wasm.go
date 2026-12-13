@@ -13,3 +13,9 @@ func InstallOnExit() {}
 
 // Cleanup does nothing in WASM.
 func Cleanup() {}
+
+// Download does nothing in WASM.
+func Download() {}
+
+// CanRetry is always false in WASM.
+func CanRetry() bool { return false }

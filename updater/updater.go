@@ -35,6 +35,9 @@ const (
 	Disabled State = iota
 	Checking
 	UpToDate
+	// Available: a newer release exists; nothing is downloaded until the
+	// player agrees and Download is called.
+	Available
 	Downloading
 	// Ready: the new binary is in place next to the running one; Apply
 	// switches to it and restarts.
