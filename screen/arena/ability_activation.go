@@ -67,6 +67,26 @@ func (s *Screen) onCellClickedWithAbility(coord ds.HexCoord) bool {
 	return true
 }
 
+// forcedTargetID returns the ID of the unit caster must aim ab at: its
+// provoker, while the provoker is alive and ab deals direct damage. Empty
+// means caster may pick any target, as the server sees it (provokedSH).
+func (s *Screen) forcedTargetID(caster *ds.Unit, ab ability.Ability) string {
+	if !ab.IsDirectDamage() {
+		return ""
+	}
+
+	provokerID := getProvokingUnitID(caster)
+	if provokerID == "" {
+		return ""
+	}
+
+	if p := s.unitByID(provokerID); p == nil || p.IsDead {
+		return "" // the provoker died or is gone: the provocation is over
+	}
+
+	return provokerID
+}
+
 // isValidCorpseTarget reports whether caster can use ab on a corpse, friendly or enemy.
 // A provoked unit still has to aim its direct damage at the provoker.
 func (s *Screen) isValidCorpseTarget(ab ability.Ability, caster *ds.Unit) bool {
@@ -74,13 +94,7 @@ func (s *Screen) isValidCorpseTarget(ab ability.Ability, caster *ds.Unit) bool {
 		return false
 	}
 
-	if ab.IsDirectDamage() {
-		if p := s.unitByID(getProvokingUnitID(caster)); p != nil && !p.IsDead {
-			return false
-		}
-	}
-
-	return true
+	return s.forcedTargetID(caster, ab) == ""
 }
 
 // isValidAbilityTarget checks whether coord is a valid target for ab.
@@ -144,8 +158,8 @@ func (s *Screen) isValidTargetFor(ab ability.Ability, coord ds.HexCoord) bool {
 
 	case ability.TargetEnemies:
 		if u.IsEnemy(caster) {
-			if provokerID := getProvokingUnitID(caster); provokerID != "" {
-				return u.ID == provokerID
+			if forcedID := s.forcedTargetID(caster, ab); forcedID != "" {
+				return u.ID == forcedID
 			}
 			return true
 		}
@@ -153,8 +167,8 @@ func (s *Screen) isValidTargetFor(ab ability.Ability, coord ds.HexCoord) bool {
 
 	case ability.TargetEnemiesAndSelf:
 		if u.ID == caster.ID || u.IsEnemy(caster) {
-			if provokerID := getProvokingUnitID(caster); provokerID != "" {
-				return u.ID == provokerID
+			if forcedID := s.forcedTargetID(caster, ab); forcedID != "" {
+				return u.ID == forcedID
 			}
 			return true
 		}
@@ -169,8 +183,8 @@ func (s *Screen) isValidTargetFor(ab ability.Ability, coord ds.HexCoord) bool {
 
 	switch ab.Activation {
 	case ability.SelectEnemy:
-		if provokerID := getProvokingUnitID(caster); provokerID != "" {
-			return u.ID == provokerID
+		if forcedID := s.forcedTargetID(caster, ab); forcedID != "" {
+			return u.ID == forcedID
 		}
 		return u.IsEnemy(caster)
 	case ability.SelectAlly:

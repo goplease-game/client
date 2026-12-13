@@ -20,12 +20,31 @@ func (s *Screen) moveUnitAnim(u *ds.Unit, to ds.HexCoord) unitMoveAnimAction {
 		img = asset.Image(unitKilledPic, 64)
 	}
 
+	from := s.queuedPos(u)
+
 	return unitMoveAnimAction{
-		anim:   newMoveAnim(img, s.cellCentrePx(u.Pos), s.cellCentrePx(to)),
+		anim:   newMoveAnim(img, s.cellCentrePx(from), s.cellCentrePx(to)),
 		unitID: u.ID,
-		from:   u.Pos,
+		from:   from,
 		to:     to,
 	}
+}
+
+// queuedPos returns where u stands once the moves already queued for it
+// have played: u.Pos changes only when a move's animation ends. A move
+// queued behind another one starts where that one ends, as when the server
+// sends back a unit whose own move it refused.
+func (s *Screen) queuedPos(u *ds.Unit) ds.HexCoord {
+	pos := u.Pos
+	for _, group := range s.unitMoveAnimQueue {
+		for _, act := range group {
+			if act.unitID == u.ID {
+				pos = act.to
+			}
+		}
+	}
+
+	return pos
 }
 
 type unitMoveAnimAction struct {
@@ -180,15 +199,16 @@ func (s *Screen) addMoveAnim(anims ...unitMoveAnimAction) {
 // This is useful for displaying movement animations received from the server or an opponent.
 // If you need scheduled animations (e.g., to support simultaneous animations), see moveUnitAnim and addMoveAnim.
 func (s *Screen) moveUnitForced(u *ds.Unit, to ds.HexCoord) {
+	from := s.queuedPos(u)
 	act := unitMoveAnimAction{
 		anim: &unitMoveAnim{
 			img:     unitImage(u),
-			fromPx:  s.cellCentrePx(u.Pos),
+			fromPx:  s.cellCentrePx(from),
 			toPx:    s.cellCentrePx(to),
 			useLift: false,
 		},
 		unitID: u.ID,
-		from:   u.Pos,
+		from:   from,
 		to:     to,
 	}
 
