@@ -20,9 +20,8 @@ import (
 func main() {
 	updater.Cleanup()
 	conf := config.Get()
-	if conf.AutoUpdate {
-		updater.Start(game.Version)
-	}
+	// A new version is offered once in a dialog, then in the main menu footer.
+	updater.Start(game.Version)
 
 	ebiten.SetWindowSize(conf.WindowW, conf.WindowH)
 	ebiten.SetWindowTitle("go, please")

@@ -59,10 +59,9 @@ type Config struct {
 	ShowGameLog       bool `yaml:"show_game_log"`
 	AutoShowInfoPanel bool `yaml:"auto_show_info_panel"`
 
-	// AutoUpdate makes the native client look for a new release when it
-	// starts and offer to download it and restart. On unless the config says
-	// otherwise, so configs saved before it existed get it too.
-	AutoUpdate bool `yaml:"auto_update"`
+	// UpdateDismissed is the newest version the player said Later to: the
+	// game does not ask about it again, only shows it in the main menu footer.
+	UpdateDismissed string `yaml:"update_dismissed,omitempty"`
 
 	// SkipTutorial disables tutorial overlays for new practice/scenario games.
 	SkipTutorial bool `yaml:"skip_tutorial"`
@@ -145,8 +144,7 @@ func Get() *Config {
 			panic(err)
 		}
 
-		// Fields the file leaves out keep these values.
-		conf := &Config{AutoUpdate: true}
+		conf := new(Config)
 		err = yaml.Unmarshal(data, conf)
 		if err != nil {
 			panic(err)

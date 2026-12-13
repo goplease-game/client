@@ -7,6 +7,7 @@ import (
 
 	"github.com/ebitenui/ebitenui/widget"
 	game "github.com/goplease-game/client"
+	"github.com/goplease-game/client/config"
 	"github.com/goplease-game/client/ui"
 	"github.com/goplease-game/client/updater"
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
@@ -22,9 +23,6 @@ var (
 	// updateAccepted is set once the player agreed to update: the game
 	// restarts into the new version as soon as it is downloaded.
 	updateAccepted bool
-	// updatePutOff is set once the player closed the offer without updating:
-	// from then on the footer offers it after the client version.
-	updatePutOff bool
 )
 
 // updateText is the footer line that tells how the auto-update goes.
@@ -93,8 +91,9 @@ func (s *MainScreen) refreshUpdate() {
 	var label string
 	switch st.State {
 	case updater.Available:
-		// Offered once; put off, it waits after the client version.
-		if !updateOffered && !s.rejoinOpen {
+		// Asked about once per version; put off, it waits after the client
+		// version, also at later starts.
+		if !updateDismissed(st.Latest) && !updateOffered && !s.rejoinOpen {
 			updateOffered = true
 			s.offerUpdate(st.Latest)
 		}
@@ -120,7 +119,7 @@ func (s *MainScreen) refreshUpdate() {
 	}
 
 	notice := widget.Visibility_Hide
-	if st.State == updater.Available && updatePutOff {
+	if st.State == updater.Available && updateDismissed(st.Latest) {
 		notice = widget.Visibility_Show
 	}
 	if s.updateNotice.GetWidget().GetVisibility() != notice {
@@ -136,7 +135,8 @@ func (s *MainScreen) refreshUpdate() {
 }
 
 // offerUpdate asks the player whether to download the new version and
-// restart into it. Later leaves it: the footer still offers it.
+// restart into it. Later is remembered: the game does not ask about this
+// version again, the footer offers it instead.
 func (s *MainScreen) offerUpdate(latest string) {
 	m := &modal{}
 	panel := ui.NewDialog("Update", m.close)
@@ -145,7 +145,7 @@ func (s *MainScreen) offerUpdate(latest string) {
 		16, leaderboardTextColor, widget.TextOpts.MaxWidth(unitConfirmWidth))) //nolint:mnd
 	panel.AddControl(
 		ui.SecondaryButton("Update now", 14, func(_ *widget.ButtonClickedEventArgs) { //nolint:mnd
-			updateAccepted = true // before close, so it does not count as put off
+			updateAccepted = true // before close, so it does not count as Later
 			m.close()
 			s.startUpdate()
 		}),
@@ -154,7 +154,12 @@ func (s *MainScreen) offerUpdate(latest string) {
 		}),
 	)
 
-	m.open(s.ui, s.screenW, s.screenH, panel.Build(), func() { updatePutOff = !updateAccepted })
+	// Closed any way but Update now counts as Later.
+	m.open(s.ui, s.screenW, s.screenH, panel.Build(), func() {
+		if !updateAccepted {
+			dismissUpdate(latest)
+		}
+	})
 }
 
 // startUpdate downloads the new version and shows how it goes; the game
@@ -199,4 +204,19 @@ func (s *MainScreen) applyUpdate() {
 		return
 	}
 	s.exit = true
+}
+
+// updateDismissed reports whether the player said Later to version.
+func updateDismissed(version string) bool {
+	return config.Get().UpdateDismissed == version
+}
+
+// dismissUpdate remembers that the player said Later to version, so it is
+// not asked about again, even after a restart.
+func dismissUpdate(version string) {
+	config.Get().UpdateDismissed = version
+	err := config.Save()
+	if err != nil {
+		log.Println("remember dismissed update:", err)
+	}
 }
