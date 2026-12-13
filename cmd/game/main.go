@@ -11,13 +11,19 @@ import (
 	contentclient "github.com/goplease-game/client/content-client"
 	"github.com/goplease-game/client/screen"
 	"github.com/goplease-game/client/sfx"
+	"github.com/goplease-game/client/updater"
 	"github.com/goplease-game/client/user"
 	"github.com/goplease-game/client/ws"
 	"github.com/hajimehoshi/ebiten/v2"
 )
 
 func main() {
+	updater.Cleanup()
 	conf := config.Get()
+	if conf.AutoUpdate {
+		updater.Start(game.Version)
+	}
+
 	ebiten.SetWindowSize(conf.WindowW, conf.WindowH)
 	ebiten.SetWindowTitle("go, please")
 
@@ -41,6 +47,8 @@ func main() {
 	}
 
 	err := ebiten.RunGame(game.New(screen.NewMainScreen(ctx)))
+	// An update the player put off is installed now, to run next time.
+	updater.InstallOnExit()
 	if err != nil {
 		log.Fatal(err)
 	}
