@@ -68,7 +68,7 @@ func DeployCellTaken(board ds.Board, coords []ds.HexCoord, coord ds.HexCoord) bo
 }
 
 // DeployCellsAfterTeleport restores board on an arena whose deploy cells are
-// coords, moves the unit at from to to as Shadow Step does, and tells
+// coords, moves the unit from the cell from onto the cell to as Shadow Step does, and tells
 // which deploy cells count as taken.
 func DeployCellsAfterTeleport(board ds.Board, coords []ds.HexCoord, from, to ds.HexCoord) map[ds.HexCoord]bool {
 	s := &Screen{board: board}
