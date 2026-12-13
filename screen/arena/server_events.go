@@ -365,6 +365,11 @@ func (s *Screen) applyStateImmediate(target *ds.Unit, st ds.ApplyState) {
 	}
 	if st.SetMP != nil {
 		target.CurrentMP = *st.SetMP
+		// The move button shows the move points and is off without them.
+		if target.ID == s.activeUnitID && !target.IsOpponent {
+			s.showAbilityPanel(target)
+			s.updateNextActionLabel()
+		}
 	}
 	if st.SetBaseMP != nil {
 		target.BaseMP = *st.SetBaseMP

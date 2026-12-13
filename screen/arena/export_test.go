@@ -9,9 +9,17 @@ import (
 	contentclient "github.com/goplease-game/client/content-client"
 	"github.com/goplease-game/client/ds"
 	"github.com/goplease-game/client/ws"
+	"github.com/goplease-game/game-server/ability"
 )
 
 // Internals the arena_test package tests.
+
+// CanTarget tells whether the active unit casterID may aim abID at coord,
+// on an arena with board and the living units queue.
+func CanTarget(board ds.Board, queue []*ds.Unit, casterID string, abID ability.ID, coord ds.HexCoord) bool {
+	s := &Screen{board: board, unitsQueue: queue, activeUnitID: casterID}
+	return s.isValidAbilityTarget(ability.ByID(abID), coord)
+}
 
 const (
 	DeployReminderDelay         = deployReminderDelay
@@ -59,6 +67,24 @@ func DeployCellTaken(board ds.Board, coords []ds.HexCoord, coord ds.HexCoord) bo
 	return false
 }
 
+// DeployCellsAfterTeleport restores board on an arena whose deploy cells are
+// coords, moves the unit from the cell from onto the cell to as Shadow Step does, and tells
+// which deploy cells count as taken.
+func DeployCellsAfterTeleport(board ds.Board, coords []ds.HexCoord, from, to ds.HexCoord) map[ds.HexCoord]bool {
+	s := &Screen{board: board}
+	for _, c := range coords {
+		s.dropZoneCells = append(s.dropZoneCells, &DropZoneCell{coord: c})
+	}
+	s.takeOccupiedDeployCells()
+	s.moveUnit(board.Cells[from].Unit, to)
+
+	taken := map[ds.HexCoord]bool{}
+	for _, sc := range s.dropZoneCells {
+		taken[sc.coord] = sc.occupied
+	}
+	return taken
+}
+
 // LeaveProbe drives leaving a match on an arena that talks to server.
 type LeaveProbe struct{ s *Screen }
 
@@ -104,4 +130,14 @@ func GameLogOf(playerID string, at time.Time, lines ...LogLine) []contentclient.
 	}
 
 	return s.GameLog()
+}
+
+// MoveStarts queues u's move to first, then its move to second, and tells
+// where each of the two moves starts.
+func MoveStarts(board ds.Board, u *ds.Unit, first, second ds.HexCoord) (ds.HexCoord, ds.HexCoord) {
+	s := &Screen{board: board}
+	s.addMoveAnim(s.moveUnitAnim(u, first))
+	s.addMoveAnim(s.moveUnitAnim(u, second))
+
+	return s.unitMoveAnimQueue[0][0].from, s.unitMoveAnimQueue[1][0].from
 }
