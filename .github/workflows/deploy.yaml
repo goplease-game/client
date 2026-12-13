@@ -4,6 +4,16 @@ on:
   push:
     branches:
       - main
+    # Again on a release tag: the main push that comes before it builds the
+    # same commit as vX.Y.Z+dev, this one gives it its release version.
+    tags:
+      - 'v*'
+
+# One deploy at a time, in push order, so the tag's deploy is not
+# overwritten by the +dev one of the same commit finishing after it.
+concurrency:
+  group: deploy
+  cancel-in-progress: false
 
 jobs:
   lint:
@@ -68,9 +78,17 @@ jobs:
         run: |
           echo "SHORT_SHA=${GITHUB_SHA::7}" >> $GITHUB_ENV
           echo "BUILD_DATE=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> $GITHUB_ENV
-          # The latest release tag; the commit hash beside it tells builds
-          # made after the tag apart.
-          echo "VERSION=$(git describe --tags --abbrev=0 --match 'v*' 2>/dev/null || echo dev)" >> $GITHUB_ENV
+          # The release tag on this very commit (v0.5.1), as in the native
+          # client; ahead of the latest release, that tag with +dev
+          # (v0.5.1+dev: built after it); with no release at all, dev.
+          if EXACT=$(git describe --tags --exact-match --match 'v*' HEAD 2>/dev/null); then
+            VERSION=$EXACT
+          elif LATEST=$(git describe --tags --abbrev=0 --match 'v*' 2>/dev/null); then
+            VERSION=$LATEST+dev
+          else
+            VERSION=dev
+          fi
+          echo "VERSION=$VERSION" >> $GITHUB_ENV
 
       - name: Build client
         run: |
