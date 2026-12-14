@@ -22,16 +22,20 @@ type IconName string
 
 // The icons the game uses.
 const (
-	IconCheck   IconName = "check"
-	IconDiscord IconName = "brand-discord-filled"
-	IconMessage IconName = "message-filled"
-	IconSpider  IconName = "spider"
-	IconUser    IconName = "user-filled"
-	IconX       IconName = "x"
+	IconBook        IconName = "book"
+	IconCheck       IconName = "check"
+	IconDiscord     IconName = "brand-discord-filled"
+	IconMessage     IconName = "message-filled"
+	IconSpider      IconName = "spider"
+	IconSquare      IconName = "square"
+	IconSquareCheck IconName = "square-check"
+	IconSquareX     IconName = "square-x"
+	IconUser        IconName = "user-filled"
+	IconX           IconName = "x"
 )
 
 // Icons lists every icon, one for each file in asset/icons.
-var Icons = []IconName{IconCheck, IconDiscord, IconMessage, IconSpider, IconUser, IconX}
+var Icons = []IconName{IconBook, IconCheck, IconDiscord, IconMessage, IconSpider, IconSquare, IconSquareCheck, IconSquareX, IconUser, IconX}
 
 //go:embed icons/*.svg
 var iconFS embed.FS

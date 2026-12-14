@@ -8,6 +8,7 @@ import (
 	"github.com/goplease-game/client/config"
 	contentclient "github.com/goplease-game/client/content-client"
 	"github.com/goplease-game/client/ds"
+	"github.com/goplease-game/client/scenario"
 	"github.com/goplease-game/client/screen/arena"
 	"github.com/goplease-game/game-server/party"
 	"github.com/hajimehoshi/ebiten/v2"
@@ -18,12 +19,22 @@ type ArenaScreen struct {
 	arena *arena.Screen
 }
 
+// practiceGame is a game played locally against the bot: a scenario, with
+// the party the player plays it with. A restart plays it again.
+type practiceGame struct {
+	scenario scenario.Name
+	lineup   party.Party
+	// challenge is set for a game started from the Challenges screen, which
+	// its game menu leads back to.
+	challenge bool
+}
+
 // NewArenaScreen creates the arena screen for snap, wiring up exit and
 // restart transitions depending on whether this is a practice match
 // (against the mock client) or a real one against server. practice is the
-// player's party in a practice match, which a restart plays again; nil
-// for a real match.
-func NewArenaScreen(ctx *game.Context, snap ds.GameSnapshot, practice *party.Party) game.Screen {
+// game in a practice match, which a restart plays again; nil for a real
+// match.
+func NewArenaScreen(ctx *game.Context, snap ds.GameSnapshot, practice *practiceGame) game.Screen {
 	ar := arena.NewScreen(snap, ctx.Server.Get())
 	ar.OnShowUnitDetails = func(u *ds.Unit, gameUI *ebitenui.UI, screenW, screenH int, onClose func()) func() {
 		return openArenaUnitDetails(u, gameUI, screenW, screenH, onClose).close
@@ -44,7 +55,12 @@ func NewArenaScreen(ctx *game.Context, snap ds.GameSnapshot, practice *party.Par
 
 	if practice != nil {
 		ar.OnRestartScreen = func() game.Screen {
-			return newScenarioScreen(ctx, *practice)
+			return startPractice(ctx, *practice)
+		}
+		if practice.challenge {
+			ar.OnChallengesScreen = func() game.Screen {
+				return NewChallengesScreen(ctx, NewMainScreen(ctx))
+			}
 		}
 	} else {
 		ar.OnRestartScreen = func() game.Screen {

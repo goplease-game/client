@@ -3,6 +3,7 @@
 package config
 
 import (
+	"errors"
 	"syscall/js"
 )
 
@@ -38,4 +39,10 @@ func (*localStorageConfig) save(data []byte) error {
 	localStorage.Call("setItem", configKey, string(data))
 
 	return nil
+}
+
+// OpenFile fails in the browser: the config is kept in localStorage, not in
+// a file.
+func OpenFile() error {
+	return errors.New("open config: no config file in the browser")
 }

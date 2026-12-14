@@ -5,6 +5,7 @@ import (
 
 	"github.com/goplease-game/client/config"
 	"github.com/goplease-game/client/screen/arena"
+	"github.com/goplease-game/client/tutorial"
 	"github.com/hajimehoshi/ebiten/v2"
 )
 
@@ -32,5 +33,48 @@ func TestExpandTutorialKeys(t *testing.T) {
 				t.Errorf("expandTutorialKeys(%q) = %q, want %q", tt.msg, got, tt.want)
 			}
 		})
+	}
+}
+
+func TestShowTutorial(t *testing.T) {
+	steps := []tutorial.Step{{Message: "Hi"}}
+	lesson := tutorial.Chapter{Name: "Lesson", Steps: steps}
+	briefing := tutorial.Chapter{Name: "Briefing", Steps: steps, Briefing: true}
+
+	tests := []struct {
+		name string
+		conf config.Config
+		ch   tutorial.Chapter
+		want bool
+	}{
+		{"lesson, new", config.Config{}, lesson, true},
+		{"lesson, tutorials skipped", config.Config{SkipTutorial: true}, lesson, false},
+		{"lesson, done", config.Config{TutorialsCompleted: []string{"Lesson"}}, lesson, false},
+		{"briefing, not won", config.Config{}, briefing, true},
+		{"briefing, tutorials skipped", config.Config{SkipTutorial: true}, briefing, true},
+		{"briefing, won", config.Config{TutorialsCompleted: []string{"Briefing"}}, briefing, false},
+		{"no steps", config.Config{}, tutorial.Chapter{Name: "Empty", Briefing: true}, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := arena.ShowTutorial(&tt.conf, tt.ch); got != tt.want {
+				t.Errorf("showTutorial = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+// The objectives window retells the briefing: its steps' text, a paragraph
+// each, without pictures or the objectives step.
+func TestBriefingText(t *testing.T) {
+	ch := tutorial.Chapter{
+		Steps: []tutorial.Step{
+			{Message: "Ambush! [@pic:shield.png]"},
+			{Message: "Teach them."},
+		},
+		Objectives: []tutorial.Objective{{Text: "Kill all enemies"}},
+	}
+	if got, want := arena.BriefingText(ch), "Ambush!\n\nTeach them."; got != want {
+		t.Errorf("got %q, want %q", got, want)
 	}
 }

@@ -20,6 +20,9 @@ type newRoundBannerState struct {
 // The banner fades in and zooms in, holds, then fades out.
 func (s *Screen) showNewRoundBanner(round int) {
 	sfx.Play("new_round.ogg")
+	if s.snapshot.HideRoundBanner {
+		return // the scenario does without it: the sound alone marks the round
+	}
 	s.roundBanner = &newRoundBannerState{
 		round:    round,
 		tick:     0,

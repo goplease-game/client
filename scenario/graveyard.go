@@ -14,6 +14,7 @@ func init() {
 // at the start of round 1) and three living units with 1 HP each.
 func graveyard(p1 party.Party) *Scenario {
 	s := NewSimpleScenario(p1)
+	s.Description = "Test corpses mechanics"
 
 	// Player 1 (top)
 	for _, u := range []struct{ id, q, r int }{

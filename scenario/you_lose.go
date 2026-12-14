@@ -11,6 +11,7 @@ func init() {
 
 func youLoseScenario(p1 party.Party) *Scenario {
 	s := NewSimpleScenario(p1)
+	s.Description = "Grit on 1 HP against four enemies: a quick way to the defeat screen."
 
 	grit := s.placeUnitAt(s.P1, GritID, 0, -1)
 	grit.CurrentHP = 1

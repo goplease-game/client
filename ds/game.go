@@ -21,6 +21,30 @@ type GameSnapshot struct {
 	RejoinToken string `json:"rejoin_token,omitempty"`
 
 	Tutorial tutorial.Chapter
+
+	// HideGameLog keeps the game log closed, whatever the settings, and
+	// drops its button and key: a scenario may do without it.
+	HideGameLog bool `json:"hide_game_log,omitempty"`
+	// HideInfoPanel keeps the unit info panel at the top left closed.
+	HideInfoPanel bool `json:"hide_info_panel,omitempty"`
+	// HideRoundBanner drops the "ROUND X" banner at the start of each round;
+	// its sound still plays.
+	HideRoundBanner bool `json:"hide_round_banner,omitempty"`
+	// EndScreen, if set, ends the game with the scenario's own results in
+	// place of the match's.
+	EndScreen *EndScreen `json:"end_screen,omitempty"`
+}
+
+// EndScreen is how a scenario ends: its objectives, each marked met or
+// failed, and the game's length.
+type EndScreen struct {
+	// VictoryText is the scenario's last word on a win, over the objectives.
+	VictoryText string `json:"victory_text,omitempty"`
+	// ShowUnits adds both sides' units under the objectives.
+	ShowUnits bool `json:"show_units,omitempty"`
+	// ShowStats adds the match's detailed score: both sides' stats side by
+	// side, between the units if they show.
+	ShowStats bool `json:"show_stats,omitempty"`
 }
 
 // NewGamePayload is sent to the client when a new match starts, containing

@@ -395,6 +395,12 @@ func (s *MainScreen) mainMenu(ctx *game.Context) *widget.Container {
 			s.nextScreen = newScenarioScreen(ctx, ctx.User.Lineup())
 		})
 
+	challengesButton := s.mainMenuButtonWithDesc("Challenges", 16,
+		"Test your wits in short tactical puzzles.",
+		func(_ *widget.ButtonClickedEventArgs) {
+			s.nextScreen = NewChallengesScreen(ctx, s)
+		})
+
 	rosterButton := s.mainMenuButtonWithDesc("Roster", 16,
 		"Manage your parties",
 		func(_ *widget.ButtonClickedEventArgs) {
@@ -433,6 +439,7 @@ func (s *MainScreen) mainMenu(ctx *game.Context) *widget.Container {
 	menuC.AddChild(playButton)
 	menuC.AddChild(pwfButton)
 	menuC.AddChild(practiceButton)
+	menuC.AddChild(challengesButton)
 	menuC.AddChild(rosterButton)
 	menuC.AddChild(leaderboardButton)
 	menuC.AddChild(settButton)
@@ -544,7 +551,23 @@ const practiceMusicFade = 3 * time.Second
 // newScenarioScreen loads the default scenario with the given party for
 // the player and starts an arena screen backed by a connected mock client.
 func newScenarioScreen(ctx *game.Context, lineup party.Party) game.Screen {
-	sc := scenario.Load(scenario.Default, lineup)
+	return newScenarioScreenOf(ctx, scenario.Default, lineup)
+}
+
+// newScenarioScreenOf is newScenarioScreen for the scenario called name.
+func newScenarioScreenOf(ctx *game.Context, name scenario.Name, lineup party.Party) game.Screen {
+	return startPractice(ctx, practiceGame{scenario: name, lineup: lineup})
+}
+
+// newChallengeScreen starts the challenge called name, from the
+// Challenges screen, which its game menu then leads back to.
+func newChallengeScreen(ctx *game.Context, name scenario.Name, lineup party.Party) game.Screen {
+	return startPractice(ctx, practiceGame{scenario: name, lineup: lineup, challenge: true})
+}
+
+// startPractice starts pg, played locally against the bot.
+func startPractice(ctx *game.Context, pg practiceGame) game.Screen {
+	sc := scenario.Load(pg.scenario, pg.lineup)
 	// Name the player as the game server does online: by username when
 	// signed in, so the game log and the results show who they are.
 	if ctx.User != nil && ctx.User.Username() != "" {
@@ -580,8 +603,12 @@ func newScenarioScreen(ctx *game.Context, lineup party.Party) game.Screen {
 				TurnTimeSeconds:            data.TurnTimeSeconds,
 				MaxPhantomAPPerUnitPerTurn: data.MaxPhantomAPPerUnitPerTurn,
 				Tutorial:                   sc.Tutorial,
+				HideGameLog:                sc.HideGameLog,
+				HideInfoPanel:              sc.HideInfoPanel,
+				HideRoundBanner:            sc.HideRoundBanner,
+				EndScreen:                  sc.EndScreen,
 			}
-			return NewArenaScreen(ctx, snap, &lineup)
+			return NewArenaScreen(ctx, snap, &pg)
 		}
 	}
 

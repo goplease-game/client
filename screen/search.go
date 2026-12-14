@@ -14,6 +14,7 @@ import (
 	game "github.com/goplease-game/client"
 	"github.com/goplease-game/client/asset"
 	"github.com/goplease-game/client/backdrop"
+	"github.com/goplease-game/client/config"
 	"github.com/goplease-game/client/ds"
 	"github.com/goplease-game/client/ui"
 	"github.com/goplease-game/client/ws"
@@ -335,9 +336,8 @@ func (s *SearchScreen) updateUnits() {
 
 // handleMessage dispatches an incoming server message and returns the next screen if a transition is required.
 func (s *SearchScreen) handleMessage(msg ws.InMessage) game.Screen {
-	fmt.Printf("[search] received: %v\n", msg.Action)
-	if msg.Data != nil {
-		fmt.Printf("JSON: %s\n", string(msg.Data))
+	if dev := config.Get().DevMode; dev.Enabled && dev.LogProtocol {
+		fmt.Printf("[search] received: %v %s\n", msg.Action, msg.Data)
 	}
 
 	switch msg.Action {

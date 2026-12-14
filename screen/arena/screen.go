@@ -153,6 +153,9 @@ type Screen struct {
 	menuOverlayRef  *widget.Container
 	menuVisible     bool
 	gameOverVisible bool
+	// surrendered is set once the player surrendered from the menu: their
+	// loss breaks no scenario objective.
+	surrendered bool
 	// exitGame closes the game on the next Update, from the menu's Exit game.
 	exitGame bool
 	// matchOver is set once the server ended the match.
@@ -165,6 +168,10 @@ type Screen struct {
 
 	OnExitScreen    func() game.Screen
 	OnRestartScreen func() game.Screen
+	// OnChallengesScreen returns the Challenges screen, for a challenge the
+	// player started there: the game menu then offers to go back to it. nil
+	// in any other game.
+	OnChallengesScreen func() game.Screen
 
 	// OnMatchOver runs when the match ends, however it ended. nil does nothing.
 	OnMatchOver func()

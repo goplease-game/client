@@ -417,6 +417,9 @@ func (s *Screen) refreshBoardPadding() {
 
 // showInfoPanel opens the unit details card for the given unit.
 func (s *Screen) showInfoPanel(content *widget.Container) {
+	if s.snapshot.HideInfoPanel {
+		return // the scenario keeps it closed
+	}
 	s.rebuildInfoPanel(content)
 	s.infoPanelRef.GetWidget().SetVisibility(widget.Visibility_Show)
 

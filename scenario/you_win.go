@@ -11,6 +11,7 @@ func init() {
 
 func youWinScenario(p1 party.Party) *Scenario {
 	s := NewSimpleScenario(p1)
+	s.Description = "Your whole party against Silver on 1 HP: a quick way to the victory screen."
 
 	s.placeUnitAt(s.P1, BasID, 0, 0)
 	s.placeUnitAt(s.P1, GritID, 0, -1)

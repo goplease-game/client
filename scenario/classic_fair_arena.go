@@ -17,6 +17,7 @@ func init() {
 // with the basic tutorial chapter.
 func classicFairArena(p1 party.Party) *Scenario {
 	s := NewSimpleScenario(p1)
+	s.Description = "A regular match against the bot, with the basics tutorial: what Practice plays."
 	s.Tutorial = tutorial.Basics
 
 	return s

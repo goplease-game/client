@@ -14,6 +14,7 @@ func init() {
 // a full squad on the board, game over conditions are disabled, and Player 2 has no units.
 func basWithFriends(p1 party.Party) *Scenario {
 	s := NewSimpleScenario(p1)
+	s.Description = "Your whole party on the board, no enemies and no game over: try moves and abilities freely."
 	s.DisableGameOver = true
 
 	s.placeUnitAt(s.P1, BasID, 0, 0)

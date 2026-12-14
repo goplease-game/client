@@ -15,10 +15,14 @@ const (
 	devPanelHeaderH = 28
 )
 
-// setupDevPanel adds the dev panel to root if DevMode is enabled.
-// Must be called after setupUI so that root already exists.
+// devPanelShown turns the dev panel on. It is off while the panel has
+// nothing that works: its save and load are stubs.
+const devPanelShown = false
+
+// setupDevPanel adds the dev panel to root if it is shown and DevMode is
+// enabled. Must be called after setupUI so that root already exists.
 func (s *Screen) setupDevPanel(root *widget.Container) {
-	if !config.Get().DevMode.Enabled {
+	if !devPanelShown || !config.Get().DevMode.Enabled {
 		return
 	}
 	s.devPanelRef = s.buildDevPanel()
