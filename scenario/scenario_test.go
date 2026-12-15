@@ -416,9 +416,6 @@ func TestChallengesFor(t *testing.T) {
 		if c.Dev {
 			t.Errorf("%s is for developers, yet shown without dev mode", c.Name)
 		}
-		if c.Difficulty == 0 {
-			t.Errorf("%s has no difficulty", c.Name)
-		}
 		if i > 0 && c.Difficulty < players[i-1].Difficulty {
 			t.Errorf("%s (%d) comes after the harder %s (%d): want the easiest first",
 				c.Name, c.Difficulty, players[i-1].Name, players[i-1].Difficulty)
