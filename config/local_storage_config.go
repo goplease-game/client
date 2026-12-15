@@ -41,8 +41,11 @@ func (*localStorageConfig) save(data []byte) error {
 	return nil
 }
 
+// errNoConfigFile is OpenFile's error in the browser.
+var errNoConfigFile = errors.New("open config: no config file in the browser")
+
 // OpenFile fails in the browser: the config is kept in localStorage, not in
 // a file.
 func OpenFile() error {
-	return errors.New("open config: no config file in the browser")
+	return errNoConfigFile
 }
