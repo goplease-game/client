@@ -106,6 +106,8 @@ func (s *MainScreen) refreshUpdate() {
 		}
 	case updater.Restarting:
 		label = "Restarting..."
+	case updater.Installed:
+		label = fmt.Sprintf("Update %s is installed: restart the game to use it.", st.Latest)
 	case updater.Failed:
 		// Without a known release (offline, rate limited) there is nothing to say.
 		if st.Latest != "" {
