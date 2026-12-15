@@ -30,8 +30,16 @@ type Challenge struct {
 // difficulty, the easiest first; those of one difficulty keep this order.
 // Every other scenario is for developers.
 var Challenges = []Challenge{
-	{Name: KnivesInTheDark, Difficulty: Easy},
-	{Name: Ambush, Difficulty: Medium},
+	{Name: EyeOfTheStorm},
+	{Name: ArrowToTheKnee},
+	{Name: KnivesInTheDark},
+	{Name: BackInABlink},
+	{Name: HangInThere},
+	{Name: RockAndAHardPlace},
+	{Name: AshesToAshes},
+	{Name: BoxedIn},
+	{Name: Cornered},
+	{Name: Ambush},
 }
 
 // ChallengesFor lists the challenges a player sees: those for players, the

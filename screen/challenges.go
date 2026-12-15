@@ -3,6 +3,7 @@ package screen
 import (
 	"image/color"
 	"slices"
+	"strconv"
 
 	"github.com/ebitenui/ebitenui"
 	"github.com/ebitenui/ebitenui/image"
@@ -33,6 +34,9 @@ var (
 	// won yet has an empty grey box.
 	challengeWonColor     = ui.RGBFromHex("3ddc84")
 	challengePendingColor = ui.RGBFromHex("8a9bab")
+	// challengesAllWonColor is the "won / total" count once every challenge
+	// is won: the Victory title's yellow (arena's gameOverWinColor).
+	challengesAllWonColor = ui.RGBFromHex("F9E400")
 	// challengeDevColor marks a challenge for developers, shown in dev mode.
 	challengeDevColor = ui.RGBFromHex("f0a030")
 	challengeSepColor = color.NRGBA{R: 255, G: 255, B: 255, A: 40}
@@ -67,9 +71,43 @@ func NewChallengesScreen(ctx *game.Context, prevScreen *MainScreen) *ChallengesS
 	// width; each pads its own content.
 	panel.ContentPadding(0)
 
+	// Those won go to the bottom, so the next one to play is at the top.
+	// The counter counts the challenges for players only, not the dev ones.
+	challenges := scenario.ChallengesFor(config.Get().DevMode.Enabled)
+	wonBy := map[scenario.Name]bool{}
+	for _, c := range challenges {
+		wonBy[c.Name] = challengeWon(config.Get(), scenario.Load(c.Name, ctx.User.Lineup()).Tutorial.Name)
+	}
+	won := func(c scenario.Challenge) bool { return wonBy[c.Name] }
+	slices.SortStableFunc(challenges, func(a, b scenario.Challenge) int {
+		switch wa, wb := won(a), won(b); {
+		case wa == wb:
+			return 0
+		case wb:
+			return -1
+		default:
+			return 1
+		}
+	})
+	done, total := 0, 0
+	for _, c := range challenges {
+		if c.Dev {
+			continue
+		}
+		total++
+		if won(c) {
+			done++
+		}
+	}
+	countColor := rosterTitleColor
+	if total > 0 && done == total {
+		countColor = challengesAllWonColor
+	}
+	panel.TitleAside(rosterText(strconv.Itoa(done)+" / "+strconv.Itoa(total), 20, countColor)) //nolint:mnd // as the roster's count
+
 	list := column(0)
 	list.GetWidget().MinWidth = challengesWidth
-	for i, c := range scenario.ChallengesFor(config.Get().DevMode.Enabled) {
+	for i, c := range challenges {
 		if i > 0 {
 			list.AddChild(challengeSeparator())
 		}
@@ -85,6 +123,59 @@ func NewChallengesScreen(ctx *game.Context, prevScreen *MainScreen) *ChallengesS
 	s.ui = &ebitenui.UI{Container: panel.Build()}
 
 	return s
+}
+
+// challengeWon tells whether the player has won the challenge whose briefing
+// is called briefing: winning it marks the briefing done.
+func challengeWon(conf *config.Config, briefing string) bool {
+	return slices.Contains(conf.TutorialsCompleted, briefing)
+}
+
+// challengeSeparator is the thin line between two challenges.
+func challengeSeparator() *widget.Container {
+	return widget.NewContainer(
+		widget.ContainerOpts.BackgroundImage(image.NewNineSliceColor(challengeSepColor)),
+		widget.ContainerOpts.WidgetOpts(
+			widget.WidgetOpts.LayoutData(widget.RowLayoutData{Stretch: true}),
+			widget.WidgetOpts.MinSize(0, 1),
+		),
+	)
+}
+
+// Update advances the challenges screen and returns the next screen once
+// Back or a challenge is clicked.
+func (s *ChallengesScreen) Update(_ *game.Game) (game.Screen, error) {
+	s.bg.Update()
+	s.ui.Update()
+	if s.scroll.fit() {
+		s.ui.Container.RequestRelayout()
+	}
+
+	if inpututil.IsKeyJustPressed(ebiten.KeyEscape) {
+		return s.prevScreen, nil
+	}
+
+	if s.nextScreen != nil {
+		next := s.nextScreen
+		s.nextScreen = nil
+		return next, nil
+	}
+
+	return s, nil
+}
+
+// Draw renders the challenges screen.
+func (s *ChallengesScreen) Draw(screen *ebiten.Image) {
+	s.bg.Draw(screen)
+	s.ui.Draw(screen)
+}
+
+// Resize updates the backdrop dimensions when the window is resized, and
+// lets the list take the height the rest of the panel leaves.
+func (s *ChallengesScreen) Resize(width, height int) {
+	s.bg.Resize(width, height)
+	s.scroll.setMaxHeight(height - challengesPanelChrome)
+	s.ui.Container.RequestRelayout()
 }
 
 // challengeRow is one challenge: whether it is won, its name and its
@@ -150,57 +241,4 @@ func (s *ChallengesScreen) challengeRow(ctx *game.Context, c scenario.Challenge)
 	r.AddChild(widget.NewGraphic(widget.GraphicOpts.Image(check)), about)
 
 	return r
-}
-
-// challengeWon tells whether the player has won the challenge whose briefing
-// is called briefing: winning it marks the briefing done.
-func challengeWon(conf *config.Config, briefing string) bool {
-	return slices.Contains(conf.TutorialsCompleted, briefing)
-}
-
-// challengeSeparator is the thin line between two challenges.
-func challengeSeparator() *widget.Container {
-	return widget.NewContainer(
-		widget.ContainerOpts.BackgroundImage(image.NewNineSliceColor(challengeSepColor)),
-		widget.ContainerOpts.WidgetOpts(
-			widget.WidgetOpts.LayoutData(widget.RowLayoutData{Stretch: true}),
-			widget.WidgetOpts.MinSize(0, 1),
-		),
-	)
-}
-
-// Update advances the challenges screen and returns the next screen once
-// Back or a challenge is clicked.
-func (s *ChallengesScreen) Update(_ *game.Game) (game.Screen, error) {
-	s.bg.Update()
-	s.ui.Update()
-	if s.scroll.fit() {
-		s.ui.Container.RequestRelayout()
-	}
-
-	if inpututil.IsKeyJustPressed(ebiten.KeyEscape) {
-		return s.prevScreen, nil
-	}
-
-	if s.nextScreen != nil {
-		next := s.nextScreen
-		s.nextScreen = nil
-		return next, nil
-	}
-
-	return s, nil
-}
-
-// Draw renders the challenges screen.
-func (s *ChallengesScreen) Draw(screen *ebiten.Image) {
-	s.bg.Draw(screen)
-	s.ui.Draw(screen)
-}
-
-// Resize updates the backdrop dimensions when the window is resized, and
-// lets the list take the height the rest of the panel leaves.
-func (s *ChallengesScreen) Resize(width, height int) {
-	s.bg.Resize(width, height)
-	s.scroll.setMaxHeight(height - challengesPanelChrome)
-	s.ui.Container.RequestRelayout()
 }

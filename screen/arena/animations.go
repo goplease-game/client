@@ -42,3 +42,24 @@ func initDropPointAnim() {
 	animDropArrow.NewAnim("idle", 0, 0, 54, 54, 6, true, false, 30)
 	animDropArrow.SetAnim("idle")
 }
+
+// moveWalkFrames is the frame count of the walking-man sheet, and
+// moveWalkFPS its playback speed: one stride cycle a second.
+const (
+	moveWalkFrames = 8
+	moveWalkFPS    = 8
+)
+
+// animMoveWalk is the shared animation player for the walking man drawn on
+// the cell a unit would move to. Initialised once via initMoveWalkAnim and
+// advanced each frame.
+var animMoveWalk *anim.AnimationPlayer
+
+// initMoveWalkAnim loads the walking-man sprite sheet, made from the Move
+// icon, at the Move button's size per frame.
+func initMoveWalkAnim() {
+	img := asset.Image("move_walk.png", moveWalkFrames*moveHoverIconSize, moveHoverIconSize)
+	animMoveWalk = anim.NewAnimationPlayer(anim.Atlas{Name: "Default", Image: img})
+	animMoveWalk.NewAnim("walk", 0, 0, moveHoverIconSize, moveHoverIconSize, moveWalkFrames, false, false, moveWalkFPS)
+	animMoveWalk.SetAnim("walk")
+}

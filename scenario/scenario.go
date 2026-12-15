@@ -64,6 +64,9 @@ type Scenario struct {
 	LoseOnFirstDeath bool
 	// DisablePhantomAP turns Phantom AP off, so an outnumbered side stays outnumbered.
 	DisablePhantomAP bool
+	// SurviveRounds, when above zero, wins the scenario for the player once
+	// that many rounds are over.
+	SurviveRounds int
 	// OwnHeroes is set when the scenario fields heroes of its own, made for it,
 	// instead of the player's party: a puzzle needs exactly its abilities.
 	OwnHeroes bool
@@ -121,6 +124,7 @@ func (s *Scenario) Arena() *server.Arena {
 		DisableTurnTimer:       true,
 		LoseOnFirstDeath:       s.LoseOnFirstDeath,
 		DisablePhantomAP:       s.DisablePhantomAP,
+		WinAfterRounds:         s.SurviveRounds,
 	}
 }
 

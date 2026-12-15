@@ -7,6 +7,7 @@ import (
 	stdImage "image"
 	"image/color"
 	"log"
+	"math"
 	"net/http"
 	"time"
 
@@ -54,7 +55,12 @@ type MainScreen struct {
 	descBox    *widget.Container // holds descText over its shadow
 	descFor    *widget.Button    // the button the shown description is for
 	descAlpha  float64           // the description's opacity, 0 to 1, while it fades
-	music      *sfx.MusicTrack
+
+	descRect  stdImage.Rectangle // where the description settles
+	descSlide float64            // how far right of descRect it is, sliding in
+	menuBtns  []*ui.SlidingMenuButton
+
+	music *sfx.MusicTrack
 
 	userBarC      *widget.Container
 	guestIcon     *widget.Graphic   // user icon left of "Guest"
@@ -233,6 +239,9 @@ func (s *MainScreen) Update(_ *game.Game) (game.Screen, error) {
 	s.bg.Update()
 	s.ui.Update()
 	s.updateDescFade()
+	for _, b := range s.menuBtns {
+		b.Update()
+	}
 
 	if s.nextScreen != nil {
 		next := s.nextScreen
@@ -247,6 +256,9 @@ func (s *MainScreen) Update(_ *game.Game) (game.Screen, error) {
 func (s *MainScreen) Draw(screen *ebiten.Image) {
 	s.bg.Draw(screen)
 	s.ui.Draw(screen)
+	for _, b := range s.menuBtns {
+		b.Draw(screen)
+	}
 }
 
 // Resize updates the backdrop dimensions when the screen or window is resized.
@@ -322,11 +334,11 @@ func (s *MainScreen) mainMenu(ctx *game.Context) *widget.Container {
 			widget.RowLayoutOpts.Spacing(5),
 		)),
 		widget.ContainerOpts.WidgetOpts(
-			widget.WidgetOpts.MinSize(300, 0),
+			widget.WidgetOpts.MinSize(mainMenuWidth, 0),
 		),
 	)
 
-	namePic := asset.Image("name.png")
+	namePic := fitWidth(asset.Image("name.png"), mainMenuWidth)
 
 	titleImage := widget.NewGraphic(
 		widget.GraphicOpts.Image(namePic),
@@ -376,58 +388,58 @@ func (s *MainScreen) mainMenu(ctx *game.Context) *widget.Container {
 	s.descBox.GetWidget().SetVisibility(widget.Visibility_Hide)
 	s.descArea.AddChild(s.descBox)
 
-	playButton := s.mainMenuButtonWithDesc("PLAY", 30, "Challenge other players online",
+	playButton := s.mainMenuButtonWithDesc("PLAY", asset.IconSwords, 30, "Challenge other players online",
 		func(_ *widget.ButtonClickedEventArgs) {
 			s.music.FadeOut(5 * time.Second)
 			s.nextScreen = NewSearchScreen(ctx, s)
 		})
 
-	pwfButton := s.mainMenuButtonWithDesc("Play with friend", 16,
-		"Challenge a friend using a join code.",
+	pwfButton := s.mainMenuButtonWithDesc("Play with friend", asset.IconUsers, 16,
+		"Challenge a friend using a join code",
 		func(_ *widget.ButtonClickedEventArgs) {
 			s.nextScreen = NewPlayWithFriendScreen(ctx, s)
 		})
 
-	practiceButton := s.mainMenuButtonWithDesc("Practice", 16,
-		"Learn the basics and play local matches against Richard the Bot. No internet connection required.",
+	practiceButton := s.mainMenuButtonWithDesc("Practice", asset.IconTarget, 16,
+		"Learn the basics and play local matches against Richard the Bot. No internet connection required",
 		func(_ *widget.ButtonClickedEventArgs) {
 			s.music.FadeOut(practiceMusicFade)
 			s.nextScreen = newScenarioScreen(ctx, ctx.User.Lineup())
 		})
 
-	challengesButton := s.mainMenuButtonWithDesc("Challenges", 16,
-		"Test your wits in short tactical puzzles.",
+	challengesButton := s.mainMenuButtonWithDesc("Challenges", asset.IconFlag, 16,
+		"Test your wits in short tactical puzzles",
 		func(_ *widget.ButtonClickedEventArgs) {
 			s.nextScreen = NewChallengesScreen(ctx, s)
 		})
 
-	rosterButton := s.mainMenuButtonWithDesc("Roster", 16,
+	rosterButton := s.mainMenuButtonWithDesc("Roster", asset.IconUsersGroup, 16,
 		"Manage your parties",
 		func(_ *widget.ButtonClickedEventArgs) {
 			s.nextScreen = NewRosterScreen(ctx, s)
 		})
 
-	leaderboardButton := s.mainMenuButtonWithDesc("Leaderboard", 16,
-		"Best ranked wins of the day, week, month and year.",
+	leaderboardButton := s.mainMenuButtonWithDesc("Leaderboard", asset.IconTrophy, 16,
+		"Best ranked wins of the day, week, month and year",
 		func(_ *widget.ButtonClickedEventArgs) {
 			s.nextScreen = NewLeaderboardScreen(ctx, s)
 		})
 
-	settButton := s.mainMenuButtonWithDesc("Settings", 16, "", func(_ *widget.ButtonClickedEventArgs) {
+	settButton := s.mainMenuButtonWithDesc("Settings", asset.IconSettings, 16, "", func(_ *widget.ButtonClickedEventArgs) {
 		s.nextScreen = NewSettingsScreen(s)
 	})
 
-	aboutButton := s.mainMenuButtonWithDesc("About", 16, "", func(_ *widget.ButtonClickedEventArgs) {
+	aboutButton := s.mainMenuButtonWithDesc("About", asset.IconInfo, 16, "", func(_ *widget.ButtonClickedEventArgs) {
 		s.nextScreen = NewAboutScreen(s)
 	})
 
 	var lastBtn *widget.Button
 	if !config.IsWASM() {
-		lastBtn = s.mainMenuButtonWithDesc("Exit", 14, "Snap back to reality", func(_ *widget.ButtonClickedEventArgs) {
+		lastBtn = s.mainMenuButtonWithDesc("Exit", asset.IconDoorExit, 14, "Snap back to reality", func(_ *widget.ButtonClickedEventArgs) {
 			s.exit = true
 		})
 	} else {
-		lastBtn = s.mainMenuButtonWithDesc("Download", 14, "Native binary for Windows, macOS and Linux", func(_ *widget.ButtonClickedEventArgs) {
+		lastBtn = s.mainMenuButtonWithDesc("Download", asset.IconDownload, 14, "Native binary for Windows, macOS and Linux", func(_ *widget.ButtonClickedEventArgs) {
 			err := game.OpenLink("latest-releases")
 			if err != nil {
 				fmt.Printf("open download link: %v\n", err)
@@ -457,11 +469,13 @@ func (s *MainScreen) mainMenu(ctx *game.Context) *widget.Container {
 	return c
 }
 
-// mainMenuButtonWithDesc creates a main menu button (see ui.MenuButton) that
-// shows desc beside it while the cursor is over it.
-func (s *MainScreen) mainMenuButtonWithDesc(text string, size float64, desc string, clickHandler widget.ButtonClickedHandlerFunc) *widget.Button {
+// mainMenuButtonWithDesc creates a main menu button (see
+// ui.SlidingMenuButton) that shows desc beside it while the cursor is over
+// it; its text slides over toward the description, and icon comes in
+// where the text was.
+func (s *MainScreen) mainMenuButtonWithDesc(text string, icon asset.IconName, size float64, desc string, clickHandler widget.ButtonClickedHandlerFunc) *widget.Button {
 	var btn *widget.Button
-	btn = ui.MenuButton(text, size,
+	sliding := ui.NewSlidingMenuButton(text, size,
 		func() {
 			if desc != "" {
 				s.showDesc(btn, desc)
@@ -475,7 +489,10 @@ func (s *MainScreen) mainMenuButtonWithDesc(text string, size float64, desc stri
 			}
 		},
 		clickHandler,
-	)
+	).WithIcon(icon)
+	btn = sliding.Button
+	s.menuBtns = append(s.menuBtns, sliding)
+
 	return btn
 }
 
@@ -491,18 +508,29 @@ func (s *MainScreen) showDesc(btn *widget.Button, desc string) {
 	w, h := s.descBox.PreferredSize()
 	h = max(h, b.Dy())
 	x := b.Max.X + descGap
-	s.descBox.SetLocation(stdImage.Rect(x, b.Min.Y, x+w, b.Min.Y+h))
+	s.descRect = stdImage.Rect(x, b.Min.Y, x+w, b.Min.Y+h)
+
+	// Each description comes in afresh: from clear, sliding in from the
+	// right, as the button's text slides over to meet it.
+	s.descAlpha = 0
+	s.descSlide = descSlideFrom
+	s.descBox.SetLocation(s.descRect.Add(stdImage.Pt(descSlideFrom, 0)))
 	s.descBox.RequestRelayout()
 	s.descBox.GetWidget().SetVisibility(widget.Visibility_Show)
 }
 
-// updateDescFade fades the description in while the cursor is over a
-// button that has one, and out once it leaves. Moving from one such button
-// to another keeps it shown.
+// updateDescFade fades the description in, and slides it into place,
+// while the cursor is over a button that has one; it fades it out, where
+// it is, once the cursor leaves.
 func (s *MainScreen) updateDescFade() {
 	target, dur := 0.0, descFadeOut
 	if s.descFor != nil {
 		target, dur = 1, descFadeIn
+		if s.descSlide != 0 {
+			s.descSlide = ui.SlideToward(s.descSlide, 0)
+			s.descBox.SetLocation(s.descRect.Add(stdImage.Pt(int(math.Round(s.descSlide)), 0)))
+			s.descBox.RequestRelayout()
+		}
 	}
 	if s.descAlpha == target {
 		return
@@ -522,6 +550,23 @@ func (s *MainScreen) updateDescFade() {
 	}
 }
 
+// fitWidth returns img scaled down, keeping its proportions, to w pixels
+// wide; an image no wider than w comes back as it is.
+func fitWidth(img *ebiten.Image, w int) *ebiten.Image {
+	b := img.Bounds()
+	if b.Dx() <= w {
+		return img
+	}
+
+	scale := float64(w) / float64(b.Dx())
+	out := ebiten.NewImage(w, int(math.Round(float64(b.Dy())*scale)))
+	op := &ebiten.DrawImageOptions{Filter: ebiten.FilterLinear}
+	op.GeoM.Scale(scale, scale)
+	out.DrawImage(img, op)
+
+	return out
+}
+
 // withAlpha returns c with its opacity scaled by a, from 0 to 1.
 func withAlpha(c color.Color, a float64) color.NRGBA {
 	n, _ := color.NRGBAModel.Convert(c).(color.NRGBA)
@@ -535,8 +580,15 @@ var descShadowColor = color.NRGBA{A: 0xbf}
 
 const (
 	descShadowOffset = 2
+	// mainMenuWidth is the width of the main menu's buttons, and of the
+	// logo above them.
+	mainMenuWidth = 240
+
 	// descGap is the space between a menu button and its description.
 	descGap = 12
+	// descSlideFrom is how far right of its place a description starts
+	// when it slides in.
+	descSlideFrom = 24
 
 	// descFadeIn and descFadeOut are how long a menu description takes to
 	// appear and to go.
@@ -606,6 +658,7 @@ func startPractice(ctx *game.Context, pg practiceGame) game.Screen {
 				HideGameLog:                sc.HideGameLog,
 				HideInfoPanel:              sc.HideInfoPanel,
 				HideRoundBanner:            sc.HideRoundBanner,
+				SurviveRounds:              sc.SurviveRounds,
 				EndScreen:                  sc.EndScreen,
 			}
 			return NewArenaScreen(ctx, snap, &pg)

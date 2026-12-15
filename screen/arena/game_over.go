@@ -118,7 +118,12 @@ func (s *Screen) showGameOverOverlay(win bool, explain string, stats *server.Sta
 		panel.AddContent(s.gameOverBody(stats, localPlayerID))
 	}
 
-	panel.AddControl(ui.PrimaryButton("Play Again", 14, func(_ *widget.ButtonClickedEventArgs) { //nolint:mnd
+	// A lost scenario is a puzzle to have another go at.
+	again := "Play Again"
+	if scenario && !win {
+		again = "Try Again"
+	}
+	panel.AddControl(ui.PrimaryButton(again, 14, func(_ *widget.ButtonClickedEventArgs) { //nolint:mnd
 		if s.OnRestartScreen != nil {
 			s.nextScreen = s.OnRestartScreen()
 		} else {

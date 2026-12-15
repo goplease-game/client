@@ -11,8 +11,9 @@ import (
 
 // ArenaUnitStats lists the stats as "icon value" pairs joined by " · ".
 func ArenaUnitStats(u *ds.Unit) string {
-	var parts []string
-	for _, st := range arenaUnitStats(u) {
+	stats := arenaUnitStats(u)
+	parts := make([]string, 0, len(stats))
+	for _, st := range stats {
 		parts = append(parts, st.icon+" "+st.value)
 	}
 	return strings.Join(parts, " · ")

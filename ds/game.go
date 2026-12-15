@@ -30,6 +30,9 @@ type GameSnapshot struct {
 	// HideRoundBanner drops the "ROUND X" banner at the start of each round;
 	// its sound still plays.
 	HideRoundBanner bool `json:"hide_round_banner,omitempty"`
+	// SurviveRounds, when above zero, is the round a scenario is won after:
+	// the round banner tells how many are left.
+	SurviveRounds int `json:"survive_rounds,omitempty"`
 	// EndScreen, if set, ends the game with the scenario's own results in
 	// place of the match's.
 	EndScreen *EndScreen `json:"end_screen,omitempty"`

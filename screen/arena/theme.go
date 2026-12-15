@@ -83,7 +83,7 @@ var (
 	// game menu.
 	nameColor = ui.RGBFromHex("#00a8e8")
 
-	gameOverLoseColor = ui.RGBFromHex("F5004F")
+	gameOverLoseColor = ui.RGBFromHex("CF4A5F")
 	gameOverWinColor  = ui.RGBFromHex("F9E400")
 
 	// tutorial: a window like the game's others (see ui.Panel): steel blue
