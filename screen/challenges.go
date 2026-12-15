@@ -6,6 +6,7 @@ import (
 
 	"github.com/ebitenui/ebitenui"
 	"github.com/ebitenui/ebitenui/image"
+	"github.com/ebitenui/ebitenui/input"
 	"github.com/ebitenui/ebitenui/widget"
 	game "github.com/goplease-game/client"
 	"github.com/goplease-game/client/asset"
@@ -22,6 +23,9 @@ const (
 	challengeCheckSize  = 22
 	challengeTitleSize  = 18
 	challengeTeaserSize = 14
+	// challengesPanelChrome is the height the panel takes around the list:
+	// title, Back, frame, shadow and a margin to the window edges.
+	challengesPanelChrome = 200
 )
 
 var (
@@ -41,10 +45,11 @@ var (
 )
 
 // ChallengesScreen lists the challenges: short tactical puzzles. A tick
-// marks those the player has won; Play starts one.
+// marks those the player has won; a click on one starts it.
 type ChallengesScreen struct {
 	ui         *ebitenui.UI
 	bg         backdrop.Backdrop
+	scroll     *scrollArea // the list, scrolled when it outgrows the window
 	nextScreen game.Screen
 	prevScreen *MainScreen
 }
@@ -70,7 +75,8 @@ func NewChallengesScreen(ctx *game.Context, prevScreen *MainScreen) *ChallengesS
 		}
 		list.AddChild(s.challengeRow(ctx, c))
 	}
-	panel.AddContent(list)
+	s.scroll = newEdgeScrollArea(list, challengesWidth)
+	panel.AddContent(s.scroll.root)
 
 	panel.AddControl(ui.SecondaryButton("Back", 14, func(_ *widget.ButtonClickedEventArgs) {
 		s.nextScreen = s.prevScreen
@@ -81,8 +87,8 @@ func NewChallengesScreen(ctx *game.Context, prevScreen *MainScreen) *ChallengesS
 	return s
 }
 
-// challengeRow is one challenge: whether it is won, its name, its
-// description, and Play.
+// challengeRow is one challenge: whether it is won, its name and its
+// description. A click anywhere on it plays the challenge.
 func (s *ChallengesScreen) challengeRow(ctx *game.Context, c scenario.Challenge) *widget.Container {
 	// The scenario has the briefing; the player's party plays a challenge
 	// only if it fields no heroes of its own.
@@ -102,11 +108,9 @@ func (s *ChallengesScreen) challengeRow(ctx *game.Context, c scenario.Challenge)
 	about := column(4, title) //nolint:mnd
 	if sc.Description != "" {
 		about.AddChild(rosterText(sc.Description, challengeTeaserSize, challengeDescColor,
-			widget.TextOpts.MaxWidth(challengesWidth-160))) //nolint:mnd
+			widget.TextOpts.MaxWidth(challengesWidth-90))) //nolint:mnd // the row's padding and the check
 	}
 
-	// The whole row plays the challenge, as its Play button does. A click on
-	// Play reaches the row too: the challenge starts once.
 	play := func() {
 		if s.nextScreen != nil {
 			return
@@ -119,33 +123,31 @@ func (s *ChallengesScreen) challengeRow(ctx *game.Context, c scenario.Challenge)
 	r = widget.NewContainer(
 		widget.ContainerOpts.BackgroundImage(image.NewNineSliceColor(color.Transparent)),
 		widget.ContainerOpts.Layout(widget.NewGridLayout(
-			widget.GridLayoutOpts.Columns(3),                                                        //nolint:mnd
-			widget.GridLayoutOpts.Stretch([]bool{false, true, false}, nil),                          // the text takes the spare width
+			widget.GridLayoutOpts.Columns(2),                                                        //nolint:mnd
+			widget.GridLayoutOpts.Stretch([]bool{false, true}, nil),                                 // the text takes the spare width
 			widget.GridLayoutOpts.Spacing(14, 0),                                                    //nolint:mnd
 			widget.GridLayoutOpts.Padding(&widget.Insets{Left: 16, Right: 16, Top: 12, Bottom: 12}), //nolint:mnd
 		)),
 		widget.ContainerOpts.WidgetOpts(
 			widget.WidgetOpts.LayoutData(widget.RowLayoutData{Stretch: true}),
+			// The hand says the row is clickable: it has no button.
+			widget.WidgetOpts.CursorHovered(input.CURSOR_POINTER),
 			widget.WidgetOpts.CursorEnterHandler(func(_ *widget.WidgetCursorEnterEventArgs) {
 				r.SetBackgroundImage(image.NewNineSliceColor(challengeHoverColor))
 			}),
 			widget.WidgetOpts.CursorExitHandler(func(_ *widget.WidgetCursorExitEventArgs) {
 				r.SetBackgroundImage(image.NewNineSliceColor(color.Transparent))
 			}),
-			widget.WidgetOpts.MouseButtonReleasedHandler(func(args *widget.WidgetMouseButtonReleasedEventArgs) {
-				if args.Button == ebiten.MouseButtonLeft && args.Inside {
+			// Clicked, not Released: a release fires even where the list
+			// scrolled the row out of view, a click only where it shows.
+			widget.WidgetOpts.MouseButtonClickedHandler(func(args *widget.WidgetMouseButtonClickedEventArgs) {
+				if args.Button == ebiten.MouseButtonLeft {
 					play()
 				}
 			}),
 		),
 	)
-	r.AddChild(
-		widget.NewGraphic(widget.GraphicOpts.Image(check)),
-		about,
-		centeredIn(ui.FlatButton("Play", 14, func(_ *widget.ButtonClickedEventArgs) { //nolint:mnd
-			play()
-		})),
-	)
+	r.AddChild(widget.NewGraphic(widget.GraphicOpts.Image(check)), about)
 
 	return r
 }
@@ -167,20 +169,14 @@ func challengeSeparator() *widget.Container {
 	)
 }
 
-// centeredIn puts w in a holder that centres it vertically in a grid cell,
-// which would otherwise stretch it to the row's height.
-func centeredIn(w widget.PreferredSizeLocateableWidget) *widget.Container {
-	w.GetWidget().LayoutData = widget.AnchorLayoutData{VerticalPosition: widget.AnchorLayoutPositionCenter}
-	holder := widget.NewContainer(widget.ContainerOpts.Layout(widget.NewAnchorLayout()))
-	holder.AddChild(w)
-	return holder
-}
-
 // Update advances the challenges screen and returns the next screen once
-// Back or Play is pressed.
+// Back or a challenge is clicked.
 func (s *ChallengesScreen) Update(_ *game.Game) (game.Screen, error) {
 	s.bg.Update()
 	s.ui.Update()
+	if s.scroll.fit() {
+		s.ui.Container.RequestRelayout()
+	}
 
 	if inpututil.IsKeyJustPressed(ebiten.KeyEscape) {
 		return s.prevScreen, nil
@@ -201,7 +197,10 @@ func (s *ChallengesScreen) Draw(screen *ebiten.Image) {
 	s.ui.Draw(screen)
 }
 
-// Resize updates the backdrop dimensions when the window is resized.
+// Resize updates the backdrop dimensions when the window is resized, and
+// lets the list take the height the rest of the panel leaves.
 func (s *ChallengesScreen) Resize(width, height int) {
 	s.bg.Resize(width, height)
+	s.scroll.setMaxHeight(height - challengesPanelChrome)
+	s.ui.Container.RequestRelayout()
 }

@@ -2,13 +2,21 @@ package screen
 
 import (
 	"image/color"
+	"strings"
 
 	"github.com/goplease-game/client/ds"
 )
 
 // Internals the screen_test package tests.
 
-func ArenaUnitStats(u *ds.Unit) string { return arenaUnitStats(u) }
+// ArenaUnitStats lists the stats as "icon value" pairs joined by " · ".
+func ArenaUnitStats(u *ds.Unit) string {
+	var parts []string
+	for _, st := range arenaUnitStats(u) {
+		parts = append(parts, st.icon+" "+st.value)
+	}
+	return strings.Join(parts, " · ")
+}
 
 func ArenaUnitStatuses(u *ds.Unit) string { return arenaUnitStatuses(u) }
 

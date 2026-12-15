@@ -1,11 +1,13 @@
 package scenario_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/goplease-game/client/scenario"
 	"github.com/goplease-game/client/tutorial"
 	server "github.com/goplease-game/game-server"
+	"github.com/goplease-game/game-server/ability"
 	"github.com/goplease-game/game-server/party"
 )
 
@@ -74,7 +76,7 @@ func TestYouWinStartsWithEveryHeroPlaced(t *testing.T) {
 }
 
 // Ambush! fields its own three heroes against enemies of its own, the
-// Guard acting first, and is lost when any hero falls. The number of enemies
+// Bram (Fortify) acting first, and is lost when any hero falls. The number of enemies
 // is a matter of tuning, so it is not checked.
 func TestAmbushSetup(t *testing.T) {
 	sc := scenario.Load(scenario.Ambush, renamedParty())
@@ -122,8 +124,8 @@ func TestAmbushSetup(t *testing.T) {
 	if heroes != 3 || enemies == 0 {
 		t.Fatalf("%d heroes and %d enemies, want 3 heroes and some enemies", heroes, enemies)
 	}
-	if first := sc.Queue[0]; first.Name != "Guard" || first.OwnerID != sc.P1.ID {
-		t.Fatalf("first in queue is %q, want the player's Guard", first.Name)
+	if first := sc.Queue[0]; first.Name != "Bram" || first.OwnerID != sc.P1.ID {
+		t.Fatalf("first in queue is %q, want the player's Bram", first.Name)
 	}
 	for _, u := range sc.Queue {
 		if sc.Board.Cells[u.PosVal()].Unit != u {
@@ -132,6 +134,66 @@ func TestAmbushSetup(t *testing.T) {
 		if u.IsOpponent != (u.OwnerID == sc.P2.ID) {
 			t.Errorf("%s: IsOpponent = %v", u.Name, u.IsOpponent)
 		}
+	}
+}
+
+// The Provoke puzzle hangs on its setup: the heroes act Wren, Aldric,
+// Tobin, before the assassins; Aldric has Provoke and Shield Bash and can
+// reach a cell next to two assassins, but no cell is next to all three;
+// Wren and Tobin are badly wounded.
+func TestKnivesInTheDarkSetup(t *testing.T) {
+	sc := scenario.Load(scenario.KnivesInTheDark, renamedParty())
+
+	var order []string
+	var warden *server.Unit
+	var assassins []*server.Unit
+	for _, u := range sc.Queue {
+		switch {
+		case u.OwnerID == sc.P2.ID:
+			assassins = append(assassins, u)
+		case len(assassins) > 0:
+			t.Errorf("%s acts after an assassin", u.Name)
+		default:
+			order = append(order, u.Name)
+			if u.Name == "Aldric" {
+				warden = u
+			} else if u.CurrentHP*2 > u.BaseHP {
+				t.Errorf("%s has %d of %d HP, want them badly wounded", u.Name, u.CurrentHP, u.BaseHP)
+			}
+		}
+	}
+	if got := strings.Join(order, ", "); got != "Wren, Aldric, Tobin" {
+		t.Fatalf("heroes act %s, want Wren, Aldric, Tobin", got)
+	}
+	for _, id := range []ability.ID{ability.Provoke, ability.ShieldBash} {
+		if !warden.HasAbility(id) {
+			t.Errorf("Aldric lacks %s", id)
+		}
+	}
+	if len(assassins) != 3 {
+		t.Fatalf("%d assassins, want 3", len(assassins))
+	}
+
+	next := func(at server.HexCoord) int {
+		n := 0
+		for _, a := range assassins {
+			if at.Distance(a.PosVal()) == 1 {
+				n++
+			}
+		}
+		return n
+	}
+	var pair bool
+	for at := range sc.Board.Cells {
+		if next(at) == len(assassins) {
+			t.Errorf("%s is next to every assassin: one Provoke would catch them all", at)
+		}
+		if _, ok := server.PathCost(warden.PosVal(), at, warden.CurrentMP, *sc.Board); ok && next(at) == 2 {
+			pair = true
+		}
+	}
+	if !pair {
+		t.Error("Aldric can reach no cell next to two assassins")
 	}
 }
 
@@ -166,9 +228,16 @@ func TestChallengesFor(t *testing.T) {
 	if len(players) != len(scenario.Challenges) {
 		t.Errorf("without dev mode: %d challenges, want %d", len(players), len(scenario.Challenges))
 	}
-	for _, c := range players {
+	for i, c := range players {
 		if c.Dev {
 			t.Errorf("%s is for developers, yet shown without dev mode", c.Name)
+		}
+		if c.Difficulty == 0 {
+			t.Errorf("%s has no difficulty", c.Name)
+		}
+		if i > 0 && c.Difficulty < players[i-1].Difficulty {
+			t.Errorf("%s (%d) comes after the harder %s (%d): want the easiest first",
+				c.Name, c.Difficulty, players[i-1].Name, players[i-1].Difficulty)
 		}
 	}
 
