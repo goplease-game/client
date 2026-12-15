@@ -16,29 +16,29 @@ import (
 )
 
 func (s *Screen) setupTutorial() {
-	if len(s.snapshot.Tutorial.Steps) == 0 {
+	if !showTutorial(config.Get(), s.snapshot.Tutorial) {
 		return
 	}
-
-	conf := config.Get()
-	if conf.SkipTutorial || tutorialCompleted(conf, s.snapshot.Tutorial.Name) {
-		return
-	}
+	briefing := s.snapshot.Tutorial.Briefing
 
 	s.tutorialOverlay = NewTutorialOverlay(s.snapshot.Tutorial,
 		func() {
 			s.clearTutorialHighlights()
-			config.Get().SkipTutorial = true
-			err := config.Save()
-			if err != nil {
-				log.Printf("tutorial: failed to save skip state: %v", err)
+			if !briefing { // a briefing is skipped for this game only
+				config.Get().SkipTutorial = true
+				err := config.Save()
+				if err != nil {
+					log.Printf("tutorial: failed to save skip state: %v", err)
+				}
 			}
 			s.tutorialOverlay = nil
 			s.refreshStatusBar()
 		},
 		func() {
 			s.clearTutorialHighlights()
-			markTutorialCompleted(s.snapshot.Tutorial.Name)
+			if !briefing { // a briefing is done once the game is won
+				markTutorialCompleted(s.snapshot.Tutorial.Name)
+			}
 			s.tutorialOverlay = nil
 			s.refreshStatusBar()
 		},
@@ -119,6 +119,15 @@ func (s *Screen) nextActionButtonImage() *widget.ButtonImage {
 	return s.nextActionBtn.Image()
 }
 
+// showTutorial tells whether ch opens at the start of a game: a lesson until
+// it is done or tutorials are skipped, a scenario's briefing until a win.
+func showTutorial(conf *config.Config, ch tutorial.Chapter) bool {
+	if len(ch.AllSteps()) == 0 || tutorialCompleted(conf, ch.Name) {
+		return false
+	}
+	return ch.Briefing || !conf.SkipTutorial
+}
+
 func tutorialCompleted(conf *config.Config, name string) bool {
 	return slices.Contains(conf.TutorialsCompleted, name)
 }
@@ -165,7 +174,7 @@ const tutorialHighlightBorder = 3
 func tutorialHighlightImage(fill color.Color) *image.NineSlice {
 	return image.NewBorderedNineSliceColor(
 		fill,
-		color.NRGBA{0xff, 0xd2, 0x4a, 0xff},
+		tutorialHighlightColor,
 		tutorialHighlightBorder,
 	)
 }

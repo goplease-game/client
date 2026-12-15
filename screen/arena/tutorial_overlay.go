@@ -2,7 +2,6 @@ package arena
 
 import (
 	"fmt"
-	"image/color"
 
 	"github.com/ebitenui/ebitenui"
 	"github.com/ebitenui/ebitenui/image"
@@ -41,7 +40,7 @@ type TutorialOverlay struct {
 func NewTutorialOverlay(t tutorial.Chapter, onSkip, onDone func(), onStep func(tutorial.Step), onVisibilityChanged func(bool)) *TutorialOverlay {
 	o := &TutorialOverlay{
 		tutorial:            t,
-		steps:               t.Steps,
+		steps:               t.AllSteps(),
 		triggers:            make(map[tutorial.TriggerEvent]bool),
 		visible:             true,
 		OnSkip:              onSkip,
@@ -106,10 +105,14 @@ func (o *TutorialOverlay) applyStep() {
 		o.OnStep(step)
 	}
 
+	heading := o.tutorial.Name
+	if step.Title != "" {
+		heading = step.Title
+	}
 	title := fmt.Sprintf("[%d/%d] %s",
 		o.currentStep+1,
 		len(o.steps),
-		o.tutorial.Name,
+		heading,
 	)
 	o.titleRef.RemoveChildren()
 	titleW := widget.NewText(
@@ -140,18 +143,21 @@ func (o *TutorialOverlay) applyStep() {
 			))
 		}
 	}
+	if len(step.Objectives) > 0 {
+		o.messageRef.AddChild(objectivesList(step.Objectives, nil, objectiveSepColor))
+	}
 
 	// recreate button
 	o.buttonRef.RemoveChildren()
-	btnTF := ui.TextFace(15)
+	btnTF := ui.TextFace(tutorialBtnTextSize)
 	locked := step.WaitFor != tutorial.TriggerNone && !o.triggers[step.WaitFor]
 	o.buttonW = widget.NewButton(
 		widget.ButtonOpts.Text(step.ButtonText, &btnTF, &widget.ButtonTextColor{
-			Idle:     tutorialTextColor,
+			Idle:     tutorialBtnTextColor,
 			Disabled: tutorialBtnDisabledTextColor,
 		}),
 		widget.ButtonOpts.Image(tutorialButtonImage()),
-		widget.ButtonOpts.TextPadding(&widget.Insets{Left: 20, Right: 20, Top: 10, Bottom: 10}),
+		widget.ButtonOpts.TextPadding(tutorialBtnPadding()),
 		widget.ButtonOpts.WidgetOpts(widget.WidgetOpts.LayoutData(widget.AnchorLayoutData{
 			HorizontalPosition: widget.AnchorLayoutPositionStart,
 			VerticalPosition:   widget.AnchorLayoutPositionCenter,
@@ -167,14 +173,21 @@ func (o *TutorialOverlay) applyStep() {
 	nextHolder.AddChild(o.buttonW)
 	o.buttonRef.AddChild(nextHolder)
 
-	skipTF := ui.TextFace(15)
+	// On the last step the step's own button closes the chapter, unless it
+	// waits for a game event: skipping then would only say the same.
+	if o.currentStep == len(o.steps)-1 && !locked {
+		return
+	}
+
+	skipTF := ui.TextFace(tutorialBtnTextSize)
 	skipBtn := widget.NewButton(
-		widget.ButtonOpts.Text("Skip tutorial", &skipTF, &widget.ButtonTextColor{
-			Idle:  tutorialSkipBtnTextColor,
-			Hover: tutorialTextColor,
+		widget.ButtonOpts.Text(o.tutorial.SkipLabel(), &skipTF, &widget.ButtonTextColor{
+			Idle:    tutorialSkipBtnTextColor,
+			Hover:   tutorialSkipBtnHoverColor,
+			Pressed: tutorialSkipBtnTextColor,
 		}),
 		widget.ButtonOpts.Image(skipButtonImage()),
-		widget.ButtonOpts.TextPadding(&widget.Insets{Left: 16, Right: 16, Top: 10, Bottom: 10}),
+		widget.ButtonOpts.TextPadding(tutorialBtnPadding()),
 		widget.ButtonOpts.ClickedHandler(func(_ *widget.ButtonClickedEventArgs) {
 			if o.OnSkip != nil {
 				o.OnSkip()
@@ -203,10 +216,12 @@ func (o *TutorialOverlay) build() *ebitenui.UI {
 	)
 
 	panel := widget.NewContainer(
-		widget.ContainerOpts.BackgroundImage(image.NewBorderedNineSliceColor(tutorialTextBgColor, tutorialTitleBgColor, tutorialHighlightBorder)),
+		widget.ContainerOpts.BackgroundImage(image.NewBorderedNineSliceColor(tutorialTextBgColor, tutorialBorderColor, tutorialFrameWidth)),
 		widget.ContainerOpts.Layout(widget.NewRowLayout(
 			widget.RowLayoutOpts.Direction(widget.DirectionVertical),
 			widget.RowLayoutOpts.Spacing(0),
+			// The title bar and body sit inside the frame, which runs all round.
+			widget.RowLayoutOpts.Padding(widget.NewInsetsSimple(tutorialFrameWidth)),
 		)),
 		widget.ContainerOpts.WidgetOpts(
 			widget.WidgetOpts.LayoutData(widget.AnchorLayoutData{
@@ -225,7 +240,9 @@ func (o *TutorialOverlay) build() *ebitenui.UI {
 	// title bar
 	titleBar := widget.NewContainer(
 		widget.ContainerOpts.BackgroundImage(image.NewNineSliceColor(tutorialTitleBgColor)),
-		widget.ContainerOpts.Layout(widget.NewAnchorLayout()),
+		widget.ContainerOpts.Layout(widget.NewAnchorLayout(
+			widget.AnchorLayoutOpts.Padding(&widget.Insets{Left: 16, Right: 16, Top: 10, Bottom: 10}),
+		)),
 		widget.ContainerOpts.WidgetOpts(
 			widget.WidgetOpts.LayoutData(widget.RowLayoutData{
 				Stretch: true,
@@ -239,7 +256,6 @@ func (o *TutorialOverlay) build() *ebitenui.UI {
 			widget.WidgetOpts.LayoutData(widget.AnchorLayoutData{
 				HorizontalPosition: widget.AnchorLayoutPositionStart,
 				VerticalPosition:   widget.AnchorLayoutPositionCenter,
-				Padding:            widget.NewInsetsSimple(10),
 			}),
 		),
 	)
@@ -271,7 +287,7 @@ func (o *TutorialOverlay) build() *ebitenui.UI {
 		),
 	)
 
-	// The step's button on the left, Skip tutorial on the right: the first
+	// The step's button on the left, the skip button on the right: the first
 	// column takes all the spare width.
 	o.buttonRef = widget.NewContainer(
 		widget.ContainerOpts.Layout(widget.NewGridLayout(
@@ -288,10 +304,24 @@ func (o *TutorialOverlay) build() *ebitenui.UI {
 	)
 
 	body.AddChild(o.messageRef)
-	body.AddChild(o.buttonRef)
+
+	// The buttons sit in a footer in the title bar's colour, as in the
+	// game's other windows.
+	footer := widget.NewContainer(
+		widget.ContainerOpts.BackgroundImage(image.NewNineSliceColor(tutorialTitleBgColor)),
+		widget.ContainerOpts.Layout(widget.NewRowLayout(
+			widget.RowLayoutOpts.Direction(widget.DirectionVertical),
+			widget.RowLayoutOpts.Padding(&widget.Insets{Left: 16, Right: 16, Top: 10, Bottom: 10}),
+		)),
+		widget.ContainerOpts.WidgetOpts(
+			widget.WidgetOpts.LayoutData(widget.RowLayoutData{Stretch: true}),
+		),
+	)
+	footer.AddChild(o.buttonRef)
 
 	panel.AddChild(titleBar)
 	panel.AddChild(body)
+	panel.AddChild(footer)
 	root.AddChild(panel)
 
 	return &ebitenui.UI{Container: root}
@@ -369,21 +399,34 @@ func (o *TutorialOverlay) applyAnchor(anchor tutorial.AnchorTarget) {
 	}
 }
 
-// tutorialButtonImage creates and returns the button image states for the tutorial interaction button.
+// tutorialButtonImage creates and returns the button image states for the
+// tutorial interaction button: the game's primary button, framed a shade
+// darker.
 func tutorialButtonImage() *widget.ButtonImage {
 	return &widget.ButtonImage{
-		Idle:     image.NewNineSliceColor(tutorialBtnBgColor),
+		Idle:     image.NewBorderedNineSliceColor(tutorialBtnBgColor, ui.DarkenRGB(tutorialBtnBgColor, 20), 2), //nolint:mnd // as ui's primary button
 		Hover:    image.NewNineSliceColor(tutorialBtnHoverBgColor),
 		Pressed:  image.NewNineSliceColor(tutorialBtnPressedBgColor),
 		Disabled: image.NewNineSliceColor(tutorialBtnDisabledBgColor),
 	}
 }
 
-// skipButtonImage creates and returns the button image states for the tutorial skip button.
+// skipButtonImage creates and returns the button image states for the
+// tutorial skip button: the game's secondary button.
 func skipButtonImage() *widget.ButtonImage {
-	return &widget.ButtonImage{
-		Idle:    image.NewBorderedNineSliceColor(color.Transparent, tutorialSkipBtnBorderColor, 1),
-		Hover:   image.NewBorderedNineSliceColor(tutorialSkipBtnHoverBgColor, tutorialSkipBtnTextColor, 1),
-		Pressed: image.NewBorderedNineSliceColor(tutorialSkipBtnPressedBgColor, tutorialSkipBtnTextColor, 1),
-	}
+	return ui.ButtonImage()
 }
+
+// tutorialBtnTextSize is the text size of the tutorial's buttons, small
+// like the game's flat buttons (ui.FlatButton).
+const tutorialBtnTextSize = 14
+
+// tutorialBtnPadding is the space round a tutorial button's text, as a
+// flat button's.
+func tutorialBtnPadding() *widget.Insets {
+	return &widget.Insets{Left: 16, Right: 16, Top: 4, Bottom: 4} //nolint:mnd
+}
+
+// tutorialFrameWidth is the width of the tutorial window's gold frame,
+// thinner than the frame round what the tutorial points at.
+const tutorialFrameWidth = 2

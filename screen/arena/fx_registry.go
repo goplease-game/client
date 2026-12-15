@@ -24,6 +24,8 @@ const (
 	fxPurge
 	fxHeal
 	fxPurify
+	fxBlast
+	fxBlastHit
 )
 
 // fxRegistry maps each FxName to its sprite, sound, and timing definition.
@@ -99,5 +101,16 @@ var fxRegistry = map[FxName]FxDefiner{
 	fxPurify: FxStep{
 		Sprite: "power_up", Sound: "heal.ogg",
 		FrameCount: 6, FrameSize: 512, FPS: 10,
+		DisplaySize: 100},
+	// fxBlast bursts out of the blast cell, wide enough to wash over
+	// the cells around it.
+	fxBlast: FxStep{
+		Sprite: "expanding_waves", Sound: "spell_hit.ogg",
+		FrameCount: 6, FrameSize: 512, FPS: 20,
+		DisplaySize: 170},
+	// fxBlastHit is the hit on each unit the blast reaches; silent, the
+	// blast's sound covers it.
+	fxBlastHit: FxStep{
+		Sprite: "hit", FrameCount: 6, FrameSize: 512, FPS: 20,
 		DisplaySize: 100},
 }

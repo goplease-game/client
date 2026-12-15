@@ -17,9 +17,8 @@ import (
 
 // handleServerMessage dispatches an incoming server message to the appropriate handler.
 func (s *Screen) handleServerMessage(msg ws.InMessage) {
-	fmt.Printf("[arena] received: %v\n", msg.Action)
-	if msg.Data != nil {
-		fmt.Printf("JSON: %s\n", string(msg.Data))
+	if dev := config.Get().DevMode; dev.Enabled && dev.LogProtocol {
+		fmt.Printf("[arena] received: %v %s\n", msg.Action, msg.Data)
 	}
 
 	switch msg.Action {
@@ -112,6 +111,9 @@ func (s *Screen) handleGameOver(msg ws.InMessage) {
 
 	switch msg.Action {
 	case ws.YouWin, ws.OpponentSurrendered, ws.OppDisconnectedAction:
+		if msg.Action == ws.YouWin && s.snapshot.Tutorial.Briefing {
+			markTutorialCompleted(s.snapshot.Tutorial.Name)
+		}
 		var explain string
 		switch msg.Action {
 		case ws.OpponentSurrendered:

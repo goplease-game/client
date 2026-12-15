@@ -199,10 +199,10 @@ func primaryButtonImage() *widget.ButtonImage {
 	}
 }
 
-// PrimaryButton is a SecondaryButton in the highlight colour, with a bold
-// label, for the action a screen suggests first, like Play Again.
+// PrimaryButton is a SecondaryButton in the highlight colour, for the
+// action a screen suggests first, like Play Again.
 func PrimaryButton(text string, size float64, clickHandler widget.ButtonClickedHandlerFunc) *widget.Button {
-	return styledButton(text, TextFaceBold(size), &widget.Insets{Left: 32, Right: 32, Top: 10, Bottom: 10}, //nolint:mnd
+	return styledButton(text, TextFace(size), &widget.Insets{Left: 25, Right: 25, Top: 10, Bottom: 10}, //nolint:mnd // as a SecondaryButton
 		primaryButtonImage(),
 		&widget.ButtonTextColor{
 			Idle:     PrimaryButtonTextColor,

@@ -54,6 +54,17 @@ func NewSettingsScreen(prevScreen *MainScreen) *SettingsScreen {
 
 	panel := ui.NewPanel("Settings: General")
 	panel.AddContent(s.buildTabs(panel))
+	// The config file, to edit by hand what the screen does not offer: for
+	// developers only. A browser keeps the config in localStorage: it has
+	// no file to open.
+	if config.Get().DevMode.Enabled && !config.IsWASM() {
+		panel.TitleAside(ui.FlatButton("Edit raw", 14, func(_ *widget.ButtonClickedEventArgs) { //nolint:mnd // as the roster's party buttons
+			err := config.OpenFile()
+			if err != nil {
+				log.Printf("settings: %v", err)
+			}
+		}))
+	}
 
 	// --- Save / Reset settings ---
 	panel.AddControl(ui.SecondaryButton("Save", 14, func(_ *widget.ButtonClickedEventArgs) {

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log"
 
+	"github.com/goplease-game/client/ds"
 	"github.com/goplease-game/client/tutorial"
 	server "github.com/goplease-game/game-server"
 	"github.com/goplease-game/game-server/bot"
@@ -12,7 +13,8 @@ import (
 	"github.com/goplease-game/game-server/party"
 )
 
-// Default represents the fallback or standard arena scenario.
+// Default represents the fallback or standard arena scenario: Practice's.
+// The challenges have a screen of their own.
 const Default = ClassicFairArena
 
 // Scenarios maps scenario names to their respective initialization functions.
@@ -21,6 +23,10 @@ var Scenarios = map[Name]func(p1 party.Party) *Scenario{}
 // addScenario registers a new scenario factory function under the given name.
 // The factory gets the party the player plays.
 func addScenario(name Name, scenario func(p1 party.Party) *Scenario) {
+	// A second scenario under a taken name would silently replace the first.
+	if _, taken := Scenarios[name]; taken {
+		panic(fmt.Sprintf("scenario %q is registered twice", name))
+	}
 	Scenarios[name] = scenario
 }
 
@@ -54,7 +60,29 @@ type Scenario struct {
 	ActiveUnitID    sds.ID
 	DisableGameOver bool
 	DisableBot      bool
-	Tutorial        tutorial.Chapter
+	// LoseOnFirstDeath makes the player lose as soon as one of their heroes dies.
+	LoseOnFirstDeath bool
+	// DisablePhantomAP turns Phantom AP off, so an outnumbered side stays outnumbered.
+	DisablePhantomAP bool
+	// SurviveRounds, when above zero, wins the scenario for the player once
+	// that many rounds are over.
+	SurviveRounds int
+	// OwnHeroes is set when the scenario fields heroes of its own, made for it,
+	// instead of the player's party: a puzzle needs exactly its abilities.
+	OwnHeroes bool
+	// Description tells in a line what the scenario is about, under its name
+	// on the Challenges screen.
+	Description string
+	Tutorial    tutorial.Chapter
+	// HideGameLog keeps the game log closed and drops its button.
+	HideGameLog bool
+	// HideInfoPanel keeps the unit info panel at the top left closed.
+	HideInfoPanel bool
+	// HideRoundBanner drops the "ROUND X" banner at the start of each round.
+	HideRoundBanner bool
+	// EndScreen, if set, ends the game with the scenario's objectives in
+	// place of the match's results.
+	EndScreen *ds.EndScreen
 }
 
 // NewSimpleScenario initializes and returns a Scenario with two players and
@@ -94,7 +122,21 @@ func (s *Scenario) Arena() *server.Arena {
 		DisableGameOver:        s.DisableGameOver,
 		DisableBot:             s.DisableBot,
 		DisableTurnTimer:       true,
+		LoseOnFirstDeath:       s.LoseOnFirstDeath,
+		DisablePhantomAP:       s.DisablePhantomAP,
+		WinAfterRounds:         s.SurviveRounds,
 	}
+}
+
+// placeNewAt makes a unit of owner from u, not dealt from their hand, and
+// places it at (q, r). Puzzle scenarios field such units on both sides.
+func (s *Scenario) placeNewAt(owner *server.Player, u party.Unit, q, r int) *server.Unit {
+	owner.Units = append(owner.Units, server.NewUnit(u, owner.ID))
+	if owner == s.P2 {
+		return s.placeEnemyAt(owner, u.Slot, q, r)
+	}
+
+	return s.placeUnitAt(owner, u.Slot, q, r)
 }
 
 // placeUnitAt picks a unit by templateID from player's hand,

@@ -27,6 +27,8 @@ type scrollArea struct {
 	content *widget.Container
 
 	maxHeight int
+	// hidden is how the slider hides: keeping its room, or giving it up.
+	hidden widget.Visibility
 }
 
 // viewport is a scroll container that asks its parent for a set height
@@ -46,7 +48,19 @@ func (v *viewport) PreferredSize() (int, int) {
 
 // newScrollArea wraps content, which is laid out width pixels wide.
 func newScrollArea(content *widget.Container, width int) *scrollArea {
-	a := &scrollArea{content: content}
+	return buildScrollArea(content, width, scrollSliderGap, widget.Visibility_Hide_Blocking)
+}
+
+// newEdgeScrollArea is newScrollArea for rows that run edge to edge: the
+// slider sits right against them, and takes no room while it is hidden.
+func newEdgeScrollArea(content *widget.Container, width int) *scrollArea {
+	return buildScrollArea(content, width, 0, widget.Visibility_Hide)
+}
+
+// buildScrollArea puts gap pixels between the content and the slider,
+// which hides as hidden says.
+func buildScrollArea(content *widget.Container, width, gap int, hidden widget.Visibility) *scrollArea {
+	a := &scrollArea{content: content, hidden: hidden}
 
 	// The content shows only where the mask is opaque; the background stays
 	// clear so the panel shows through.
@@ -85,7 +99,7 @@ func newScrollArea(content *widget.Container, width int) *scrollArea {
 		a.slider.Current = min(max(a.slider.Current-int(math.Round(e.Y*float64(step))), 0), scrollSteps)
 	})
 
-	a.root = row(scrollSliderGap, a.view, a.slider)
+	a.root = row(gap, a.view, a.slider)
 
 	return a
 }
@@ -148,7 +162,7 @@ func (a *scrollArea) fitTo(contentH int) bool {
 	if overflow {
 		a.slider.GetWidget().SetVisibility(widget.Visibility_Show)
 	} else {
-		a.slider.GetWidget().SetVisibility(widget.Visibility_Hide_Blocking)
+		a.slider.GetWidget().SetVisibility(a.hidden)
 		a.slider.Current = 0
 		a.view.ScrollTop = 0
 	}

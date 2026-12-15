@@ -81,6 +81,13 @@ func (s *Screen) createHeader() *widget.Container {
 		s.toggleGameMenu()
 	})
 
+	// A scenario's objectives are a click away for the whole game.
+	if len(s.snapshot.Tutorial.Objectives) > 0 {
+		bookImage := asset.Icon(asset.IconBook, 24, color.White) //nolint:mnd // as the menu's icon
+		controls.AddChild(ui.ImageButton(bookImage, func(_ *widget.ButtonClickedEventArgs) {
+			s.openObjectives()
+		}))
+	}
 	controls.AddChild(menuBtn)
 
 	h.AddChild(controls)
@@ -211,7 +218,9 @@ func (s *Screen) createStatusBar() *widget.Container {
 		VerticalPosition:   widget.AnchorLayoutPositionStart,
 		Padding:            &widget.Insets{Left: 12, Top: 4},
 	}
-	bar.AddChild(logBtn)
+	if !s.snapshot.HideGameLog {
+		bar.AddChild(logBtn)
+	}
 
 	s.setStatus("Waiting for opponent...")
 
@@ -363,7 +372,8 @@ func (s *Screen) updateNextActionLabel() {
 }
 
 // createGameMenu builds a full-screen semi-transparent overlay with a centered
-// menu window: Return to game, Restart, Surrender, Feedback, Exit to main
+// menu window: Return to game, Restart, Surrender, Back to challenges (in a
+// challenge), Feedback, Exit to main
 // screen and, outside the browser, Exit game. The window's × closes it. Hidden by default.
 func (s *Screen) createGameMenu() *widget.Container {
 	overlay := widget.NewContainer(
@@ -396,10 +406,18 @@ func (s *Screen) createGameMenu() *widget.Container {
 
 	add("Surrender", func(_ *widget.ButtonClickedEventArgs) {
 		s.closeGameMenu()
+		s.surrendered = true
 		s.server.Send(ws.OutMessage{
 			Action: ws.Surrender,
 		})
 	})
+	// Leaving a challenge surrenders it, as leaving any match does.
+	if s.OnChallengesScreen != nil {
+		add("Back to challenges", func(_ *widget.ButtonClickedEventArgs) {
+			s.closeGameMenu()
+			s.leave(s.OnChallengesScreen)
+		})
+	}
 	// Feedback stands out, so players find where to tell us what they think.
 	if s.OnFeedback != nil {
 		label := ui.InlineIcon(asset.IconMessage) + " Feedback"
@@ -428,15 +446,18 @@ func (s *Screen) createGameMenu() *widget.Container {
 
 // openGameMenu shows the game menu overlay.
 func (s *Screen) openGameMenu() {
-	if s.menuOverlayRef == nil {
-		s.menuOverlayRef = s.createGameMenu()
-		s.menuUI = &ebitenui.UI{Container: s.menuOverlayRef}
-	}
-	s.menuOverlayRef.GetWidget().SetVisibility(widget.Visibility_Show)
+	s.openMenuOverlay(s.createGameMenu())
+}
+
+// openMenuOverlay shows overlay, a window over the game such as the game
+// menu, in place of the one shown before.
+func (s *Screen) openMenuOverlay(overlay *widget.Container) {
+	s.menuOverlayRef = overlay
+	s.menuUI = &ebitenui.UI{Container: overlay}
 	s.menuVisible = true
 }
 
-// closeGameMenu hides the game menu overlay.
+// closeGameMenu hides the game menu overlay, or whichever window is in its place.
 func (s *Screen) closeGameMenu() {
 	s.menuVisible = false
 	s.menuOverlayRef.GetWidget().SetVisibility(widget.Visibility_Hide)

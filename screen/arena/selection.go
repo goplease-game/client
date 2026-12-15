@@ -22,6 +22,7 @@ func (s *Screen) selectUnit(u *ds.Unit) {
 
 	s.selectedUnitID = u.ID
 	s.reachableCells = u.ReachableCells(s.board)
+	s.moveHoverCell = nil
 
 	if bc := s.boardCellWidget(u); bc != nil {
 		bc.SetColor(unitFriendlyBgColor)
@@ -61,6 +62,7 @@ func (s *Screen) deselectUnit() {
 
 	s.selectedUnitID = ""
 	s.reachableCells = nil
+	s.moveHoverCell = nil
 }
 
 // onReachableCellClicked is called when the player clicks a highlighted reachable cell.

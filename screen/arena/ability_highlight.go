@@ -125,16 +125,24 @@ func hexAllLines(from ds.HexCoord, length int, board ds.Board) []ds.HexCoord {
 }
 
 // hasBlast reports whether ab hits an area around the cell it targets,
-// like Fireball or Corpse Explosion.
+// like Fireball or Corpse Explosion. A teleport like Shadow Step has a
+// radius too, but only to look for enemies next to where it lands.
 func hasBlast(ab ability.Ability) bool {
-	return ab.Area == "" && ab.AreaRadius > 0
+	return ab.Area == "" && ab.AreaRadius > 0 && ab.Activation != ability.SelectFreeCell
 }
 
-// updateBlastPreview tints the cells an area ability would hit while its
-// target is hovered, and puts the range tint back when the cursor moves off.
+// hasTargetPreview reports whether hovering a target of ab tints cells:
+// the blast of an area ability, or the landing cell of a teleport.
+func hasTargetPreview(ab ability.Ability) bool {
+	return hasBlast(ab) || ab.Activation == ability.SelectFreeCell
+}
+
+// updateBlastPreview tints the cells an area ability would hit, or the cell
+// a teleport would land on, while its target is hovered, and puts the range
+// tint back when the cursor moves off.
 func (s *Screen) updateBlastPreview() {
 	var center *ds.HexCoord
-	if ab := s.selectedAbility; ab != nil && hasBlast(*ab) {
+	if ab := s.selectedAbility; ab != nil && hasTargetPreview(*ab) {
 		mx, my := ebiten.CursorPosition()
 		for coord, w := range s.boardCellWidgets {
 			if w.HitTest(mx, my) && s.isValidAbilityTarget(*ab, coord) {
@@ -159,12 +167,16 @@ func (s *Screen) updateBlastPreview() {
 		return
 	}
 
-	for _, pos := range grid.CellsInRange(*center, s.selectedAbility.AreaRadius, s.board) {
+	cells, col := []ds.HexCoord{*center}, abilityAllyTargetCellColor
+	if hasBlast(*s.selectedAbility) {
+		cells, col = grid.CellsInRange(*center, s.selectedAbility.AreaRadius, s.board), abilityBlastCellColor
+	}
+	for _, pos := range cells {
 		w := s.boardCellWidgets[pos]
 		if w == nil {
 			continue
 		}
-		w.SetColor(abilityBlastCellColor)
+		w.SetColor(col)
 		if !slices.Contains(s.abilityHighlightCells, pos) {
 			s.abilityHighlightCells = append(s.abilityHighlightCells, pos)
 		}

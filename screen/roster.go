@@ -2,6 +2,7 @@ package screen
 
 import (
 	"context"
+	"errors"
 	"log"
 	"slices"
 	"strconv"
@@ -53,6 +54,9 @@ type RosterScreen struct {
 	limit        int
 	abilities    []contentclient.Ability
 	loading      bool
+	// offline says why the roster shows only the game's own default party,
+	// when the server could not be reached; "" when it was.
+	offline string
 
 	// confirmDelete is the party whose Delete was clicked once; a second
 	// click deletes it.
@@ -160,13 +164,10 @@ func (s *RosterScreen) load() {
 	content := s.ctx.Content
 
 	s.jobs.run(func(ctx context.Context) func() {
-		def, err := content.DefaultParty(ctx)
+		def, abilities, err := fetchCatalog(ctx, content)
 		if err != nil {
-			return s.loadFailed(err)
-		}
-
-		abilities, err := content.Abilities(ctx)
-		if err != nil {
+			// The game runs without the server: the default party and the
+			// abilities are its own, so the roster shows them still.
 			return s.loadFailed(err)
 		}
 
@@ -180,6 +181,7 @@ func (s *RosterScreen) load() {
 
 		return func() {
 			s.loading = false
+			s.offline = ""
 			s.defaultParty = def
 			s.abilities = abilities
 			if mine != nil {
@@ -190,13 +192,44 @@ func (s *RosterScreen) load() {
 	})
 }
 
+// fetchCatalog fetches the default party and the ability catalog.
+func fetchCatalog(ctx context.Context, content *contentclient.Client) (*contentclient.Party, []contentclient.Ability, error) {
+	def, err := content.DefaultParty(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	abilities, err := content.Abilities(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	return def, abilities, nil
+}
+
+// loadFailed shows the default party, which the game has without the
+// server, and says why the player's own parties are missing.
 func (s *RosterScreen) loadFailed(err error) func() {
 	return func() {
 		log.Printf("[roster] load: %v", err)
 		s.loading = false
+		s.offline = offlineText(err)
+		s.defaultParty = contentclient.LocalDefaultParty()
+		s.abilities = contentclient.LocalAbilities()
+		s.parties, s.limit = nil, 0
 		s.render()
-		s.status.Label = requestErrorText("load your parties", err)
 	}
+}
+
+// offlineText says why the roster shows only the default party: the
+// server could not be reached, or turned the request down.
+func offlineText(err error) string {
+	if errors.Is(err, contentclient.ErrUnauthorized) {
+		return requestErrorText("see your parties", err) + " Until then you play the " + party.DefaultName + "."
+	}
+
+	return "Could not connect to the server, so your own parties are not shown. You can still play the " +
+		party.DefaultName + "."
 }
 
 // render rebuilds the list from the loaded parties.
@@ -215,6 +248,8 @@ func (s *RosterScreen) render() {
 	}
 
 	switch {
+	case s.offline != "":
+		s.status.Label = s.offline
 	case !s.signedIn():
 		s.status.Label = "Sign in to build up to three parties of your own. Until then you play the " + party.DefaultName + "."
 	case len(s.parties) == 0:

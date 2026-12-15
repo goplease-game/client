@@ -155,6 +155,9 @@ func (s *Screen) createLogPanel() *widget.Container {
 
 // toggleGameLog opens or closes the game log window.
 func (s *Screen) toggleGameLog() {
+	if s.snapshot.HideGameLog {
+		return // the scenario keeps it closed
+	}
 	if s.logPanelRef.GetWidget().GetVisibility() == widget.Visibility_Show {
 		s.logPanelRef.GetWidget().SetVisibility(widget.Visibility_Hide)
 	} else {

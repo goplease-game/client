@@ -116,6 +116,7 @@ type Screen struct {
 	// Movement and selection state.
 	selectedUnitID    string        // unit currently selected for movement; empty means none
 	reachableCells    []ds.HexCoord // precomputed reachable positions for selectedUnitID
+	moveHoverCell     *ds.HexCoord  // reachable cell under the cursor, nil when none
 	unitMoveAnimQueue [][]unitMoveAnimAction
 
 	activeFxAnims []*ActiveFxAnim
@@ -136,6 +137,9 @@ type Screen struct {
 	// roundBanner holds the state of the round announcement overlay.
 	// nil when no banner is active.
 	roundBanner *newRoundBannerState
+	// pendingRoundBanner is the round whose banner waits for the briefing to
+	// close; 0 when none waits.
+	pendingRoundBanner int
 
 	// timerBar holds the state of the turn timer progress bar.
 	// nil when no timer is active.
@@ -147,12 +151,18 @@ type Screen struct {
 
 	floatingTexts  []*floatingText
 	pendingVisuals *pendingVisuals
+	// autoEndTurnTicks counts the ticks the active unit has stood with
+	// nothing left to do; see autoEndTurn.
+	autoEndTurnTicks int
 	// pendingDrawOps holds draw operations queued by ProgramFx to be executed in Draw.
 	pendingDrawOps []pendingDrawOp
 
 	menuOverlayRef  *widget.Container
 	menuVisible     bool
 	gameOverVisible bool
+	// surrendered is set once the player surrendered from the menu: their
+	// loss breaks no scenario objective.
+	surrendered bool
 	// exitGame closes the game on the next Update, from the menu's Exit game.
 	exitGame bool
 	// matchOver is set once the server ended the match.
@@ -165,6 +175,10 @@ type Screen struct {
 
 	OnExitScreen    func() game.Screen
 	OnRestartScreen func() game.Screen
+	// OnChallengesScreen returns the Challenges screen, for a challenge the
+	// player started there: the game menu then offers to go back to it. nil
+	// in any other game.
+	OnChallengesScreen func() game.Screen
 
 	// OnMatchOver runs when the match ends, however it ended. nil does nothing.
 	OnMatchOver func()
@@ -249,6 +263,7 @@ func NewScreen(snap ds.GameSnapshot, server ws.Client) *Screen {
 	}
 
 	initDropPointAnim()
+	initMoveWalkAnim()
 	s.setupUI()
 	s.setupTutorial()
 	s.linkBoardUnits()
@@ -293,12 +308,18 @@ done:
 
 	s.showCellCoordinates = game.KeyPressed(keys.ShowCoordinates)
 
+	// The target preview repaints the cells around the caster, so it goes
+	// before the pulse: the active unit's cell must not lose a pulse frame.
+	s.updateBlastPreview()
+	s.updateMoveHover()
 	s.updatePulse()
 	input := s.playerInputThisTick()
 	s.updateDeployReminder(input)
 	s.updatePresence(input)
-	s.updateBlastPreview()
 	s.updateDropZoneAnim()
+	if s.moveHoverCell != nil {
+		animMoveWalk.Update()
+	}
 	s.updateMoveAnimations()
 	s.updateFxAnims()
 
@@ -324,6 +345,7 @@ done:
 	}
 
 	s.updateTurnTimer()
+	s.autoEndTurn()
 	return s, nil
 }
 
@@ -499,6 +521,8 @@ func (s *Screen) setupUI() {
 			for _, sc := range s.dropZoneCells {
 				sc.RenderAnim(screen)
 			}
+			// move icon on the cell the unit would move to.
+			s.drawMoveHoverIcon(screen)
 			// HUD badges (hp, shield, move indicator).
 			for _, cell := range s.sortedCells {
 				cell.RenderHUDLayer(screen)
@@ -679,24 +703,39 @@ func (s *Screen) takeOccupiedDeployCells() {
 	}
 }
 
-// updateTurnControls updates the Next button label and status bar
-// based on what the active unit can still do.
-// If the unit has exhausted all actions, the turn ends automatically.
-func (s *Screen) updateTurnControls() {
+// autoEndTurnDelay is how long a unit with nothing left to do stands
+// before its turn ends on its own: long enough to see what it did.
+const autoEndTurnDelay = 300 * time.Millisecond
+
+// autoEndTurn ends the player's active unit's turn once it has no MP and
+// no AP left, Phantom AP included, and all it set off has played out. It
+// waits autoEndTurnDelay first, and never while a tutorial step or the
+// game over window is up.
+func (s *Screen) autoEndTurn() {
 	u := s.unitByID(s.activeUnitID)
-	if u == nil {
+	idle := s.ready && u != nil && !u.IsOpponent && !s.gameOverVisible &&
+		!u.CanMove() && !s.unitCanAct(u) && !s.animating() &&
+		(s.tutorialOverlay == nil || !s.tutorialOverlay.IsVisible())
+	if !idle {
+		s.autoEndTurnTicks = 0
 		return
 	}
 
-	canAct := s.unitCanAct(u)
-
-	if !u.CanMove() && !canAct {
-		s.sendEndTurn(u.ID)
+	s.autoEndTurnTicks++
+	if float64(s.autoEndTurnTicks) < autoEndTurnDelay.Seconds()*float64(ebiten.TPS()) {
 		return
 	}
+	s.autoEndTurnTicks = 0
+	s.endTurn()
+}
 
-	s.updateNextActionLabel()
-	s.updateActiveUnitStatusLabel()
+// animating tells whether anything is still playing out on the board:
+// effects, moves, or effects scheduled to start. It leaves out visuals
+// waiting on the server (pendingVisuals): a passive set off by the
+// server, Undying Will say, can keep them waiting for a batch that only
+// comes once the turn moves on.
+func (s *Screen) animating() bool {
+	return len(s.unitMoveAnimQueue) > 0 || len(s.activeFxAnims) > 0 || len(s.delayedActions) > 0
 }
 
 type pendingDrawOp struct {

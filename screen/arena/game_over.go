@@ -10,6 +10,7 @@ import (
 	"github.com/ebitenui/ebitenui/image"
 	"github.com/ebitenui/ebitenui/widget"
 	"github.com/goplease-game/client/sfx"
+	"github.com/goplease-game/client/tutorial"
 	"github.com/goplease-game/client/ui"
 	server "github.com/goplease-game/game-server"
 	sds "github.com/goplease-game/game-server/ds"
@@ -55,11 +56,19 @@ var gameOverStatRows = []struct {
 // showGameOverOverlay displays the game-over overlay with the given title and match statistics.
 // Creates the overlay lazily on first call.
 func (s *Screen) showGameOverOverlay(win bool, explain string, stats *server.Stats, localPlayerID string) {
+	// A scenario is won or lost as a battle, not as a match.
+	scenario := s.snapshot.EndScreen != nil
 	title := "You Lose"
+	if scenario {
+		title = "Defeat"
+	}
 	titleColor := gameOverLoseColor
 	if win {
 		sfx.PlayMusic(youWinMusic, false)
 		title = "You Win"
+		if scenario {
+			title = "Victory!"
+		}
 		titleColor = gameOverWinColor
 	} else {
 		sfx.PlayMusic(youLoseMusic, false)
@@ -101,18 +110,32 @@ func (s *Screen) showGameOverOverlay(win bool, explain string, stats *server.Sta
 		))
 	}
 
-	if stats != nil {
+	switch {
+	case s.snapshot.EndScreen != nil:
+		panel.AddContent(s.scenarioResults(win, stats, localPlayerID))
+	case stats != nil:
 		panel.AddContent(s.gameOverHeadline(stats, localPlayerID))
 		panel.AddContent(s.gameOverBody(stats, localPlayerID))
 	}
 
-	panel.AddControl(ui.PrimaryButton("Play Again", 16, func(_ *widget.ButtonClickedEventArgs) { //nolint:mnd
+	// A lost scenario is a puzzle to have another go at.
+	again := "Play Again"
+	if scenario && !win {
+		again = "Try Again"
+	}
+	panel.AddControl(ui.PrimaryButton(again, 14, func(_ *widget.ButtonClickedEventArgs) { //nolint:mnd
 		if s.OnRestartScreen != nil {
 			s.nextScreen = s.OnRestartScreen()
 		} else {
 			printD("Play Again: OnRestartScreen is not set")
 		}
 	}))
+	// A challenge leads back to the list it was picked from.
+	if s.OnChallengesScreen != nil {
+		panel.AddControl(ui.SecondaryButton("Back to challenges", 14, func(_ *widget.ButtonClickedEventArgs) { //nolint:mnd
+			s.nextScreen = s.OnChallengesScreen()
+		}))
+	}
 	panel.AddControl(ui.SecondaryButton("Main Menu", 14, func(_ *widget.ButtonClickedEventArgs) {
 		s.nextScreen = s.OnExitScreen()
 	}))
@@ -152,12 +175,71 @@ func (s *Screen) gameOverHeadline(stats *server.Stats, localPlayerID string) *wi
 	)
 	c.AddChild(score)
 
+	c.AddChild(gameOverMeta(stats))
+
+	return c
+}
+
+// gameOverMeta is the line with the game's length: its duration and the
+// round it ended in.
+func gameOverMeta(stats *server.Stats) *widget.Text {
 	meta := fmt.Sprintf("%s  •  Round %d", formatDuration(stats.Duration()), stats.RoundNumber)
 	metaTF := ui.TextFace(15) //nolint:mnd
-	c.AddChild(widget.NewText(
+	return widget.NewText(
 		widget.TextOpts.Text(meta, &metaTF, gameOverMetaColor),
-		widget.TextOpts.WidgetOpts(center),
-	))
+		widget.TextOpts.WidgetOpts(widget.WidgetOpts.LayoutData(widget.RowLayoutData{
+			Position: widget.RowLayoutPositionCenter,
+		})),
+	)
+}
+
+// scenarioResults is a scenario's own end of the game, in place of the
+// match's results: its objectives, each ticked off on a win and the one
+// the loss broke crossed out on a loss, then the game's length and, if the
+// scenario shows them, both sides' units and their stats.
+func (s *Screen) scenarioResults(win bool, stats *server.Stats, localPlayerID string) *widget.Container {
+	c := widget.NewContainer(
+		widget.ContainerOpts.Layout(widget.NewRowLayout(
+			widget.RowLayoutOpts.Direction(widget.DirectionVertical),
+			widget.RowLayoutOpts.Spacing(12), //nolint:mnd
+		)),
+		widget.ContainerOpts.WidgetOpts(
+			widget.WidgetOpts.LayoutData(widget.RowLayoutData{Position: widget.RowLayoutPositionCenter}),
+		),
+	)
+
+	if text := s.snapshot.EndScreen.VictoryText; win && text != "" {
+		tf := ui.TextFace(18) //nolint:mnd
+		c.AddChild(widget.NewText(
+			widget.TextOpts.Text(text, &tf, colornames.Whitesmoke),
+			widget.TextOpts.MaxWidth(objectivesWidth),
+			widget.TextOpts.Position(widget.TextPositionCenter, widget.TextPositionStart),
+			widget.TextOpts.WidgetOpts(widget.WidgetOpts.LayoutData(widget.RowLayoutData{
+				Position: widget.RowLayoutPositionCenter,
+			})),
+		))
+	}
+
+	// The scenario is lost to its heroes dying, unless the player gave up.
+	loss := tutorial.LossHeroDied
+	if s.surrendered {
+		loss = tutorial.LossNone
+	}
+	objectives := s.snapshot.Tutorial.Objectives
+	if len(objectives) > 0 {
+		states := tutorial.ObjectiveStates(objectives, win, loss)
+		list := objectivesList(objectives, states, gameOverSeparator)
+		list.GetWidget().LayoutData = widget.RowLayoutData{Position: widget.RowLayoutPositionCenter}
+		c.AddChild(list)
+	}
+
+	if stats != nil {
+		c.AddChild(gameOverMeta(stats))
+		end := s.snapshot.EndScreen
+		if body := s.gameOverBodyOf(stats, localPlayerID, end.ShowUnits, end.ShowStats); body != nil {
+			c.AddChild(body)
+		}
+	}
 
 	return c
 }
@@ -296,6 +378,15 @@ func formatDuration(d time.Duration) string {
 // gameOverBody puts the stats table between the parties both sides fielded:
 // the player's own on the left, the opponent's on the right.
 func (s *Screen) gameOverBody(stats *server.Stats, localPlayerID string) *widget.Container {
+	return s.gameOverBodyOf(stats, localPlayerID, true, true)
+}
+
+// gameOverBodyOf is gameOverBody with the parties, the stats table or both:
+// a scenario may show either alone. Nil when it is to show neither.
+func (s *Screen) gameOverBodyOf(stats *server.Stats, localPlayerID string, showUnits, showStats bool) *widget.Container {
+	if !showUnits && !showStats {
+		return nil
+	}
 	you, opp := splitParties(stats, localPlayerID)
 
 	// The name the game gave the player, as the game log shows it: the
@@ -319,13 +410,24 @@ func (s *Screen) gameOverBody(stats *server.Stats, localPlayerID string) *widget
 			widget.WidgetOpts.LayoutData(widget.RowLayoutData{Position: widget.RowLayoutPositionCenter}),
 		),
 	)
-	body.AddChild(
-		MatchPartyColumn(youName, you, MatchPartyStyle{TitleColor: gameOverYouBarFill}),
-		gameOverDivider(),
-		s.gameOverStatsGrid(stats, localPlayerID),
-		gameOverDivider(),
-		MatchPartyColumn(oppName, opp, MatchPartyStyle{TitleColor: gameOverOppBarFill}),
-	)
+	switch {
+	case showUnits && showStats:
+		body.AddChild(
+			MatchPartyColumn(youName, you, MatchPartyStyle{TitleColor: gameOverYouBarFill}),
+			gameOverDivider(),
+			s.gameOverStatsGrid(stats, localPlayerID),
+			gameOverDivider(),
+			MatchPartyColumn(oppName, opp, MatchPartyStyle{TitleColor: gameOverOppBarFill}),
+		)
+	case showUnits:
+		body.AddChild(
+			MatchPartyColumn(youName, you, MatchPartyStyle{TitleColor: gameOverYouBarFill}),
+			gameOverDivider(),
+			MatchPartyColumn(oppName, opp, MatchPartyStyle{TitleColor: gameOverOppBarFill}),
+		)
+	default:
+		body.AddChild(s.gameOverStatsGrid(stats, localPlayerID))
+	}
 
 	return body
 }

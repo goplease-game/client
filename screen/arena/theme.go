@@ -83,24 +83,30 @@ var (
 	// game menu.
 	nameColor = ui.RGBFromHex("#00a8e8")
 
-	gameOverLoseColor = ui.RGBFromHex("F5004F")
+	gameOverLoseColor = ui.RGBFromHex("CF4A5F")
 	gameOverWinColor  = ui.RGBFromHex("F9E400")
 
-	// tutorial.
-	tutorialTitleTextColor       = ui.RGBFromHex("315a87")
-	tutorialTextColor            = colornames.Whitesmoke
-	tutorialBtnDisabledTextColor = color.NRGBA{0x88, 0x88, 0x88, 0xff}
-	tutorialTextBgColor          = ui.RGBFromHex("1a3a5c")
-	tutorialTitleBgColor         = colornames.Whitesmoke
-	tutorialBtnBgColor           = color.NRGBA{0x1a, 0x6b, 0xc4, 0xff}
-	tutorialBtnHoverBgColor      = color.NRGBA{0x22, 0x88, 0xf0, 0xff}
-	tutorialBtnPressedBgColor    = color.NRGBA{0x10, 0x50, 0x99, 0xff}
-	tutorialBtnDisabledBgColor   = color.NRGBA{0x33, 0x33, 0x33, 0xff}
-	// Skip is an outlined button: light text and border, filled on hover.
-	tutorialSkipBtnTextColor      = ui.RGBFromHex("c9d6e3")
-	tutorialSkipBtnBorderColor    = color.NRGBA{0xc9, 0xd6, 0xe3, 0x80}
-	tutorialSkipBtnHoverBgColor   = color.NRGBA{0xff, 0xff, 0xff, 0x1a}
-	tutorialSkipBtnPressedBgColor = color.NRGBA{0xff, 0xff, 0xff, 0x0d}
+	// tutorial: a window like the game's others (see ui.Panel): steel blue
+	// with a white frame, the step's button in the primary green, Skip a
+	// secondary button.
+	tutorialTitleTextColor = ui.RGBFromHex("244463") // as a panel's title
+	tutorialTextColor      = ui.RGBFromHex("e3e9ef") // as a dialog's text
+	tutorialTextBgColor    = ui.RGBFromHex("5d7b9b") // as a panel's content
+	tutorialTitleBgColor   = ui.RGBFromHex("547292") // as a panel's title bar
+	// tutorialHighlightColor is the gold the tutorial frames what it points
+	// at with.
+	tutorialHighlightColor = ui.RGBFromHex("ffd24a")
+	// tutorialBorderColor frames the window in its body's colour, so the
+	// title bar and footer sit inset.
+	tutorialBorderColor          = tutorialTextBgColor
+	tutorialBtnTextColor         = ui.PrimaryButtonTextColor
+	tutorialBtnDisabledTextColor = ui.DisabledButtonTextColor
+	tutorialBtnBgColor           = ui.PrimaryButtonBgColor
+	tutorialBtnHoverBgColor      = ui.LightenRGB(ui.PrimaryButtonBgColor, 15)
+	tutorialBtnPressedBgColor    = ui.DarkenRGB(ui.PrimaryButtonBgColor, 10)
+	tutorialBtnDisabledBgColor   = ui.DisabledButtonBgColor
+	tutorialSkipBtnTextColor     = ui.MenuButtonTextColor
+	tutorialSkipBtnHoverColor    = ui.MenuButtonHoverTextColor
 
 	// game log.
 	logAbilityTextColor = "#87CEEB"

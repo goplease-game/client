@@ -141,3 +141,8 @@ func MoveStarts(board ds.Board, u *ds.Unit, first, second ds.HexCoord) (ds.HexCo
 
 	return s.unitMoveAnimQueue[0][0].from, s.unitMoveAnimQueue[1][0].from
 }
+
+// ShowTutorial tells whether a chapter opens at the start of a game.
+var ShowTutorial = showTutorial
+
+var BriefingText = briefingText
