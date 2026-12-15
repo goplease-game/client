@@ -132,15 +132,17 @@ func Apply() error {
 	}
 
 	// Not CommandContext: the new process must outlive this one.
+	// No Stdout/Stderr: started from Explorer, the game has its console
+	// freed (hideconsole), its standard handles are invalid and Windows
+	// refuses to hand them to a child ("The handle is invalid").
 	cmd := exec.Command(exe, os.Args[1:]...) //nolint:noctx // our own binary, just verified
-	cmd.Stdout = os.Stdout
-	cmd.Stderr = os.Stderr
 	err = cmd.Start()
 	if err != nil {
-		// The new binary is in place, it starts next time.
-		err = fmt.Errorf("start new version: %w", err)
-		fail(err)
-		return err
+		// The new binary is in place, it starts next time: not a failure
+		// to report as one, the player only has to restart the game.
+		log.Println("updater: start new version:", err)
+		setStatus(func(s *Status) { s.State = Installed })
+		return fmt.Errorf("start new version: %w", err)
 	}
 	_ = cmd.Process.Release()
 

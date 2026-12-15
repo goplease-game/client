@@ -43,6 +43,9 @@ const (
 	// switches to it and restarts.
 	Ready
 	Restarting
+	// Installed: the new binary is in place but could not be started; the
+	// next start of the game runs it.
+	Installed
 	Failed
 )
 
