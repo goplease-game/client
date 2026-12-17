@@ -2,10 +2,12 @@ package screen
 
 import (
 	"math"
+	"runtime"
 
 	"github.com/ebitenui/ebitenui/image"
 	"github.com/ebitenui/ebitenui/widget"
 	"github.com/goplease-game/client/ui"
+	"github.com/hajimehoshi/ebiten/v2"
 )
 
 const (
@@ -17,6 +19,18 @@ const (
 	scrollWheelPage = 4
 )
 
+// wheelPixels is how far, in pixels, a wheel turn of wy scrolls content
+// viewH pixels tall. Natively wy counts notches, each a share of the view;
+// in the browser it is pixels already, about 100 a notch, which as notches
+// would scroll to the end at once.
+func wheelPixels(wy float64, viewH int) float64 {
+	if runtime.GOOS == "js" {
+		return wy
+	}
+
+	return wy * float64(viewH) / scrollWheelPage
+}
+
 // scrollArea shows content in a viewport with a vertical slider. The
 // viewport is as tall as the content, up to a maximum height; the slider
 // shows only when the content does not fit.
@@ -25,6 +39,13 @@ type scrollArea struct {
 	view    *viewport
 	slider  *widget.Slider
 	content *widget.Container
+
+	// wheel is wheel turning over the area not applied yet; see
+	// wheelSlider. sliderAt is where the area last left the slider, and
+	// lastWheel the wheel turning in that update.
+	wheel     float64
+	sliderAt  int
+	lastWheel float64
 
 	maxHeight int
 	// hidden is how the slider hides: keeping its room, or giving it up.
@@ -82,7 +103,11 @@ func buildScrollArea(content *widget.Container, width, gap int, hidden widget.Vi
 		widget.SliderOpts.MinHandleSize(scrollSliderWidth),
 		widget.SliderOpts.PageSizeFunc(a.pageSize),
 		widget.SliderOpts.ChangedHandler(func(args *widget.SliderChangedEventArgs) {
-			a.view.ScrollTop = float64(args.Slider.Current) / scrollSteps
+			// Scrolling by the wheel sets ScrollTop finer than a step: keep
+			// it while the slider is where that put it.
+			if args.Slider.Current != int(math.Round(a.view.ScrollTop*scrollSteps)) {
+				a.view.ScrollTop = float64(args.Slider.Current) / scrollSteps
+			}
 		}),
 		widget.SliderOpts.WidgetOpts(
 			widget.WidgetOpts.MinSize(scrollSliderWidth, 0),
@@ -90,18 +115,71 @@ func buildScrollArea(content *widget.Container, width, gap int, hidden widget.Vi
 		),
 	)
 
+	// The wheel over the content is only noted here, and applied once the
+	// slider has had its update: see wheelSlider.
 	a.view.GetWidget().ScrolledEvent.AddHandler(func(args any) {
-		e, ok := args.(*widget.WidgetScrolledEventArgs)
-		if !ok {
-			return
+		if e, ok := args.(*widget.WidgetScrolledEventArgs); ok {
+			a.wheel += e.Y
 		}
-		step := max(a.pageSize()/scrollWheelPage, 1)
-		a.slider.Current = min(max(a.slider.Current-int(math.Round(e.Y*float64(step))), 0), scrollSteps)
 	})
 
-	a.root = row(gap, a.view, a.slider)
+	a.root = row(gap, a.view, &wheelSlider{Slider: a.slider, area: a})
 
 	return a
+}
+
+// wheelSlider is the area's slider, through which the area scrolls by the
+// wheel. ebitenui's slider moves a whole page for each unit the wheel
+// reports: in the browser, where a notch is about 100, one notch throws it
+// to the end. It does so in a handler that runs after the update, so the
+// move is undone here on the next one, and the wheel applied as over the
+// content.
+type wheelSlider struct {
+	*widget.Slider
+
+	area *scrollArea
+}
+
+// Update implements widget.Updater.
+func (s *wheelSlider) Update(updObj *widget.UpdateObject) {
+	a := s.area
+	// The slider moved since the last update with the wheel turning and no
+	// button held, so not by dragging or a click: by its own wheel handling.
+	if a.lastWheel != 0 && s.Current != a.sliderAt && !ebiten.IsMouseButtonPressed(ebiten.MouseButtonLeft) {
+		s.Current = a.sliderAt
+		a.wheel += a.lastWheel
+	}
+
+	s.Slider.Update(updObj)
+	a.applyWheel()
+
+	a.sliderAt = s.Current
+	_, a.lastWheel = ebiten.Wheel()
+}
+
+// applyWheel scrolls by the wheel noted since the last update. ScrollTop
+// is still where it was: the slider moves it only on its next update.
+func (a *scrollArea) applyWheel() {
+	if a.wheel == 0 {
+		return
+	}
+	px := wheelPixels(a.wheel, a.view.ViewRect().Dy())
+	a.wheel = 0
+
+	scrollable := a.content.GetWidget().Rect.Dy() - a.view.ViewRect().Dy()
+	if scrollable <= 0 {
+		return
+	}
+
+	top := min(max(a.view.ScrollTop-px/float64(scrollable), 0), 1)
+	a.view.ScrollTop = top
+	a.setSlider(int(math.Round(top * scrollSteps)))
+}
+
+// setSlider moves the slider to v, as the area itself, not the player.
+func (a *scrollArea) setSlider(v int) {
+	a.slider.Current = v
+	a.sliderAt = v
 }
 
 // pageSize is the share of the content the viewport shows, in slider steps.
@@ -116,7 +194,7 @@ func (a *scrollArea) pageSize() int {
 
 // toTop scrolls back to the start of the content.
 func (a *scrollArea) toTop() {
-	a.slider.Current = 0
+	a.setSlider(0)
 	a.view.ScrollTop = 0
 }
 
@@ -168,7 +246,7 @@ func (a *scrollArea) keepOffset(oldH, newH int) {
 
 	top := a.view.ScrollTop * float64(oldH-view) / float64(newH-view)
 	a.view.ScrollTop = top
-	a.slider.Current = int(math.Round(top * scrollSteps))
+	a.setSlider(int(math.Round(top * scrollSteps)))
 }
 
 // setHeight makes the viewport h pixels tall, with the slider shown when
@@ -187,8 +265,9 @@ func (a *scrollArea) setHeight(h int, overflow bool) bool {
 		a.slider.GetWidget().SetVisibility(widget.Visibility_Show)
 	} else {
 		a.slider.GetWidget().SetVisibility(a.hidden)
-		a.slider.Current = 0
+		a.setSlider(0)
 		a.view.ScrollTop = 0
+		a.wheel = 0 // nothing to scroll; the hidden slider may not apply it
 	}
 
 	return true
