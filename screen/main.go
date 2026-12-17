@@ -90,6 +90,10 @@ type MainScreen struct {
 	// rejoinOpen is set while the rejoin question is up, so the update offer
 	// waits for it.
 	rejoinOpen bool
+
+	// posts is the news column on the right; footer the bar under it.
+	posts  *postsPanel
+	footer *widget.Container
 }
 
 // NewMainScreen creates the main menu screen with Play, Practice, Settings,
@@ -211,8 +215,12 @@ func NewMainScreen(ctx *game.Context) *MainScreen {
 	footer.AddChild(versions)
 	footer.AddChild(discordLink)
 
+	s.footer = footer
+	s.posts = newPostsPanel(ctx.Content)
+
 	root.AddChild(s.userBar())
 	root.AddChild(s.mainMenu(ctx))
+	root.AddChild(s.posts.root)
 	root.AddChild(footer)
 
 	s.ui = &ebitenui.UI{Container: root}
@@ -238,6 +246,12 @@ func (s *MainScreen) Update(_ *game.Game) (game.Screen, error) {
 
 	s.bg.Update()
 	s.ui.Update()
+	// The posts column fills the room between the top bar and the footer,
+	// as they were laid out.
+	placed := s.posts.place(s.screenH, s.userBarC.GetWidget().Rect.Dy(), s.footer.GetWidget().Rect.Dy())
+	if s.posts.update() || placed {
+		s.ui.Container.RequestRelayout()
+	}
 	s.updateDescFade()
 	for _, b := range s.menuBtns {
 		b.Update()

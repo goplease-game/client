@@ -147,10 +147,34 @@ func (a *scrollArea) fitTo(contentH int) bool {
 	if contentH <= 0 {
 		return false
 	}
-	h := min(contentH, a.maxHeight)
 
+	return a.setHeight(min(contentH, a.maxHeight), contentH > a.maxHeight)
+}
+
+// fill is fit for a viewport that is always the maximum height, however
+// short the content: a panel that keeps its size while it fills up.
+func (a *scrollArea) fill() bool {
+	return a.setHeight(a.maxHeight, a.content.GetWidget().Rect.Dy() > a.maxHeight)
+}
+
+// keepOffset keeps the content where it was on the screen when it grew
+// (or shrank) from oldH to newH pixels tall: ScrollTop is a share of what
+// there is to scroll, which would move it otherwise.
+func (a *scrollArea) keepOffset(oldH, newH int) {
+	view := a.view.ViewRect().Dy()
+	if oldH <= view || newH <= view {
+		return
+	}
+
+	top := a.view.ScrollTop * float64(oldH-view) / float64(newH-view)
+	a.view.ScrollTop = top
+	a.slider.Current = int(math.Round(top * scrollSteps))
+}
+
+// setHeight makes the viewport h pixels tall, with the slider shown when
+// the content overflows it.
+func (a *scrollArea) setHeight(h int, overflow bool) bool {
 	// The slider shows only while there is something to scroll to.
-	overflow := contentH > a.maxHeight
 	shown := a.slider.GetWidget().GetVisibility() == widget.Visibility_Show
 	if overflow == shown && a.view.height == h {
 		return false
