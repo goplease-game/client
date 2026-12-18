@@ -302,17 +302,15 @@ func (s *Screen) buildQueueCard(u *ds.Unit, isActive bool) *widget.Container {
 		widget.WidgetOpts.CursorEnterHandler(func(_ *widget.WidgetCursorEnterEventArgs) {
 			sfx.Play(unitHoverSound)
 			card.SetBackgroundImage(image.NewNineSliceColor(unitCardHighlightColor))
-			current := s.unitByID(u.ID)
-			if bc := s.boardCellWidget(current); bc != nil {
-				bc.SetColor(unitCardHighlightColor)
+			if current := s.unitByID(u.ID); s.standsOnBoard(current) {
+				if bc := s.boardCellWidget(current); bc != nil {
+					bc.SetColor(unitCardHighlightColor)
+				}
 			}
 		}),
 		widget.WidgetOpts.CursorExitHandler(func(_ *widget.WidgetCursorExitEventArgs) {
 			card.SetBackgroundImage(image.NewNineSliceColor(restoreColor))
-			current := s.unitByID(u.ID)
-			if bc := s.boardCellWidget(current); bc != nil {
-				bc.SetColor(restoreColor)
-			}
+			s.restoreCellColor(s.unitByID(u.ID))
 		}),
 		widget.WidgetOpts.ToolTip(
 			widget.NewToolTip(
@@ -351,13 +349,9 @@ func (s *Screen) buildQueueCard(u *ds.Unit, isActive bool) *widget.Container {
 // starts the pulse on its hex cell, and rebuilds the queue panel.
 func (s *Screen) highlightActiveUnit() {
 	if s.prevActiveUnitID != "" {
-		if prev := s.unitByID(s.prevActiveUnitID); prev != nil {
-			restoreColor := unitFriendlyBgColor
-			if prev.IsOpponent {
-				restoreColor = unitEnemyBgColor
-			}
+		if prev := s.unitByID(s.prevActiveUnitID); prev != nil && s.standsOnBoard(prev) {
 			if bc := s.boardCellWidget(prev); bc != nil {
-				bc.SetColor(restoreColor)
+				bc.SetColor(unitCellColor(prev))
 				bc.RemoveChildren()
 				s.buildBoardCard(bc, prev)
 			}
@@ -434,6 +428,29 @@ func (s *Screen) addCorpse(u *ds.Unit) {
 // isGoneCorpse reports whether the unit is a corpse already removed from the board.
 func (s *Screen) isGoneCorpse(u *ds.Unit) bool {
 	return s.goneCorpses[u.ID]
+}
+
+// standsOnBoard reports whether u is on the board where it thinks it is.
+// A corpse that is gone keeps its last position, which may be another
+// unit's cell by now.
+func (s *Screen) standsOnBoard(u *ds.Unit) bool {
+	if u == nil {
+		return false
+	}
+	cell := s.board.Cells[u.Pos]
+	return cell != nil && cell.Unit != nil && cell.Unit.ID == u.ID
+}
+
+// restoreCellColor paints the cell u stands on in the color of the unit
+// that is on it now, as a highlight leaves it. Does nothing if u is not on
+// the board.
+func (s *Screen) restoreCellColor(u *ds.Unit) {
+	if !s.standsOnBoard(u) {
+		return
+	}
+	if bc := s.boardCellWidget(u); bc != nil {
+		bc.SetColor(unitCellColor(u))
+	}
 }
 
 // unitCellColor returns the board cell background for a cell occupied by u.
@@ -588,7 +605,6 @@ func (s *Screen) killUnit(u *ds.Unit) {
 		w.SetColor(unitCellColor(u))
 		s.buildBoardCard(w, u)
 	}
-	s.occupySafeZoneCell(u.Pos, unitCellColor(u))
 
 	s.rebuildQueuePanel()
 }
@@ -615,7 +631,6 @@ func (s *Screen) removeCorpse(u *ds.Unit) {
 		w.RemoveChildren()
 		w.SetColor(boardCellBgColor)
 	}
-	s.restoreDropZoneCell(u.Pos)
 }
 
 // addUnitStatus adds a status effect to the unit and refreshes its board card.

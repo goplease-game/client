@@ -118,21 +118,31 @@ func (s *Screen) updateMoveAnimations() {
 			toPositions[action.to] = true
 		}
 
+		// A "from" cell another unit took while the move played, as an endless
+		// enemy entering it the moment the server freed it, is that unit's.
+		left := make([]bool, len(currentGroup))
+		for i, action := range currentGroup {
+			cell := s.board.Cells[action.from]
+			left[i] = cell == nil || cell.Unit == nil || cell.Unit.ID == action.unitID
+		}
+
 		// First pass: clear all "from" cells that are not a destination for another unit.
-		for _, action := range currentGroup {
-			if toPositions[action.from] {
+		for i, action := range currentGroup {
+			if toPositions[action.from] || !left[i] {
 				continue
 			}
 			if fromW := s.boardCellWidgets[action.from]; fromW != nil {
 				s.removePulseWidget(fromW)
-				s.restoreDropZoneCell(action.from)
 				fromW.SetColor(boardCellBgColor)
 				fromW.RemoveChildren()
 			}
 		}
 
 		// Second pass: clear board state for all "from" positions.
-		for _, action := range currentGroup {
+		for i, action := range currentGroup {
+			if !left[i] {
+				continue
+			}
 			if cell := s.board.Cells[action.from]; cell != nil {
 				cell.Unit = nil
 			}
@@ -168,9 +178,6 @@ func (s *Screen) updateMoveAnimations() {
 				toW.SetColor(targetBg)
 				toW.RemoveChildren()
 				s.buildBoardCard(toW, u)
-
-				// Restore occupied state if destination is a safe-zone cell.
-				s.occupySafeZoneCell(action.to, targetBg)
 
 				if u.ID == s.activeUnitID {
 					s.pulseHexWidgets = append(s.pulseHexWidgets, toW)

@@ -50,6 +50,19 @@ func (s *Screen) handleHotkeys(keys *config.Keybindings, tutorialWasVisible, det
 				break
 			}
 		}
+
+		// A right click drops the ability the player is aiming, as Esc does,
+		// or the move they are picking a cell for.
+		if inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonRight) {
+			switch {
+			case s.selectedAbility != nil:
+				s.cancelAbilitySelection()
+			case s.selectedUnitID != "":
+				u := s.unitByID(s.selectedUnitID)
+				s.deselectUnit()
+				s.showAbilityPanel(u)
+			}
+		}
 	}
 
 	if inpututil.IsKeyJustPressed(ebiten.KeyEscape) {

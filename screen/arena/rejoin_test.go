@@ -58,3 +58,25 @@ func TestTeleportMovesDeployCell(t *testing.T) {
 		t.Error("the deploy cell the unit teleported onto is free")
 	}
 }
+
+// An endless enemy enters the board on a deploy cell where the player's
+// hero once stood. Once a dragged unit's deploy highlight is cleared, the
+// cell must take the enemy's color, not the hero's from before.
+func TestDeployCellTakesEnemyColor(t *testing.T) {
+	at := ds.HexCoord{Q: 1, R: -4}
+	board := ds.Board{Cells: ds.BoardCells{at: {IsSafeZone: true}}}
+
+	hero := &ds.Unit{ID: "hero", OwnerID: "me", Pos: at}
+	if got := arena.DeployCellColor(board, at, hero); got != arena.FriendlyCellColor {
+		t.Errorf("hero's cell: got %v, want the friendly color", got)
+	}
+
+	enemy := &ds.Unit{ID: "enemy", OwnerID: "bot", Pos: at, IsOpponent: true}
+	if got := arena.DeployCellColor(board, at, enemy); got != arena.EnemyCellColor {
+		t.Errorf("enemy's cell: got %v, want the enemy color", got)
+	}
+
+	if !arena.DeployCellTaken(board, []ds.HexCoord{at}, at) {
+		t.Error("a hero could be dropped onto the enemy's deploy cell")
+	}
+}

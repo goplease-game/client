@@ -720,19 +720,6 @@ func (s *Screen) restoreBoardVisuals() {
 		w.SetColor(bg)
 		s.buildBoardCard(w, u)
 	}
-
-	s.takeOccupiedDeployCells()
-}
-
-// takeOccupiedDeployCells marks the deploy cells that units of a restored
-// board stand on as taken, so dragging the next unit neither clears them
-// nor drops onto them.
-func (s *Screen) takeOccupiedDeployCells() {
-	for pos, cell := range s.board.Cells {
-		if cell != nil && cell.Unit != nil {
-			s.occupySafeZoneCell(pos, unitCellColor(cell.Unit))
-		}
-	}
 }
 
 // autoEndTurnDelay is how long a unit with nothing left to do stands

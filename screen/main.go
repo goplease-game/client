@@ -29,6 +29,7 @@ import (
 	"github.com/goplease-game/game-server/bot"
 	"github.com/goplease-game/game-server/party"
 	"github.com/hajimehoshi/ebiten/v2"
+	"github.com/hajimehoshi/ebiten/v2/text/v2"
 )
 
 const mainMusicTheme = "its-time-for-an-adventure.ogg"
@@ -195,34 +196,7 @@ func NewMainScreen(ctx *game.Context) *MainScreen {
 	s.updateV = s.updateText(&versionTF)
 	versions.AddChild(s.updateV)
 
-	// A link with an icon: a bare button whose icon and text are drawn as
-	// one image in the link colours, so both light up together on hover.
-	discordLabel := func(clr color.Color) *ebiten.Image {
-		return ui.IconLabel(asset.Icon(asset.IconDiscord, 16, clr), "Community Discord", versionTF, clr, 5) //nolint:mnd
-	}
-	noBg := image.NewNineSliceColor(color.NRGBA{})
-	discordLink := widget.NewButton(
-		widget.ButtonOpts.Image(&widget.ButtonImage{Idle: noBg, Hover: noBg, Pressed: noBg}),
-		widget.ButtonOpts.Graphic(&widget.GraphicImage{
-			Idle:  discordLabel(game.LinkColor),
-			Hover: discordLabel(game.LinkHoverColor),
-		}),
-		widget.ButtonOpts.ClickedHandler(func(_ *widget.ButtonClickedEventArgs) {
-			err := game.OpenLink("discord")
-			if err != nil {
-				fmt.Printf("open URL error: %v\n", err)
-			}
-		}),
-		widget.ButtonOpts.WidgetOpts(
-			widget.WidgetOpts.LayoutData(widget.AnchorLayoutData{
-				HorizontalPosition: widget.AnchorLayoutPositionEnd,
-				VerticalPosition:   widget.AnchorLayoutPositionEnd,
-			}),
-		),
-	)
-
 	footer.AddChild(versions)
-	footer.AddChild(discordLink)
 
 	s.footer = footer
 	s.posts = newPostsPanel(ctx.Content)
@@ -880,34 +854,32 @@ func (s *MainScreen) userBar() *widget.Container {
 		}),
 	)
 
-	// Icon and text are drawn as one image, so the icon can sit left of
-	// the text.
-	feedbackLabel := func(clr color.Color) *ebiten.Image {
-		return ui.IconLabel(asset.Icon(asset.IconMessage, 18, clr), "Feedback", tf, clr, 6) //nolint:mnd
-	}
-	feedbackIdle := feedbackLabel(ui.MenuButtonTextColor)
-	feedback := widget.NewButton(
-		widget.ButtonOpts.Image(ui.ButtonImage()),
-		widget.ButtonOpts.Graphic(&widget.GraphicImage{
-			Idle:    feedbackIdle,
-			Hover:   feedbackLabel(ui.MenuButtonHoverTextColor),
-			Pressed: feedbackIdle,
-		}),
-		widget.ButtonOpts.GraphicPadding(*widget.NewInsetsSimple(5)),
-		widget.ButtonOpts.WidgetOpts(widget.WidgetOpts.LayoutData(widget.AnchorLayoutData{
+	// The buttons on the right: Community Discord, then Feedback.
+	right := widget.NewContainer(
+		widget.ContainerOpts.Layout(widget.NewRowLayout(
+			widget.RowLayoutOpts.Direction(widget.DirectionHorizontal),
+			widget.RowLayoutOpts.Spacing(8),
+		)),
+		widget.ContainerOpts.WidgetOpts(widget.WidgetOpts.LayoutData(widget.AnchorLayoutData{
 			HorizontalPosition: widget.AnchorLayoutPositionEnd,
 			VerticalPosition:   widget.AnchorLayoutPositionCenter,
 		})),
-		widget.ButtonOpts.ClickedHandler(func(_ *widget.ButtonClickedEventArgs) {
-			openFeedback(s.ctx, contentclient.FeedbackFromMainMenu, "", nil, s.ui, s.screenW, s.screenH, nil)
-		}),
 	)
+	right.AddChild(barButton(asset.IconDiscord, "Community Discord", tf, func() {
+		err := game.OpenLink("discord")
+		if err != nil {
+			fmt.Printf("open URL error: %v\n", err)
+		}
+	}))
+	right.AddChild(barButton(asset.IconMessage, "Feedback", tf, func() {
+		openFeedback(s.ctx, contentclient.FeedbackFromMainMenu, "", nil, s.ui, s.screenW, s.screenH, nil)
+	}))
 
 	// The whole bar relays out when a button's text changes, so the user's
 	// part gets its new width.
 	s.userBarC = bar
 	bar.AddChild(c)
-	bar.AddChild(feedback)
+	bar.AddChild(right)
 	c.AddChild(s.guestIcon)
 	c.AddChild(s.userBarText)
 	c.AddChild(s.userBarButton)
@@ -925,6 +897,29 @@ func (s *MainScreen) userBar() *widget.Container {
 	c.AddChild(s.userBox)
 
 	return bar
+}
+
+// barButton is a button of the top bar: the icon left of the text, drawn
+// together as one image so both light up on hover.
+func barButton(icon asset.IconName, name string, tf text.Face, click func()) *widget.Button {
+	label := func(clr color.Color) *ebiten.Image {
+		return ui.IconLabel(asset.Icon(icon, 18, clr), name, tf, clr, 6) //nolint:mnd
+	}
+	idle := label(ui.MenuButtonTextColor)
+
+	return widget.NewButton(
+		widget.ButtonOpts.Image(ui.ButtonImage()),
+		widget.ButtonOpts.Graphic(&widget.GraphicImage{
+			Idle:    idle,
+			Hover:   label(ui.MenuButtonHoverTextColor),
+			Pressed: idle,
+		}),
+		widget.ButtonOpts.GraphicPadding(*widget.NewInsetsSimple(5)),
+		widget.ButtonOpts.WidgetOpts(widget.WidgetOpts.LayoutData(widget.RowLayoutData{
+			Position: widget.RowLayoutPositionCenter,
+		})),
+		widget.ButtonOpts.ClickedHandler(func(_ *widget.ButtonClickedEventArgs) { click() }),
+	)
 }
 
 // toggleUserMenu opens the dropdown under the username, or closes it if it

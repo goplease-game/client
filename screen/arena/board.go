@@ -86,7 +86,7 @@ func (s *Screen) createBoardContainer() *widget.Container {
 // Safe-zone cells receive additional drop-target widget options.
 func (s *Screen) createCell(coord ds.HexCoord, data *ds.BoardCell) *ui.HexCellWidget {
 	isDroppable := data != nil && data.IsSafeZone
-	sc := &DropZoneCell{coord: coord}
+	sc := s.newDropZoneCell(coord)
 
 	widgetOpts := []widget.WidgetOpt{
 		widget.WidgetOpts.MinSize(
@@ -114,9 +114,8 @@ func (s *Screen) dropZoneWidgetOpts(sc *DropZoneCell, coord ds.HexCoord) []widge
 	return []widget.WidgetOpt{
 		widget.WidgetOpts.CanDrop(func(args *widget.DragAndDropDroppedEventArgs) bool {
 			_, ok := args.Data.(*ds.Unit)
-			cell := s.board.Cells[coord]
-			return ok && s.ready && !sc.occupied && !s.unitPlacedThisTurn &&
-				cell != nil && cell.Unit == nil
+			return ok && s.ready && !sc.occupied() && !s.unitPlacedThisTurn &&
+				s.board.Cells[coord] != nil
 		}),
 		widget.WidgetOpts.Dropped(func(args *widget.DragAndDropDroppedEventArgs) {
 			unit, ok := args.Data.(*ds.Unit)
@@ -131,8 +130,6 @@ func (s *Screen) dropZoneWidgetOpts(sc *DropZoneCell, coord ds.HexCoord) []widge
 // onUnitDropped is called when a unit card is successfully dropped onto a safe-zone cell.
 // It marks the cell as occupied, renders the unit card, and notifies the server.
 func (s *Screen) onUnitDropped(sc *DropZoneCell, unit *ds.Unit, coord ds.HexCoord) {
-	sc.occupied = true
-	sc.baseColor = unitFriendlyBgColor
 	s.unitPlacedThisTurn = true
 	sc.activeGraphic = nil
 

@@ -2,6 +2,7 @@ package arena
 
 import (
 	"image"
+	"image/color"
 	"time"
 
 	game "github.com/goplease-game/client"
@@ -55,17 +56,34 @@ func IsDetailsTarget(activeUnitID string, u *ds.Unit) bool {
 func DeployCellTaken(board ds.Board, coords []ds.HexCoord, coord ds.HexCoord) bool {
 	s := &Screen{board: board}
 	for _, c := range coords {
-		s.dropZoneCells = append(s.dropZoneCells, &DropZoneCell{coord: c})
+		s.dropZoneCells = append(s.dropZoneCells, s.newDropZoneCell(c))
 	}
-	s.takeOccupiedDeployCells()
 
 	for _, sc := range s.dropZoneCells {
 		if sc.coord == coord {
-			return sc.occupied
+			return sc.occupied()
 		}
 	}
 	return false
 }
+
+// DeployCellColor puts placed on the deploy cell at coord of board, the way
+// an endless enemy enters, which tells no deploy cell, and returns the color
+// the cell goes back to once the deploy highlight is cleared.
+func DeployCellColor(board ds.Board, coord ds.HexCoord, placed *ds.Unit) color.Color {
+	s := &Screen{board: board}
+	sc := s.newDropZoneCell(coord)
+
+	board.Cells[coord].Unit = placed
+
+	return sc.baseColor()
+}
+
+// Unit cell colors, for tests.
+var (
+	FriendlyCellColor = unitFriendlyBgColor
+	EnemyCellColor    = unitEnemyBgColor
+)
 
 // DeployCellsAfterTeleport restores board on an arena whose deploy cells are
 // coords, moves the unit from the cell from onto the cell to as Shadow Step does, and tells
@@ -73,14 +91,13 @@ func DeployCellTaken(board ds.Board, coords []ds.HexCoord, coord ds.HexCoord) bo
 func DeployCellsAfterTeleport(board ds.Board, coords []ds.HexCoord, from, to ds.HexCoord) map[ds.HexCoord]bool {
 	s := &Screen{board: board}
 	for _, c := range coords {
-		s.dropZoneCells = append(s.dropZoneCells, &DropZoneCell{coord: c})
+		s.dropZoneCells = append(s.dropZoneCells, s.newDropZoneCell(c))
 	}
-	s.takeOccupiedDeployCells()
 	s.moveUnit(board.Cells[from].Unit, to)
 
 	taken := map[ds.HexCoord]bool{}
 	for _, sc := range s.dropZoneCells {
-		taken[sc.coord] = sc.occupied
+		taken[sc.coord] = sc.occupied()
 	}
 	return taken
 }
@@ -140,6 +157,24 @@ func MoveStarts(board ds.Board, u *ds.Unit, first, second ds.HexCoord) (ds.HexCo
 	s.addMoveAnim(s.moveUnitAnim(u, second))
 
 	return s.unitMoveAnimQueue[0][0].from, s.unitMoveAnimQueue[1][0].from
+}
+
+// MoveWhileEntering plays mover's move to to; while it plays, entering takes
+// the cell mover left, as an endless enemy does once the server frees it.
+// It returns the board once the move is done.
+func MoveWhileEntering(board ds.Board, mover, entering *ds.Unit, to ds.HexCoord) ds.Board {
+	s := &Screen{board: board, unitsQueue: []*ds.Unit{mover, entering}}
+	from := mover.Pos
+	s.addMoveAnim(s.moveUnitAnim(mover, to))
+
+	s.updateMoveAnimations() // the move starts
+	entering.Pos = from
+	board.Cells[from].Unit = entering
+	for len(s.unitMoveAnimQueue) > 0 {
+		s.updateMoveAnimations()
+	}
+
+	return s.board
 }
 
 // ShowTutorial tells whether a chapter opens at the start of a game.

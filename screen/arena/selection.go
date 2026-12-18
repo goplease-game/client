@@ -106,15 +106,3 @@ func (s *Screen) removePulseWidget(w *ui.HexCellWidget) {
 		}
 	}
 }
-
-// restoreDropZoneCell resets the safe-zone cell at coord to unoccupied,
-// allowing a unit to be placed there again in a future turn.
-func (s *Screen) restoreDropZoneCell(coord ds.HexCoord) {
-	for _, sc := range s.dropZoneCells {
-		if sc.coord == coord {
-			sc.occupied = false
-			sc.baseColor = boardCellBgColor
-			return
-		}
-	}
-}

@@ -43,6 +43,10 @@ type Config struct {
 	WindowW int `yaml:"-"`
 	WindowH int `yaml:"-"`
 
+	// Window is the window as the player last left it; nil until they
+	// resize it, and then the game opens at that size, not Resolution.
+	Window *Window `yaml:"window,omitempty"`
+
 	GameServer struct {
 		Addr   string `yaml:"addr"`
 		Secure bool   `yaml:"secure"`
@@ -81,6 +85,28 @@ type Config struct {
 		MockClient  bool `yaml:"mock_client"`
 		LogProtocol bool `yaml:"log_protocol"`
 	} `yaml:"dev_mode"`
+}
+
+// Window is the size of the game window the player chose. Width and Height
+// are its size when not maximized, kept while it is.
+type Window struct {
+	Width     int  `yaml:"width"`
+	Height    int  `yaml:"height"`
+	Maximized bool `yaml:"maximized,omitempty"`
+}
+
+// minWindowSide is the smallest width or height of a saved window that is
+// used; a smaller one is taken for a broken config.
+const minWindowSide = 200
+
+// StartWindowSize is the size the game window opens at: the one the player
+// left it at, or else the one Resolution gives.
+func (c *Config) StartWindowSize() (width, height int) {
+	if w := c.Window; w != nil && w.Width >= minWindowSide && w.Height >= minWindowSide {
+		return w.Width, w.Height
+	}
+
+	return c.WindowW, c.WindowH
 }
 
 // ActiveMatch identifies an online match the player can rejoin.
