@@ -10,6 +10,7 @@ import (
 
 // MatchResult is one side of a finished match.
 type MatchResult struct {
+	// PlayerType is user, guest or PlayerTypeBot.
 	PlayerType string `json:"player_type"`
 	UserID     string `json:"user_id"`
 	// Name is the player's name at the time of the match.
@@ -21,7 +22,10 @@ type MatchResult struct {
 	Party *party.MatchSnapshot `json:"party"`
 }
 
-// GameMatch is a finished ranked match with both sides.
+// PlayerTypeBot is the player type of a bot's seat.
+const PlayerTypeBot = "bot"
+
+// GameMatch is a finished ranked match or endless run with both sides.
 type GameMatch struct {
 	ID        string    `json:"id"`
 	Ranked    bool      `json:"ranked"`

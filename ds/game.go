@@ -36,6 +36,41 @@ type GameSnapshot struct {
 	// EndScreen, if set, ends the game with the scenario's own results in
 	// place of the match's.
 	EndScreen *EndScreen `json:"end_screen,omitempty"`
+	// Endless is set when the match is an endless run: where it stands.
+	Endless *EndlessState `json:"endless,omitempty"`
+	// Offline is set when the match runs on the server built into the
+	// client: its result counts on no leaderboard.
+	Offline bool `json:"offline,omitempty"`
+}
+
+// EndlessState is where an endless run stands: the server sends it at the
+// start and whenever it changes.
+type EndlessState struct {
+	Round            int `json:"round"`
+	Points           int `json:"points"`
+	NextUpgradeRound int `json:"next_upgrade_round"`
+
+	Score         int `json:"score"`
+	Kills         int `json:"kills"`
+	TopKillLevel  int `json:"top_kill_level"`
+	HeroesLost    int `json:"heroes_lost"`
+	DamageDealt   int `json:"damage_dealt"`
+	DamageTaken   int `json:"damage_taken"`
+	ShieldApplied int `json:"shield_applied"`
+	HealingDone   int `json:"healing_done"`
+}
+
+// EndlessUpgradeChoice is the upgrade chosen for a hero. Upgrade is one of
+// server.UpgradeHP, UpgradeATK, UpgradeMP.
+type EndlessUpgradeChoice struct {
+	UnitID  string `json:"unit_id"`
+	Upgrade string `json:"upgrade"`
+}
+
+// EndlessUpgradePayload spends the player's upgrade points: one upgrade for
+// each hero, all at once.
+type EndlessUpgradePayload struct {
+	Upgrades []EndlessUpgradeChoice `json:"upgrades"`
 }
 
 // EndScreen is how a scenario ends: its objectives, each marked met or
@@ -67,6 +102,8 @@ type NewGamePayload struct {
 	RejoinToken string `json:"rejoin_token,omitempty"`
 	// OpponentIsBot is set when the opponent is computer-controlled.
 	OpponentIsBot bool `json:"opponent_is_bot,omitempty"`
+	// Endless is set when the match is an endless run.
+	Endless *EndlessState `json:"endless,omitempty"`
 }
 
 // RejoinMatchPayload asks the server to get back into a match, or, with

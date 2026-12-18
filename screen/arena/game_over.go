@@ -3,6 +3,7 @@ package arena
 import (
 	"fmt"
 	"image/color"
+	"math/rand/v2"
 	"strconv"
 	"time"
 
@@ -53,6 +54,9 @@ var gameOverStatRows = []struct {
 	{"Abilities used", func(ps *server.PlayerStats) int { return ps.AbilitiesUsed }},
 }
 
+// gameOverTitleSize is the size of the game-over title.
+const gameOverTitleSize = 48
+
 // showGameOverOverlay displays the game-over overlay with the given title and match statistics.
 // Creates the overlay lazily on first call.
 func (s *Screen) showGameOverOverlay(win bool, explain string, stats *server.Stats, localPlayerID string) {
@@ -63,6 +67,9 @@ func (s *Screen) showGameOverOverlay(win bool, explain string, stats *server.Sta
 		title = "Defeat"
 	}
 	titleColor := gameOverLoseColor
+	if s.endless != nil && !win {
+		title = endlessFallTitle(s.roundNumber, rand.IntN)
+	}
 	if win {
 		sfx.PlayMusic(youWinMusic, false)
 		title = "You Win"
@@ -88,7 +95,7 @@ func (s *Screen) showGameOverOverlay(win bool, explain string, stats *server.Sta
 	panel := ui.NewPanel()
 	panel.CenterControls()
 
-	tf := ui.TextFaceBold(48)
+	tf := ui.TextFaceBold(gameOverTitleSize)
 	panel.AddContent(widget.NewText(
 		widget.TextOpts.Text(title, &tf, titleColor),
 		widget.TextOpts.WidgetOpts(
@@ -111,6 +118,8 @@ func (s *Screen) showGameOverOverlay(win bool, explain string, stats *server.Sta
 	}
 
 	switch {
+	case s.endless != nil:
+		panel.AddContent(s.endlessResults())
 	case s.snapshot.EndScreen != nil:
 		panel.AddContent(s.scenarioResults(win, stats, localPlayerID))
 	case stats != nil:

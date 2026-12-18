@@ -171,7 +171,9 @@ func (s *Screen) updateFxAnims() {
 		}
 
 		if fx.finished {
-			fx.onDone()
+			if fx.onDone != nil { // an effect that only plays has none
+				fx.onDone()
+			}
 		} else {
 			s.activeFxAnims = append(s.activeFxAnims, fx)
 		}

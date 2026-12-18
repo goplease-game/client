@@ -7,7 +7,6 @@ import (
 
 	"github.com/goplease-game/client/config"
 	"github.com/goplease-game/client/ds"
-	"github.com/goplease-game/client/sfx"
 	"github.com/goplease-game/client/tutorial"
 	"github.com/goplease-game/client/ws"
 	server "github.com/goplease-game/game-server"
@@ -23,6 +22,7 @@ func (s *Screen) handleServerMessage(msg ws.InMessage) {
 
 	switch msg.Action {
 	case ws.ErrorAction:
+		s.endlessSent = false // refused upgrades are chosen again
 		s.handleServerError(msg.Data)
 	case ws.YouWin, ws.YouLose, ws.OpponentSurrendered, ws.OppDisconnectedAction:
 		s.handleGameOver(msg)
@@ -53,11 +53,19 @@ func (s *Screen) handleServerMessage(msg ws.InMessage) {
 		s.handleUseAbility(payload)
 	case ws.GameLogAction:
 		s.handleGameLog(msg.Data)
+	case ws.EndlessStateAction:
+		s.handleEndlessState(msg.Data)
 	default:
 		fmt.Printf("[arena] unhandled action: %v\n", msg.Action)
 	}
 
 	s.markInfoPanelDirty()
+
+	// The upgrades a hero can take follow its stats and who is on the board.
+	switch msg.Action {
+	case ws.ApplyState, ws.UnitPlacedAction, ws.NewRound:
+		s.refreshEndless()
+	}
 }
 
 // handlePlaceUnit is called when the server enters the unit-placement phase.
@@ -215,7 +223,7 @@ func (s *Screen) handleOpponentUnitPlaced(data json.RawMessage) {
 
 	s.board.Cells[payload.Coord].Unit = &u
 	s.addUnitToQueue(&u)
-	sfx.Play(unitPlacedSound)
+	s.playDropFx(&u) // an enemy always drops in from above
 }
 
 func (s *Screen) handleNewRound() {

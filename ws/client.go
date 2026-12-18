@@ -50,6 +50,7 @@ const (
 	ConnectedAction         Action = "connected"
 	SearchingOppAction      Action = "searching_opp"
 	NewGameAction           Action = "new_game"
+	NewEndlessGameAction    Action = "new_endless_game"
 	ReadyToPlay             Action = "ready_to_play"
 	WaitingForOpponent      Action = "waiting_for_opponent"
 	EndTurnAction           Action = "end_turn"
@@ -81,4 +82,9 @@ const (
 	CancelFriendRoomAction   Action = "cancel_friend_room"
 
 	GameLogAction Action = "game_log"
+
+	// EndlessStateAction tells where an endless run stands;
+	// EndlessUpgradeAction spends one of the player's upgrade points.
+	EndlessStateAction   Action = "endless_state"
+	EndlessUpgradeAction Action = "endless_upgrade"
 )

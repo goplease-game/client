@@ -59,6 +59,15 @@ type MainScreen struct {
 	descRect  stdImage.Rectangle // where the description settles
 	descSlide float64            // how far right of descRect it is, sliding in
 	menuBtns  []*ui.SlidingMenuButton
+	// menuBtnC holds the menu's buttons, under the logo: menuMain, or,
+	// while a group is open (menuOpen), the group's. Its padding, menuPad,
+	// slides them out and in while menuSlide, if set, swaps them.
+	menuBtnC   *widget.Container
+	menuPad    *widget.Insets
+	menuSlide  *menuSlide
+	menuMain   []widget.PreferredSizeLocateableWidget
+	menuGroups []*menuGroup
+	menuOpen   *menuGroup
 
 	music *sfx.MusicTrack
 
@@ -252,9 +261,12 @@ func (s *MainScreen) Update(_ *game.Game) (game.Screen, error) {
 	if s.posts.update() || placed {
 		s.ui.Container.RequestRelayout()
 	}
+	s.updateMenuGroup()
 	s.updateDescFade()
 	for _, b := range s.menuBtns {
-		b.Update()
+		if s.menuBtnShown(b) {
+			b.Update()
+		}
 	}
 
 	if s.nextScreen != nil {
@@ -271,7 +283,9 @@ func (s *MainScreen) Draw(screen *ebiten.Image) {
 	s.bg.Draw(screen)
 	s.ui.Draw(screen)
 	for _, b := range s.menuBtns {
-		b.Draw(screen)
+		if s.menuBtnShown(b) {
+			b.Draw(screen)
+		}
 	}
 }
 
@@ -331,7 +345,7 @@ func (s *MainScreen) mainMenu(ctx *game.Context) *widget.Container {
 			widget.RowLayoutOpts.Direction(widget.DirectionHorizontal),
 			widget.RowLayoutOpts.Spacing(30),
 			widget.RowLayoutOpts.Padding(&widget.Insets{
-				Left: 50,
+				Left: mainMenuLeft,
 			}),
 		)),
 		widget.ContainerOpts.WidgetOpts(
@@ -345,7 +359,7 @@ func (s *MainScreen) mainMenu(ctx *game.Context) *widget.Container {
 	menuC := widget.NewContainer(
 		widget.ContainerOpts.Layout(widget.NewRowLayout(
 			widget.RowLayoutOpts.Direction(widget.DirectionVertical),
-			widget.RowLayoutOpts.Spacing(5),
+			widget.RowLayoutOpts.Spacing(mainMenuSpacing),
 		)),
 		widget.ContainerOpts.WidgetOpts(
 			widget.WidgetOpts.MinSize(mainMenuWidth, 0),
@@ -402,30 +416,55 @@ func (s *MainScreen) mainMenu(ctx *game.Context) *widget.Container {
 	s.descBox.GetWidget().SetVisibility(widget.Visibility_Hide)
 	s.descArea.AddChild(s.descBox)
 
-	playButton := s.mainMenuButtonWithDesc("PLAY", asset.IconSwords, 30, "Challenge other players online",
-		func(_ *widget.ButtonClickedEventArgs) {
-			s.music.FadeOut(5 * time.Second)
-			s.nextScreen = NewSearchScreen(ctx, s)
+	pvp := s.newMenuGroup("PvP Arena", asset.IconSwords, 22, "Play against other players online", func() {
+		s.mainMenuButtonWithDesc("Find match", asset.IconSwords, 16, "Challenge other players online",
+			func(_ *widget.ButtonClickedEventArgs) {
+				s.music.FadeOut(5 * time.Second)
+				s.nextScreen = NewSearchScreen(ctx, s)
+			})
+		s.newMenuGroup("Play with friend", asset.IconUsers, 16, "Challenge a friend using a join code", func() {
+			s.mainMenuButtonWithDesc("Create game", asset.IconPlus, 16,
+				"Get a code to send to your friend",
+				func(_ *widget.ButtonClickedEventArgs) {
+					s.nextScreen = NewWaitForFriendScreen(ctx, s)
+				})
+			s.mainMenuButtonWithDesc("Join game", asset.IconUserPlus, 16,
+				"Enter the code your friend sent you",
+				func(_ *widget.ButtonClickedEventArgs) {
+					s.nextScreen = NewJoinFriendScreen(ctx, s)
+				})
 		})
+		s.mainMenuButtonWithDesc("Practice", asset.IconTarget, 16,
+			"Practice against Richard the Bot. No internet connection required",
+			func(_ *widget.ButtonClickedEventArgs) {
+				s.music.FadeOut(practiceMusicFade)
+				s.nextScreen = newScenarioScreen(ctx, ctx.User.Lineup())
+			})
+		s.mainMenuButtonWithDesc("Leaderboard", asset.IconTrophy, 16,
+			"Best ranked wins of the day, week, month and year",
+			func(_ *widget.ButtonClickedEventArgs) {
+				s.nextScreen = NewLeaderboardScreen(ctx, s)
+			})
+	})
 
-	pwfButton := s.mainMenuButtonWithDesc("Play with friend", asset.IconUsers, 16,
-		"Challenge a friend using a join code",
-		func(_ *widget.ButtonClickedEventArgs) {
-			s.nextScreen = NewPlayWithFriendScreen(ctx, s)
-		})
-
-	practiceButton := s.mainMenuButtonWithDesc("Practice", asset.IconTarget, 16,
-		"Learn the basics and play local matches against Richard the Bot. No internet connection required",
-		func(_ *widget.ButtonClickedEventArgs) {
-			s.music.FadeOut(practiceMusicFade)
-			s.nextScreen = newScenarioScreen(ctx, ctx.User.Lineup())
-		})
-
-	challengesButton := s.mainMenuButtonWithDesc("Challenges", asset.IconFlag, 16,
-		"Test your wits in short tactical puzzles",
-		func(_ *widget.ButtonClickedEventArgs) {
-			s.nextScreen = NewChallengesScreen(ctx, s)
-		})
+	trials := s.newMenuGroup("Trials", asset.IconFlame, 22, "Play on your own", func() {
+		s.mainMenuButtonWithDesc("Challenges", asset.IconChessRook, 16,
+			"Test your wits in short tactical puzzles",
+			func(_ *widget.ButtonClickedEventArgs) {
+				s.nextScreen = NewChallengesScreen(ctx, s)
+			})
+		s.mainMenuButtonWithDesc("Endless Arena", asset.IconInfinity, 16,
+			"Hold out against Richard for as long as you can.",
+			func(_ *widget.ButtonClickedEventArgs) {
+				s.music.FadeOut(practiceMusicFade)
+				s.nextScreen = NewEndlessStartScreen(ctx, s)
+			})
+		s.mainMenuButtonWithDesc("Leaderboard", asset.IconTrophy, 16,
+			"Best endless runs of the day, week, month and year",
+			func(_ *widget.ButtonClickedEventArgs) {
+				s.nextScreen = NewEndlessLeaderboardScreen(ctx, s)
+			})
+	})
 
 	rosterButton := s.mainMenuButtonWithDesc("Roster", asset.IconUsersGroup, 16,
 		"Manage your parties",
@@ -433,27 +472,21 @@ func (s *MainScreen) mainMenu(ctx *game.Context) *widget.Container {
 			s.nextScreen = NewRosterScreen(ctx, s)
 		})
 
-	leaderboardButton := s.mainMenuButtonWithDesc("Leaderboard", asset.IconTrophy, 16,
-		"Best ranked wins of the day, week, month and year",
-		func(_ *widget.ButtonClickedEventArgs) {
-			s.nextScreen = NewLeaderboardScreen(ctx, s)
-		})
-
 	settButton := s.mainMenuButtonWithDesc("Settings", asset.IconSettings, 16, "", func(_ *widget.ButtonClickedEventArgs) {
 		s.nextScreen = NewSettingsScreen(s)
 	})
 
-	aboutButton := s.mainMenuButtonWithDesc("About", asset.IconInfo, 16, "", func(_ *widget.ButtonClickedEventArgs) {
+	aboutButton := s.thinMenuButtonWithDesc("About", asset.IconInfo, 16, "", func(_ *widget.ButtonClickedEventArgs) {
 		s.nextScreen = NewAboutScreen(s)
 	})
 
 	var lastBtn *widget.Button
 	if !config.IsWASM() {
-		lastBtn = s.mainMenuButtonWithDesc("Exit", asset.IconDoorExit, 14, "Snap back to reality", func(_ *widget.ButtonClickedEventArgs) {
+		lastBtn = s.thinMenuButtonWithDesc("Exit", asset.IconDoorExit, 14, "Snap back to reality", func(_ *widget.ButtonClickedEventArgs) {
 			s.exit = true
 		})
 	} else {
-		lastBtn = s.mainMenuButtonWithDesc("Download", asset.IconDownload, 14, "Native binary for Windows, macOS and Linux", func(_ *widget.ButtonClickedEventArgs) {
+		lastBtn = s.thinMenuButtonWithDesc("Download", asset.IconDownload, 14, "Native binary for Windows, macOS and Linux", func(_ *widget.ButtonClickedEventArgs) {
 			err := game.OpenLink("latest-releases")
 			if err != nil {
 				fmt.Printf("open download link: %v\n", err)
@@ -461,19 +494,31 @@ func (s *MainScreen) mainMenu(ctx *game.Context) *widget.Container {
 		})
 	}
 
-	menuC.AddChild(titleImage)
-	menuC.AddChild(playButton)
-	menuC.AddChild(pwfButton)
-	menuC.AddChild(practiceButton)
-	menuC.AddChild(challengesButton)
-	menuC.AddChild(rosterButton)
-	menuC.AddChild(leaderboardButton)
-	menuC.AddChild(settButton)
-	menuC.AddChild(aboutButton)
-
-	if lastBtn != nil {
-		menuC.AddChild(lastBtn)
+	// The buttons' column has the menu's spacing; its padding, Right taking
+	// back what Left gives, slides them sideways without resizing them.
+	s.menuPad = &widget.Insets{}
+	s.menuBtnC = widget.NewContainer(
+		widget.ContainerOpts.Layout(widget.NewRowLayout(
+			widget.RowLayoutOpts.Direction(widget.DirectionVertical),
+			widget.RowLayoutOpts.Spacing(mainMenuSpacing),
+			widget.RowLayoutOpts.Padding(s.menuPad),
+		)),
+		widget.ContainerOpts.WidgetOpts(widget.WidgetOpts.LayoutData(widget.RowLayoutData{Stretch: true})),
+	)
+	s.menuMain = []widget.PreferredSizeLocateableWidget{
+		pvp.header.Button, trials.header.Button,
+		menuGap(),
+		rosterButton, settButton,
+		menuGap(),
+		aboutButton,
 	}
+	if lastBtn != nil {
+		s.menuMain = append(s.menuMain, lastBtn)
+	}
+	for _, w := range s.menuMain {
+		s.menuBtnC.AddChild(w)
+	}
+	menuC.AddChild(titleImage, s.menuBtnC)
 
 	rowC.AddChild(menuC)
 	rowC.AddChild(s.descArea)
@@ -488,8 +533,23 @@ func (s *MainScreen) mainMenu(ctx *game.Context) *widget.Container {
 // it; its text slides over toward the description, and icon comes in
 // where the text was.
 func (s *MainScreen) mainMenuButtonWithDesc(text string, icon asset.IconName, size float64, desc string, clickHandler widget.ButtonClickedHandlerFunc) *widget.Button {
+	return s.menuButtonWithDesc(ui.NewSlidingMenuButton, text, icon, size, desc, clickHandler)
+}
+
+// thinMenuButtonWithDesc is mainMenuButtonWithDesc for a thinner button,
+// such as About's.
+func (s *MainScreen) thinMenuButtonWithDesc(text string, icon asset.IconName, size float64, desc string, clickHandler widget.ButtonClickedHandlerFunc) *widget.Button {
+	return s.menuButtonWithDesc(ui.NewThinSlidingMenuButton, text, icon, size, desc, clickHandler)
+}
+
+// menuButtonWithDesc makes a menu button with newButton, as
+// mainMenuButtonWithDesc describes.
+func (s *MainScreen) menuButtonWithDesc(
+	newButton func(string, float64, func(), func(), widget.ButtonClickedHandlerFunc) *ui.SlidingMenuButton,
+	text string, icon asset.IconName, size float64, desc string, clickHandler widget.ButtonClickedHandlerFunc,
+) *widget.Button {
 	var btn *widget.Button
-	sliding := ui.NewSlidingMenuButton(text, size,
+	sliding := newButton(text, size,
 		func() {
 			if desc != "" {
 				s.showDesc(btn, desc)
@@ -514,6 +574,9 @@ func (s *MainScreen) mainMenuButtonWithDesc(text string, icon asset.IconName, si
 // top and at least as tall as the button, so a short description lines up
 // with it on both edges and a longer one runs down from it.
 func (s *MainScreen) showDesc(btn *widget.Button, desc string) {
+	if s.menuSlide != nil {
+		return // the buttons are on the move
+	}
 	s.descFor = btn
 	s.descText.Label = desc
 	s.descShadow.Label = desc
@@ -597,6 +660,13 @@ const (
 	// mainMenuWidth is the width of the main menu's buttons, and of the
 	// logo above them.
 	mainMenuWidth = 240
+	// mainMenuLeft is the space left of the main menu.
+	mainMenuLeft = 50
+	// mainMenuSpacing is the space between the main menu's buttons.
+	mainMenuSpacing = 5
+	// mainMenuGap is the extra space between the main menu's blocks of
+	// buttons: the modes, then Roster and Settings, then the rest.
+	mainMenuGap = 14
 
 	// descGap is the space between a menu button and its description.
 	descGap = 12
@@ -674,6 +744,8 @@ func startPractice(ctx *game.Context, pg practiceGame) game.Screen {
 				HideRoundBanner:            sc.HideRoundBanner,
 				SurviveRounds:              sc.SurviveRounds,
 				EndScreen:                  sc.EndScreen,
+				Endless:                    data.Endless,
+				Offline:                    true,
 			}
 			return NewArenaScreen(ctx, snap, &pg)
 		}

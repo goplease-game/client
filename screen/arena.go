@@ -55,6 +55,10 @@ func NewArenaScreen(ctx *game.Context, snap ds.GameSnapshot, practice *practiceG
 
 	if practice != nil {
 		ar.OnRestartScreen = func() game.Screen {
+			// An offline endless run goes online next time, if it can.
+			if practice.scenario == scenario.Endless {
+				return NewEndlessStartScreen(ctx, NewMainScreen(ctx))
+			}
 			return startPractice(ctx, *practice)
 		}
 		if practice.challenge {
@@ -64,6 +68,9 @@ func NewArenaScreen(ctx *game.Context, snap ds.GameSnapshot, practice *practiceG
 		}
 	} else {
 		ar.OnRestartScreen = func() game.Screen {
+			if snap.Endless != nil {
+				return NewEndlessStartScreen(ctx, NewMainScreen(ctx))
+			}
 			return NewSearchScreen(ctx, NewMainScreen(ctx))
 		}
 		watchOnlineMatch(ar, ctx, snap)

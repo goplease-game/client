@@ -51,7 +51,7 @@ func (s *LeaderboardScreen) openMatch(e contentclient.LeaderboardEntry) {
 func (s *LeaderboardScreen) showMatch(l matchLoad) {
 	s.loadingMatch = false
 
-	title := l.entry.Username + "'s win"
+	title := l.entry.Username + "'s " + s.board.entry
 	s.match = &modal{}
 	panel := ui.NewDialog(title, s.match.close)
 	panel.ContentInsets(widget.Insets{Top: 24, Left: 36, Right: 36, Bottom: 32}) //nolint:mnd
@@ -62,7 +62,7 @@ func (s *LeaderboardScreen) showMatch(l matchLoad) {
 	} else {
 		panel.AddContent(column(matchWindowGap,
 			centered(rosterText(matchSummary(l.entry), 15, leaderboardMutedColor)), //nolint:mnd
-			centered(row(matchWindowSidesGap, matchSides(l.match)...)),
+			centered(row(matchWindowSidesGap, matchSides(l.match, s.board.endless)...)),
 		))
 	}
 
@@ -77,10 +77,14 @@ func matchSummary(e contentclient.LeaderboardEntry) string {
 }
 
 // matchSides is one party column per side, the winner first, its name in
-// the highlight colour.
-func matchSides(m *contentclient.GameMatch) []widget.PreferredSizeLocateableWidget {
+// the highlight colour. An endless run has only the runner's: the bot's
+// enemies were never the party it started with.
+func matchSides(m *contentclient.GameMatch, endless bool) []widget.PreferredSizeLocateableWidget {
 	sides := make([]widget.PreferredSizeLocateableWidget, 0, len(m.Results))
 	for _, r := range m.Results {
+		if endless && r.PlayerType == contentclient.PlayerTypeBot {
+			continue
+		}
 		style := arena.MatchPartyStyle{Gap: matchWindowLineGap}
 		if r.Won {
 			style.TitleColor = leaderboardMeColor

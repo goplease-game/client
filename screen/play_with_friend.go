@@ -22,79 +22,9 @@ import (
 	"golang.org/x/image/colornames"
 )
 
-// PlayWithFriendScreen lets the player choose between creating or joining a friend game.
-type PlayWithFriendScreen struct {
-	provider   *ws.ClientProvider
-	ui         *ebitenui.UI
-	bg         backdrop.Backdrop
-	prevScreen game.Screen
-	nextScreen game.Screen
-}
-
-// NewPlayWithFriendScreen creates the Play With Friend mode selection screen.
-func NewPlayWithFriendScreen(ctx *game.Context, prevScreen *MainScreen) *PlayWithFriendScreen {
-	s := &PlayWithFriendScreen{
-		provider:   ctx.Server,
-		bg:         prevScreen.bg,
-		prevScreen: prevScreen,
-	}
-
-	panel := ui.NewPanel("Play with friend")
-
-	createBtn := ui.SecondaryButton("Create game", 16, func(_ *widget.ButtonClickedEventArgs) {
-		s.nextScreen = NewWaitForFriendScreen(ctx, s)
-	})
-	joinBtn := ui.SecondaryButton("Join game", 16, func(_ *widget.ButtonClickedEventArgs) {
-		s.nextScreen = NewJoinFriendScreen(ctx, s)
-	})
-
-	ui.StretchButton(createBtn)
-	ui.StretchButton(joinBtn)
-
-	panel.AddContent(createBtn, joinBtn)
-
-	backBtn := ui.SecondaryButton("Back", 14, func(_ *widget.ButtonClickedEventArgs) {
-		s.nextScreen = s.prevScreen
-	})
-	panel.AddControl(backBtn)
-
-	root := widget.NewContainer(
-		widget.ContainerOpts.Layout(widget.NewAnchorLayout()),
-	)
-	root.AddChild(panel.Build())
-
-	s.ui = &ebitenui.UI{Container: root}
-	return s
-}
-
-// Update implements game.Screen.
-func (s *PlayWithFriendScreen) Update(_ *game.Game) (game.Screen, error) {
-	s.bg.Update()
-	s.ui.Update()
-
-	if inpututil.IsKeyJustPressed(ebiten.KeyEscape) {
-		return s.prevScreen, nil
-	}
-
-	if s.nextScreen != nil {
-		next := s.nextScreen
-		s.nextScreen = nil
-		return next, nil
-	}
-
-	return s, nil
-}
-
-// Draw implements game.Screen.
-func (s *PlayWithFriendScreen) Draw(screen *ebiten.Image) {
-	s.bg.Draw(screen)
-	s.ui.Draw(screen)
-}
-
-// Resize updates the backdrop dimensions when the screen or window is resized.
-func (s *PlayWithFriendScreen) Resize(width, height int) {
-	s.bg.Resize(width, height)
-}
+// The main menu's PvP Arena → Play with friend offers Create game, which
+// opens WaitForFriendScreen, and Join game, which opens JoinFriendScreen;
+// both go back to the main menu.
 
 // WaitForFriendScreen connects to the server, requests a friend room, displays
 // the join code, and waits for the opponent to connect.
@@ -112,7 +42,7 @@ type WaitForFriendScreen struct {
 }
 
 // NewWaitForFriendScreen creates the waiting screen and initiates a server connection.
-func NewWaitForFriendScreen(ctx *game.Context, prevScreen *PlayWithFriendScreen) *WaitForFriendScreen {
+func NewWaitForFriendScreen(ctx *game.Context, prevScreen *MainScreen) *WaitForFriendScreen {
 	s := &WaitForFriendScreen{
 		ctx:        ctx,
 		provider:   ctx.Server,
@@ -158,7 +88,7 @@ func NewWaitForFriendScreen(ctx *game.Context, prevScreen *PlayWithFriendScreen)
 
 	hintTF := ui.TextFace(16)
 	hintLbl := widget.NewText(
-		widget.TextOpts.Text("\nSend this code to your friend.\nThey can join via\nPlay with friend → Join game.", &hintTF, colornames.Whitesmoke),
+		widget.TextOpts.Text("\nSend this code to your friend.\nThey can join via PvP Arena →\nPlay with friend → Join game.", &hintTF, colornames.Whitesmoke),
 		widget.TextOpts.Position(widget.TextPositionCenter, widget.TextPositionCenter),
 	)
 
@@ -268,7 +198,7 @@ type JoinFriendScreen struct {
 }
 
 // NewJoinFriendScreen creates the join-by-code screen and initiates a server connection.
-func NewJoinFriendScreen(ctx *game.Context, prevScreen *PlayWithFriendScreen) *JoinFriendScreen {
+func NewJoinFriendScreen(ctx *game.Context, prevScreen *MainScreen) *JoinFriendScreen {
 	s := &JoinFriendScreen{
 		ctx:        ctx,
 		provider:   ctx.Server,
