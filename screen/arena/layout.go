@@ -88,7 +88,11 @@ func (s *Screen) createHeader() *widget.Container {
 			s.openObjectives()
 		}))
 	}
+	if s.endless != nil {
+		controls.AddChild(s.createEndlessButton())
+	}
 	controls.AddChild(menuBtn)
+	s.headerControlsRef = controls
 
 	h.AddChild(controls)
 
@@ -466,6 +470,10 @@ func (s *Screen) closeGameMenu() {
 // toggleGameMenu opens or closes the game menu.
 func (s *Screen) toggleGameMenu() {
 	if s.menuVisible {
+		if s.endlessOpen() {
+			s.closeEndless() // it may stay up, see closeEndless
+			return
+		}
 		s.closeGameMenu()
 	} else {
 		s.openGameMenu()

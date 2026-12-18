@@ -42,7 +42,18 @@ type Leaderboard struct {
 // Leaderboard returns the top 10 of the period. With a session token it
 // also returns the player's own place; pass "" for a guest.
 func (c *Client) Leaderboard(ctx context.Context, period LeaderboardPeriod, token string) (*Leaderboard, error) {
-	req, err := c.newRequest(ctx, http.MethodGet, "/api/leaderboard/"+string(period)+"/", nil)
+	return c.leaderboard(ctx, "/api/leaderboard/"+string(period)+"/", token)
+}
+
+// EndlessLeaderboard returns the top 10 of the period ranked by each
+// player's best endless run, as Leaderboard does by their best ranked win.
+func (c *Client) EndlessLeaderboard(ctx context.Context, period LeaderboardPeriod, token string) (*Leaderboard, error) {
+	return c.leaderboard(ctx, "/api/leaderboard/endless/"+string(period)+"/", token)
+}
+
+// leaderboard loads the leaderboard at path.
+func (c *Client) leaderboard(ctx context.Context, path, token string) (*Leaderboard, error) {
+	req, err := c.newRequest(ctx, http.MethodGet, path, nil)
 	if err != nil {
 		return nil, err
 	}

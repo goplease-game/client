@@ -235,6 +235,8 @@ func (s *Screen) onMoveButtonClicked(u *ds.Unit) {
 		return
 	}
 
+	// Moving drops the ability the player was aiming.
+	s.cancelAbilitySelection()
 	s.selectUnit(u)
 	s.showAbilityPanel(u)
 }

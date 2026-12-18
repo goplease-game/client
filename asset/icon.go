@@ -22,12 +22,17 @@ type IconName string
 
 // The icons the game uses.
 const (
+	IconArrowLeft   IconName = "arrow-left"
 	IconBook        IconName = "book"
 	IconCheck       IconName = "check"
+	IconChessRook   IconName = "chess-rook"
 	IconDoorExit    IconName = "door-exit"
 	IconDownload    IconName = "download"
 	IconFlag        IconName = "flag"
+	IconFlame       IconName = "flame"
+	IconInfinity    IconName = "infinity"
 	IconInfo        IconName = "info-circle"
+	IconPlus        IconName = "plus"
 	IconSettings    IconName = "settings"
 	IconDiscord     IconName = "brand-discord-filled"
 	IconMessage     IconName = "message-filled"
@@ -39,6 +44,7 @@ const (
 	IconSquareCheck IconName = "square-check"
 	IconSquareX     IconName = "square-x"
 	IconUser        IconName = "user-filled"
+	IconUserPlus    IconName = "user-plus"
 	IconUsers       IconName = "users"
 	IconUsersGroup  IconName = "users-group"
 	IconX           IconName = "x"
@@ -46,9 +52,9 @@ const (
 
 // Icons lists every icon, one for each file in asset/icons.
 var Icons = []IconName{
-	IconBook, IconCheck, IconDiscord, IconDoorExit, IconDownload, IconFlag, IconInfo,
-	IconMessage, IconSettings, IconSpider, IconSquare, IconSquareCheck, IconSquareX, IconSwords,
-	IconTarget, IconTrophy, IconUser, IconUsers, IconUsersGroup, IconX,
+	IconArrowLeft, IconBook, IconCheck, IconChessRook, IconDiscord, IconDoorExit, IconDownload, IconFlag, IconFlame, IconInfinity, IconInfo,
+	IconMessage, IconPlus, IconSettings, IconSpider, IconSquare, IconSquareCheck, IconSquareX, IconSwords,
+	IconTarget, IconTrophy, IconUser, IconUserPlus, IconUsers, IconUsersGroup, IconX,
 }
 
 //go:embed icons/*.svg

@@ -16,11 +16,13 @@ type Game struct {
 	lastScreen Screen
 
 	lastW, lastH int
+
+	window *windowTracker
 }
 
 // New creates a new Game instance with the provided initial screen.
 func New(s Screen) *Game {
-	return &Game{screen: s}
+	return &Game{screen: s, window: newWindowTracker(config.Get())}
 }
 
 // SwitchTo replaces the currently active screen with the provided one.
@@ -28,6 +30,8 @@ func (g *Game) SwitchTo(s Screen) { g.screen = s }
 
 // Update delegates to the active screen and handles screen transitions.
 func (g *Game) Update() error {
+	g.window.update()
+
 	next, err := g.screen.Update(g)
 	if err != nil {
 		return err

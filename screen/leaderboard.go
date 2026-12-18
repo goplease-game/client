@@ -2,6 +2,7 @@ package screen
 
 import (
 	"context"
+	"fmt"
 	"image/color"
 	"log"
 	"strconv"
@@ -67,19 +68,44 @@ type leaderboardWhen struct {
 var leaderboardPeriods = []struct {
 	label  string
 	period contentclient.LeaderboardPeriod
-	empty  string
-	when   *leaderboardWhen // nil: no such column
+	// span names the period in a sentence, as in "no wins this week".
+	span string
+	when *leaderboardWhen // nil: no such column
 	// caption names the period's dates, shown to the right of the tabs.
 	caption func(now time.Time) string
 }{
-	{"Today", contentclient.LeaderboardToday, "No ranked wins today yet.", nil,
+	{"Today", contentclient.LeaderboardToday, "today", nil,
 		func(now time.Time) string { return now.Format("January 2") }},
-	{"Week", contentclient.LeaderboardWeek, "No ranked wins this week yet.", nil, weekCaption},
-	{"Month", contentclient.LeaderboardMonth, "No ranked wins this month yet.", &leaderboardWhen{"Date", "Jan 2"},
+	{"Week", contentclient.LeaderboardWeek, "this week", nil, weekCaption},
+	{"Month", contentclient.LeaderboardMonth, "this month", &leaderboardWhen{"Date", "Jan 2"},
 		func(now time.Time) string { return now.Format("January") }},
-	{"Year", contentclient.LeaderboardYear, "No ranked wins this year yet.", &leaderboardWhen{"Month", "January"},
+	{"Year", contentclient.LeaderboardYear, "this year", &leaderboardWhen{"Month", "January"},
 		func(now time.Time) string { return now.Format("2006") }},
 }
+
+// leaderboardBoard is what a leaderboard ranks: each player's best ranked
+// win, or their best endless run.
+type leaderboardBoard struct {
+	title string
+	// noEntries says a period has no entries yet; %s is its span.
+	noEntries string
+	// entry is what a row stands for, in its match window's title.
+	entry string
+	load  func(c *contentclient.Client, ctx context.Context, period contentclient.LeaderboardPeriod,
+		token string) (*contentclient.Leaderboard, error)
+	endless bool
+}
+
+var (
+	rankedBoard = leaderboardBoard{
+		title: "PvP Leaderboard", noEntries: "No ranked wins %s yet.", entry: "win",
+		load: (*contentclient.Client).Leaderboard,
+	}
+	endlessBoard = leaderboardBoard{
+		title: "Endless Leaderboard", noEntries: "No endless runs %s yet.", entry: "run",
+		load: (*contentclient.Client).EndlessLeaderboard, endless: true,
+	}
+)
 
 // weekCaption names the current week, Monday to Sunday: "November 23 – 29",
 // "November 30 – December 6", or with years when the week spans New Year.
@@ -154,12 +180,14 @@ type leaderboardResult struct {
 }
 
 // LeaderboardScreen shows the top 10 players of a chosen period, ranked by
-// their best ranked win, and the signed-in player's own place below it.
+// their best ranked win or endless run, and the signed-in player's own
+// place below it.
 type LeaderboardScreen struct {
 	ui         *ebitenui.UI
 	bg         backdrop.Backdrop
 	nextScreen game.Screen
 	prevScreen game.Screen
+	board      *leaderboardBoard
 
 	content *contentclient.Client
 	usr     *user.User
@@ -185,19 +213,31 @@ type LeaderboardScreen struct {
 	screenW, screenH int
 }
 
-// NewLeaderboardScreen creates the leaderboard screen and starts loading
-// today's results. Back returns to prevScreen.
+// NewLeaderboardScreen creates the leaderboard of ranked wins and starts
+// loading today's results. Back returns to prevScreen.
 func NewLeaderboardScreen(ctx *game.Context, prevScreen *MainScreen) *LeaderboardScreen {
+	return newLeaderboardScreen(ctx, prevScreen, &rankedBoard)
+}
+
+// NewEndlessLeaderboardScreen creates the leaderboard of endless runs and
+// starts loading today's results. Back returns to prevScreen.
+func NewEndlessLeaderboardScreen(ctx *game.Context, prevScreen *MainScreen) *LeaderboardScreen {
+	return newLeaderboardScreen(ctx, prevScreen, &endlessBoard)
+}
+
+// newLeaderboardScreen creates the board's screen.
+func newLeaderboardScreen(ctx *game.Context, prevScreen *MainScreen, board *leaderboardBoard) *LeaderboardScreen {
 	s := &LeaderboardScreen{
 		prevScreen: prevScreen,
 		bg:         prevScreen.bg,
+		board:      board,
 		content:    ctx.Content,
 		usr:        ctx.User,
 		results:    make(chan leaderboardResult, len(leaderboardPeriods)),
 		matches:    make(chan matchLoad, 1),
 	}
 
-	panel := ui.NewPanel("Leaderboard")
+	panel := ui.NewPanel(board.title)
 	panel.ContentPadding(leaderboardPanelPadding)
 
 	panel.AddContent(s.tabbedTable())
@@ -285,7 +325,7 @@ func (s *LeaderboardScreen) selectPeriod(i int) {
 		ctx, cancel := context.WithTimeout(context.Background(), leaderboardLoadTimeout)
 		defer cancel()
 
-		lb, err := s.content.Leaderboard(ctx, period, token)
+		lb, err := s.board.load(s.content, ctx, period, token)
 		s.results <- leaderboardResult{seq: seq, lb: lb, err: err}
 	}()
 }
@@ -425,7 +465,7 @@ func (s *LeaderboardScreen) showResult(res leaderboardResult) {
 
 	top, me := res.lb.Top, res.lb.Me
 	if len(top) == 0 {
-		s.status.Label = leaderboardPeriods[s.selected].empty
+		s.status.Label = fmt.Sprintf(s.board.noEntries, leaderboardPeriods[s.selected].span)
 		return
 	}
 

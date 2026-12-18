@@ -19,11 +19,23 @@ const (
 	// menuIconMargin is the room a sliding button's icon leaves above and
 	// below it: the icon takes the rest of the button's height.
 	menuIconMargin = 7
-	// menuIconSlide is how far left of its place the icon starts.
+	// menuIconMax caps the icon's size on a tall button; below menuIconMin
+	// it is left out.
+	menuIconMax = 32
+	menuIconMin = 14
+	// menuMinSlide is how far the text slides at least, when an icon has
+	// to come in beside it: closer to the edge than menuSlideInset, for a
+	// wide text.
+	menuMinSlide = 10
+	// menuIconSlide is how far from its place the icon starts.
 	menuIconSlide = 24
 	// menuIconGap is the space between a sliding button's icon and its
 	// text.
 	menuIconGap = 10
+	// menuPadY is the space above and below a menu button's text;
+	// menuThinPadY a thin button's.
+	menuPadY     = 15
+	menuThinPadY = 8
 )
 
 // MenuButton is the main menu's button: text of the given size that grows
@@ -31,7 +43,7 @@ const (
 // fills the width of a vertical RowLayout. onEnter and onExit, if set, run
 // when the cursor enters and leaves it. The text may hold InlineIcon icons.
 func MenuButton(text string, size float64, onEnter, onExit func(), clickHandler widget.ButtonClickedHandlerFunc) *widget.Button {
-	b, _ := menuButton(text, size, ButtonImage(), &widget.ButtonTextColor{
+	b, _ := menuButton(text, size, menuPadY, ButtonImage(), &widget.ButtonTextColor{
 		Idle:    MenuButtonTextColor,
 		Hover:   MenuButtonHoverTextColor,
 		Pressed: MenuButtonTextColor,
@@ -47,49 +59,88 @@ func MenuButton(text string, size float64, onEnter, onExit func(), clickHandler 
 type SlidingMenuButton struct {
 	*widget.Button
 
-	label *menuLabel
-	icon  asset.IconName // drawn in the room the text leaves; "" for none
-	reach float64        // how far the text goes right when hovered
+	label  *menuLabel
+	icon   asset.IconName // drawn in the room the text leaves; "" for none
+	iconPx int            // the icon's side, as hoverShift found room for it
+	reach  float64        // how far the text goes when hovered: below 0 when left
+	left   bool           // the text, and with it the icon, goes left
 }
 
 // NewSlidingMenuButton creates a SlidingMenuButton; the arguments are
 // MenuButton's.
 func NewSlidingMenuButton(text string, size float64, onEnter, onExit func(), clickHandler widget.ButtonClickedHandlerFunc) *SlidingMenuButton {
-	b, l := menuButton(text, size, ButtonImage(), &widget.ButtonTextColor{
-		Idle:    MenuButtonTextColor,
-		Hover:   MenuButtonHoverTextColor,
-		Pressed: MenuButtonTextColor,
+	return newSlidingMenuButton(text, size, menuPadY, onEnter, onExit, clickHandler)
+}
+
+// NewThinSlidingMenuButton is NewSlidingMenuButton with less room above
+// and below the text, for the menu's lesser buttons.
+func NewThinSlidingMenuButton(text string, size float64, onEnter, onExit func(), clickHandler widget.ButtonClickedHandlerFunc) *SlidingMenuButton {
+	return newSlidingMenuButton(text, size, menuThinPadY, onEnter, onExit, clickHandler)
+}
+
+func newSlidingMenuButton(text string, size float64, padY int, onEnter, onExit func(), clickHandler widget.ButtonClickedHandlerFunc) *SlidingMenuButton {
+	// Disabled only while it is quiet (see SetQuiet), it looks idle then.
+	img := ButtonImage()
+	img.Disabled = img.Idle
+	b, l := menuButton(text, size, padY, img, &widget.ButtonTextColor{
+		Idle:     MenuButtonTextColor,
+		Hover:    MenuButtonHoverTextColor,
+		Pressed:  MenuButtonTextColor,
+		Disabled: MenuButtonTextColor,
 	}, onEnter, onExit, clickHandler)
 
 	return &SlidingMenuButton{Button: b, label: l}
 }
 
+// SetQuiet makes the button, while quiet, take no notice of the cursor,
+// with no hover look, sound or slide, nor of clicks, though it looks as
+// ever: for a button on the move. One the cursor is over when it stops
+// being quiet takes notice once the cursor comes back onto it.
+func (b *SlidingMenuButton) SetQuiet(quiet bool) {
+	b.GetWidget().Disabled = quiet
+}
+
 // WithIcon gives the button an icon, nearly as tall as the button, which
-// slides in from the left and fades in just left of the text, following it
-// as it slides right. Draw draws it.
+// fades in just right of the text as the text slides right, between it and
+// the button's edge (left of it, if SlidingLeft). Draw draws it.
 func (b *SlidingMenuButton) WithIcon(name asset.IconName) *SlidingMenuButton {
 	b.icon = name
 
 	return b
 }
 
+// SlidingLeft makes the text slide left instead, to just right of the icon
+// at the left edge: for a button that goes back.
+func (b *SlidingMenuButton) SlidingLeft() *SlidingMenuButton {
+	b.left = true
+
+	return b
+}
+
 // Draw draws the button's icon, if it has one, as far in as the text has
-// moved: none while the text is centred, all of it just left of the text
-// once the text has made room.
+// moved: none while the text is centred, all of it just beside the text,
+// on the side it moved to, once it has made room there.
 func (b *SlidingMenuButton) Draw(screen *ebiten.Image) {
 	r := b.GetWidget().Rect
-	s := r.Dy() - 2*menuIconMargin //nolint:mnd // above and below
-	if b.icon == "" || b.label.shift <= 0 || b.reach <= 0 || s <= 0 {
+	s := b.iconPx
+	if b.icon == "" || b.reach == 0 || s <= 0 {
+		return
+	}
+	p := min(1, b.label.shift/b.reach) // shift and reach share a sign
+	if p <= 0 {
 		return
 	}
 
 	// Drawn at the button's height: Icon draws each size once and keeps it.
 	icon := asset.Icon(b.icon, s, MenuButtonHoverTextColor)
-	p := min(1, b.label.shift/b.reach)
-	// Just left of the text, wherever the text is now.
+	// Just beside the text, wherever the text is now, coming in from the
+	// middle of the button.
 	w, _ := b.Text().PreferredSize()
 	textX := float64(r.Min.X) + float64(r.Dx()-w)/2 + b.label.shift //nolint:mnd // centred
-	x := textX - float64(menuIconGap+s) - (1-p)*menuIconSlide
+	x := textX + float64(w+menuIconGap) - (1-p)*menuIconSlide
+	if b.left {
+		x = textX - float64(menuIconGap+s) + (1-p)*menuIconSlide
+	}
 	y := float64(r.Min.Y + (r.Dy()-s)/2 + b.label.lift) //nolint:mnd // centred
 
 	op := &ebiten.DrawImageOptions{}
@@ -98,7 +149,8 @@ func (b *SlidingMenuButton) Draw(screen *ebiten.Image) {
 	screen.DrawImage(icon, op)
 }
 
-// Update eases the text toward the right edge while the button is hovered,
+// Update eases the text toward the right edge (the left, if SlidingLeft)
+// while the button is hovered,
 // and back to the middle once it is not.
 func (b *SlidingMenuButton) Update() {
 	l := b.label
@@ -115,14 +167,51 @@ func (b *SlidingMenuButton) Update() {
 	l.apply()
 }
 
+// Reset puts the text back in the middle at once, as if the cursor had
+// left: for a button taken off screen while hovered, which hears no exit.
+func (b *SlidingMenuButton) Reset() {
+	b.label.hovered, b.label.lift, b.label.shift = false, 0, 0
+	b.label.apply()
+}
+
 // hoverShift is how far right the text goes while the button is hovered:
-// over to the right edge.
+// over toward the right edge, until just the icon fits between them, or,
+// below 0, if SlidingLeft, toward the left edge.
 func (b *SlidingMenuButton) hoverShift() float64 {
 	// The text is centred: half the room it leaves is how far it can go.
 	// Its padding nets to zero, so this is the text's own width.
 	w, _ := b.Text().PreferredSize()
+	r := b.GetWidget().Rect
+	room := float64(r.Dx()-w) / 2 //nolint:mnd // either side of the text
+	b.iconPx = 0
+	if b.icon == "" {
+		return b.toward(max(0, room-menuSlideInset))
+	}
 
-	return max(0, float64(b.GetWidget().Rect.Dx()-w)/2-menuSlideInset)
+	// Room for the icon, and the inset, beside the text. With too little,
+	// the text still slides menuMinSlide, and the icon goes nearer the edge
+	// and, if it must, gets smaller; too small, and it is left out.
+	s := min(menuIconMax, r.Dy()-2*menuIconMargin) //nolint:mnd // above and below
+	shift := room - float64(menuSlideInset+s+menuIconGap)
+	if shift < menuMinSlide {
+		shift = menuMinSlide
+		s = min(s, int(room)-menuMinSlide-menuIconMargin-menuIconGap)
+	}
+	if s < menuIconMin {
+		return b.toward(max(0, room-menuSlideInset))
+	}
+	b.iconPx = s
+
+	return b.toward(shift)
+}
+
+// toward is shift, toward the side the text goes: below 0 if SlidingLeft.
+func (b *SlidingMenuButton) toward(shift float64) float64 {
+	if b.left {
+		return -shift
+	}
+
+	return shift
 }
 
 // SlideToward takes one tick's step of a quick slide from x to target, in
@@ -156,7 +245,7 @@ func (l *menuLabel) apply() {
 // AccentMenuButton is a MenuButton in the primary button's colours, for an
 // entry the player should notice among the others.
 func AccentMenuButton(text string, size float64, clickHandler widget.ButtonClickedHandlerFunc) *widget.Button {
-	b, _ := menuButton(text, size, primaryButtonImage(), &widget.ButtonTextColor{
+	b, _ := menuButton(text, size, menuPadY, primaryButtonImage(), &widget.ButtonTextColor{
 		Idle:    PrimaryButtonTextColor,
 		Hover:   PrimaryButtonTextColor,
 		Pressed: PrimaryButtonTextColor,
@@ -166,7 +255,7 @@ func AccentMenuButton(text string, size float64, clickHandler widget.ButtonClick
 }
 
 func menuButton(
-	text string, size float64, img *widget.ButtonImage, textColor *widget.ButtonTextColor,
+	text string, size float64, padY int, img *widget.ButtonImage, textColor *widget.ButtonTextColor,
 	onEnter, onExit func(), clickHandler widget.ButtonClickedHandlerFunc,
 ) (*widget.Button, *menuLabel) {
 	tf := WithInlineIcons(TextFace(size))
@@ -182,7 +271,7 @@ func menuButton(
 		),
 		widget.ButtonOpts.Image(img),
 		widget.ButtonOpts.Text(text, &tf, textColor),
-		widget.ButtonOpts.TextPadding(&widget.Insets{Left: 45, Right: 45, Top: 15, Bottom: 15}), //nolint:mnd
+		widget.ButtonOpts.TextPadding(&widget.Insets{Left: 45, Right: 45, Top: padY, Bottom: padY}), //nolint:mnd
 		widget.ButtonOpts.PressedHandler(func(_ *widget.ButtonPressedEventArgs) {
 			label.lift = 1
 			label.apply()

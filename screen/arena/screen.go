@@ -65,6 +65,14 @@ type Screen struct {
 	headerRef     *widget.Container
 	footerRef     *widget.Container
 	queuePanelRef *widget.Container
+	// queueOffset is the first queue card the panel shows, and
+	// queueCenteredOn the active unit it was last centred on: see queueWindow.
+	queueOffset     int
+	queueCenteredOn string
+	// headerControlsRef holds the header's buttons, which the queue keeps
+	// clear of; screenW is the screen's width.
+	headerControlsRef *widget.Container
+	screenW           int
 
 	// deployIdleTicks counts ticks spent in the deploy phase without the
 	// player deploying; deployReminderOn is set while the hand panel blinks
@@ -236,6 +244,18 @@ type Screen struct {
 	infoPanelDirty bool
 
 	abilitySlots []abilitySlot
+
+	// endless is where an endless run stands; nil in any other match.
+	// endlessBtnRef is its header button, endlessOverlayRef its window
+	// while one was opened, see openEndless.
+	endless           *ds.EndlessState
+	endlessBtnRef     *widget.Container
+	endlessOverlayRef *widget.Container
+	// endlessPicks are the upgrades the player chose in the window, by hero
+	// ID, not sent yet: see applyEndlessUpgrades.
+	endlessPicks endlessPicks
+	// endlessSent is set from sending the picks until the server answers.
+	endlessSent bool
 }
 
 // NewScreen constructs a fully initialised arena Screen from a server snapshot.
@@ -260,6 +280,7 @@ func NewScreen(snap ds.GameSnapshot, server ws.Client) *Screen {
 		bg:                         backdrop.RandomOf(backdrop.ArenaScreen, conf.WindowW, conf.WindowH),
 		boardMotes:                 backdrop.NewMoteField(conf.WindowW, conf.WindowH),
 		maxPhantomAPPerUnitPerTurn: snap.MaxPhantomAPPerUnitPerTurn,
+		endless:                    snap.Endless,
 	}
 
 	initDropPointAnim()
@@ -287,6 +308,7 @@ func (s *Screen) Update(_ *game.Game) (game.Screen, error) {
 		}
 	}
 done:
+	s.enforceEndlessWindow()
 
 	s.bg.Update()
 
@@ -297,7 +319,10 @@ done:
 		s.closeUnitDetails()
 	}
 	detailsWasOpen := s.unitDetailsOpen()
-	inputBlocked := tutorialWasVisible || detailsWasOpen
+	// A window in the menu's place takes the clicks: none reaches the board,
+	// even the one that closes the window.
+	menuWasVisible := s.menuVisible
+	inputBlocked := tutorialWasVisible || detailsWasOpen || menuWasVisible
 
 	s.updateDelayedActions()
 	s.updateNewRoundBanner()
@@ -327,7 +352,7 @@ done:
 		s.tutorialOverlay.UI.Update()
 	}
 
-	s.updateUIs(tutorialWasVisible, detailsWasOpen)
+	s.updateUIs(tutorialWasVisible, detailsWasOpen, menuWasVisible)
 
 	if s.infoPanelUnit != nil && s.infoPanelDirty {
 		s.showInfoPanel(s.buildUnitInfoPanel(s.infoPanelUnit))
@@ -433,6 +458,12 @@ func (s *Screen) Draw(screen *ebiten.Image) {
 func (s *Screen) Resize(width, height int) {
 	s.bg.Resize(width, height)
 	s.boardMotes.Resize(width, height)
+
+	// How many queue cards fit follows the width.
+	if width != s.screenW {
+		s.screenW = width
+		s.rebuildQueuePanel()
+	}
 }
 
 // updatePulse advances the sinusoidal pulse animation for highlighted hex cells
@@ -640,6 +671,7 @@ func (s *Screen) takeSnapshot() ds.GameSnapshot {
 		UnitsQueue:    s.unitsQueue,
 		ActiveUnitID:  s.activeUnitID,
 		Round:         s.roundNumber,
+		Endless:       s.endless,
 	}
 }
 
@@ -687,19 +719,6 @@ func (s *Screen) restoreBoardVisuals() {
 
 		w.SetColor(bg)
 		s.buildBoardCard(w, u)
-	}
-
-	s.takeOccupiedDeployCells()
-}
-
-// takeOccupiedDeployCells marks the deploy cells that units of a restored
-// board stand on as taken, so dragging the next unit neither clears them
-// nor drops onto them.
-func (s *Screen) takeOccupiedDeployCells() {
-	for pos, cell := range s.board.Cells {
-		if cell != nil && cell.Unit != nil {
-			s.occupySafeZoneCell(pos, unitCellColor(cell.Unit))
-		}
 	}
 }
 

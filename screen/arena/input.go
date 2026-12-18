@@ -50,6 +50,19 @@ func (s *Screen) handleHotkeys(keys *config.Keybindings, tutorialWasVisible, det
 				break
 			}
 		}
+
+		// A right click drops the ability the player is aiming, as Esc does,
+		// or the move they are picking a cell for.
+		if inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonRight) {
+			switch {
+			case s.selectedAbility != nil:
+				s.cancelAbilitySelection()
+			case s.selectedUnitID != "":
+				u := s.unitByID(s.selectedUnitID)
+				s.deselectUnit()
+				s.showAbilityPanel(u)
+			}
+		}
 	}
 
 	if inpututil.IsKeyJustPressed(ebiten.KeyEscape) {
@@ -88,9 +101,9 @@ func (s *Screen) handleHotkeys(keys *config.Keybindings, tutorialWasVisible, det
 }
 
 // updateUIs updates the UI that takes the input this tick: the details
-// window, or else, unless the tutorial is up, the game over window or the
-// menu and the arena under them.
-func (s *Screen) updateUIs(tutorialWasVisible, detailsWasOpen bool) {
+// window, or else, unless the tutorial is up, the game over window and the
+// arena under it, or the menu (or the window in its place) alone.
+func (s *Screen) updateUIs(tutorialWasVisible, detailsWasOpen, menuWasVisible bool) {
 	switch {
 	case detailsWasOpen:
 		// The window takes the input; the arena under it stays as it is.
@@ -103,11 +116,15 @@ func (s *Screen) updateUIs(tutorialWasVisible, detailsWasOpen bool) {
 		// the tutorial opens) keeps its old size, so ask for a fresh layout,
 		// which the next Draw applies.
 		s.ui.Container.RequestRelayout()
+	case menuWasVisible && !s.gameOverVisible:
+		// The arena under the menu takes no clicks: the unit cards under an
+		// endless window's buttons would answer them too. It still needs a
+		// fresh layout for what changed meanwhile, as under the tutorial.
+		s.menuUI.Update()
+		s.ui.Container.RequestRelayout()
 	default:
 		if s.gameOverVisible {
 			s.gameOverUI.Update()
-		} else if s.menuVisible {
-			s.menuUI.Update()
 		}
 		s.ui.Update()
 		// The dragged unit shows where the pointer is. ebitenui resets the

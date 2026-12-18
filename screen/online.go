@@ -20,6 +20,7 @@ func onlineSnapshot(data ds.NewGamePayload) ds.GameSnapshot {
 		TurnTimeSeconds:            data.TurnTimeSeconds,
 		MaxPhantomAPPerUnitPerTurn: data.MaxPhantomAPPerUnitPerTurn,
 		RejoinToken:                data.RejoinToken,
+		Endless:                    data.Endless,
 	}
 }
 

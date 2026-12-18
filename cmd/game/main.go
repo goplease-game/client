@@ -23,11 +23,14 @@ func main() {
 	// A new version is offered once in a dialog, then in the main menu footer.
 	updater.Start(game.Version)
 
-	ebiten.SetWindowSize(conf.WindowW, conf.WindowH)
+	ebiten.SetWindowSize(game.FitWindow(conf.StartWindowSize()))
 	ebiten.SetWindowTitle("go, please")
 
 	ebiten.SetWindowIcon([]image.Image{asset.Image("window-icon.png")})
 	ebiten.SetWindowResizingMode(ebiten.WindowResizingModeEnabled)
+	if w := conf.Window; w != nil && w.Maximized {
+		ebiten.MaximizeWindow()
+	}
 
 	if conf.Fullscreen {
 		ebiten.SetFullscreen(true)

@@ -9,6 +9,7 @@ import (
 	"github.com/ebitenui/ebitenui/image"
 	"github.com/ebitenui/ebitenui/widget"
 	"github.com/goplease-game/client/asset"
+	"github.com/goplease-game/client/config"
 	"github.com/goplease-game/client/ds"
 	"github.com/goplease-game/client/sfx"
 	"github.com/goplease-game/client/ui"
@@ -192,9 +193,86 @@ func (s *Screen) rebuildQueuePanel() {
 		s.queueIn = true
 	}
 
-	for _, u := range s.unitsQueue {
+	from, to := s.queueWindow()
+	scrolls := to-from < len(s.unitsQueue)
+	if scrolls {
+		s.queuePanelRef.AddChild(s.queueScrollButton("<", from > 0, -1))
+	}
+	for _, u := range s.unitsQueue[from:to] {
 		s.queuePanelRef.AddChild(s.buildQueueCard(u, u.ID == s.activeUnitID))
 	}
+	if scrolls {
+		s.queuePanelRef.AddChild(s.queueScrollButton(">", to < len(s.unitsQueue), 1))
+	}
+}
+
+const (
+	// queueMaxCards is how many cards the queue panel shows at most. A
+	// longer queue, as an endless run's, scrolls with the arrows beside it.
+	queueMaxCards = 12
+	// queueArrowSize is the diameter of an arrow, and queueArrowsW the room
+	// the two take, with their spacing.
+	queueArrowSize = 32
+	queueArrowsW   = 2 * (queueArrowSize + 4)
+	// queueCardStep is a card's width with the spacing after it.
+	queueCardStep = unitCardSize + 4
+)
+
+// queueCapacity returns how many cards the queue panel shows at most: up to
+// queueMaxCards, as many as fit between the header's buttons. The panel is
+// centred, so it keeps clear of the buttons' width on both sides.
+func (s *Screen) queueCapacity() int {
+	w := s.screenW
+	if w == 0 {
+		w = config.Get().WindowW
+	}
+	ctrlW := 0
+	if s.headerControlsRef != nil {
+		ctrlW, _ = s.headerControlsRef.PreferredSize()
+	}
+
+	room := w - 2*ctrlW - queueArrowsW - 8 //nolint:mnd // the panel's padding
+	return max(1, min(queueMaxCards, room/queueCardStep))
+}
+
+// queueWindow returns the part of the queue the panel shows, as
+// s.unitsQueue[from:to]. When the active unit changes, the window centres
+// on it where it can; otherwise it stays where the player scrolled it.
+func (s *Screen) queueWindow() (from, to int) {
+	n := len(s.unitsQueue)
+	size := s.queueCapacity()
+	if n <= size {
+		s.queueOffset = 0
+		return 0, n
+	}
+
+	if s.activeUnitID != s.queueCenteredOn {
+		s.queueCenteredOn = s.activeUnitID
+		for i, u := range s.unitsQueue {
+			if u.ID == s.activeUnitID {
+				s.queueOffset = i - size/2
+				break
+			}
+		}
+	}
+
+	s.queueOffset = max(0, min(s.queueOffset, n-size))
+
+	return s.queueOffset, s.queueOffset + size
+}
+
+// queueScrollButton is an arrow beside the queue panel that scrolls the
+// queue by step cards; it is disabled at the queue's end.
+func (s *Screen) queueScrollButton(label string, enabled bool, step int) *widget.Button {
+	btn := ui.RoundButton(label, 20, queueArrowSize, //nolint:mnd
+		func(_ *widget.ButtonClickedEventArgs) {
+			s.queueOffset += step
+			s.rebuildQueuePanel()
+		})
+	btn.GetWidget().LayoutData = widget.RowLayoutData{Position: widget.RowLayoutPositionCenter}
+	btn.GetWidget().Disabled = !enabled
+
+	return btn
 }
 
 // buildQueueCard creates a unit card for the turn queue panel in the header.
@@ -224,17 +302,15 @@ func (s *Screen) buildQueueCard(u *ds.Unit, isActive bool) *widget.Container {
 		widget.WidgetOpts.CursorEnterHandler(func(_ *widget.WidgetCursorEnterEventArgs) {
 			sfx.Play(unitHoverSound)
 			card.SetBackgroundImage(image.NewNineSliceColor(unitCardHighlightColor))
-			current := s.unitByID(u.ID)
-			if bc := s.boardCellWidget(current); bc != nil {
-				bc.SetColor(unitCardHighlightColor)
+			if current := s.unitByID(u.ID); s.standsOnBoard(current) {
+				if bc := s.boardCellWidget(current); bc != nil {
+					bc.SetColor(unitCardHighlightColor)
+				}
 			}
 		}),
 		widget.WidgetOpts.CursorExitHandler(func(_ *widget.WidgetCursorExitEventArgs) {
 			card.SetBackgroundImage(image.NewNineSliceColor(restoreColor))
-			current := s.unitByID(u.ID)
-			if bc := s.boardCellWidget(current); bc != nil {
-				bc.SetColor(restoreColor)
-			}
+			s.restoreCellColor(s.unitByID(u.ID))
 		}),
 		widget.WidgetOpts.ToolTip(
 			widget.NewToolTip(
@@ -273,13 +349,9 @@ func (s *Screen) buildQueueCard(u *ds.Unit, isActive bool) *widget.Container {
 // starts the pulse on its hex cell, and rebuilds the queue panel.
 func (s *Screen) highlightActiveUnit() {
 	if s.prevActiveUnitID != "" {
-		if prev := s.unitByID(s.prevActiveUnitID); prev != nil {
-			restoreColor := unitFriendlyBgColor
-			if prev.IsOpponent {
-				restoreColor = unitEnemyBgColor
-			}
+		if prev := s.unitByID(s.prevActiveUnitID); prev != nil && s.standsOnBoard(prev) {
 			if bc := s.boardCellWidget(prev); bc != nil {
-				bc.SetColor(restoreColor)
+				bc.SetColor(unitCellColor(prev))
 				bc.RemoveChildren()
 				s.buildBoardCard(bc, prev)
 			}
@@ -356,6 +428,29 @@ func (s *Screen) addCorpse(u *ds.Unit) {
 // isGoneCorpse reports whether the unit is a corpse already removed from the board.
 func (s *Screen) isGoneCorpse(u *ds.Unit) bool {
 	return s.goneCorpses[u.ID]
+}
+
+// standsOnBoard reports whether u is on the board where it thinks it is.
+// A corpse that is gone keeps its last position, which may be another
+// unit's cell by now.
+func (s *Screen) standsOnBoard(u *ds.Unit) bool {
+	if u == nil {
+		return false
+	}
+	cell := s.board.Cells[u.Pos]
+	return cell != nil && cell.Unit != nil && cell.Unit.ID == u.ID
+}
+
+// restoreCellColor paints the cell u stands on in the color of the unit
+// that is on it now, as a highlight leaves it. Does nothing if u is not on
+// the board.
+func (s *Screen) restoreCellColor(u *ds.Unit) {
+	if !s.standsOnBoard(u) {
+		return
+	}
+	if bc := s.boardCellWidget(u); bc != nil {
+		bc.SetColor(unitCellColor(u))
+	}
 }
 
 // unitCellColor returns the board cell background for a cell occupied by u.
@@ -510,7 +605,6 @@ func (s *Screen) killUnit(u *ds.Unit) {
 		w.SetColor(unitCellColor(u))
 		s.buildBoardCard(w, u)
 	}
-	s.occupySafeZoneCell(u.Pos, unitCellColor(u))
 
 	s.rebuildQueuePanel()
 }
@@ -537,7 +631,6 @@ func (s *Screen) removeCorpse(u *ds.Unit) {
 		w.RemoveChildren()
 		w.SetColor(boardCellBgColor)
 	}
-	s.restoreDropZoneCell(u.Pos)
 }
 
 // addUnitStatus adds a status effect to the unit and refreshes its board card.

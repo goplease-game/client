@@ -212,3 +212,17 @@ func PrimaryButton(text string, size float64, clickHandler widget.ButtonClickedH
 		},
 		clickHandler)
 }
+
+// CompactPrimaryButton is a PrimaryButton with less room around its text,
+// for a window too small for a full-size one.
+func CompactPrimaryButton(text string, size float64, clickHandler widget.ButtonClickedHandlerFunc) *widget.Button {
+	return styledButton(text, TextFace(size), &widget.Insets{Left: 14, Right: 14, Top: 7, Bottom: 7}, //nolint:mnd
+		primaryButtonImage(),
+		&widget.ButtonTextColor{
+			Idle:     PrimaryButtonTextColor,
+			Hover:    PrimaryButtonTextColor,
+			Pressed:  PrimaryButtonTextColor,
+			Disabled: DisabledButtonTextColor,
+		},
+		clickHandler)
+}

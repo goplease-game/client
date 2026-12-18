@@ -83,6 +83,8 @@ type Scenario struct {
 	// EndScreen, if set, ends the game with the scenario's objectives in
 	// place of the match's results.
 	EndScreen *ds.EndScreen
+	// Endless makes the match an endless run, see Endless.
+	Endless bool
 }
 
 // NewSimpleScenario initializes and returns a Scenario with two players and
@@ -109,7 +111,7 @@ func NewSimpleScenario(p1Party party.Party) *Scenario {
 // Arena constructs and returns a fully initialized server Arena state
 // populated with the data defined in the current Scenario.
 func (s *Scenario) Arena() *server.Arena {
-	return &server.Arena{
+	ar := &server.Arena{
 		ID:                     s.ID,
 		Board:                  s.Board,
 		Players:                [2]*server.Player{s.P1, s.P2},
@@ -126,6 +128,11 @@ func (s *Scenario) Arena() *server.Arena {
 		DisablePhantomAP:       s.DisablePhantomAP,
 		WinAfterRounds:         s.SurviveRounds,
 	}
+	if s.Endless {
+		ar.EnableEndless()
+	}
+
+	return ar
 }
 
 // placeNewAt makes a unit of owner from u, not dealt from their hand, and
