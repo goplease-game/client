@@ -180,6 +180,7 @@ func (s *Screen) buildNextActionWidget() *widget.Container {
 // such as the unit placement phase.
 func (s *Screen) hideNextAction() {
 	s.stopEndTurnPulse()
+	s.disableNextActionBtn()
 	s.nextActionBtn.GetWidget().SetVisibility(widget.Visibility_Hide)
 	s.nextActionHourglass.GetWidget().SetVisibility(widget.Visibility_Hide)
 }
@@ -271,6 +272,7 @@ func (s *Screen) showNextActionBtn() {
 // graphic, hiding the Next button. Call this while waiting for the opponent.
 func (s *Screen) showNextActionHourglass() {
 	s.stopEndTurnPulse()
+	s.disableNextActionBtn()
 	s.nextActionBtn.GetWidget().SetVisibility(widget.Visibility_Hide)
 	s.nextActionHourglass.GetWidget().SetVisibility(widget.Visibility_Show)
 }
@@ -343,6 +345,13 @@ func (s *Screen) setNextActionLabel(label string) {
 func (s *Screen) enableNextActionBtn() {
 	if s.nextActionBtn != nil {
 		s.nextActionBtn.GetWidget().Disabled = false
+	}
+}
+
+// disableNextActionBtn disables the Next button: it is not the player's turn.
+func (s *Screen) disableNextActionBtn() {
+	if s.nextActionBtn != nil {
+		s.nextActionBtn.GetWidget().Disabled = true
 	}
 }
 

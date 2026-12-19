@@ -457,24 +457,25 @@ func (s *Screen) applyStateVisuals(target *ds.Unit, st ds.ApplyState) {
 	}
 }
 
+// endTurn ends the turn of the player's acting unit. Does nothing when it
+// is not the player's turn.
 func (s *Screen) endTurn() {
-	if !s.ready {
+	u := s.unitByID(s.activeUnitID)
+	if !s.ready || u == nil || u.IsOpponent {
 		return
 	}
 	s.stopEndTurnPulse()
+	s.disableNextActionBtn()
 
-	unitID := s.activeUnitID
-	if u := s.unitByID(unitID); u != nil {
-		if bc := s.boardCellWidget(u); bc != nil {
-			bc.RemoveChildren()
-			s.buildBoardCard(bc, u)
-		}
+	if bc := s.boardCellWidget(u); bc != nil {
+		bc.RemoveChildren()
+		s.buildBoardCard(bc, u)
 	}
 	s.activeUnitID = ""
 
 	s.setPulseHexTargets(nil)
 	s.stopTurnTimer()
-	s.sendEndTurn(unitID)
+	s.sendEndTurn(u.ID)
 }
 
 // sendEndTurn asks the server to end unitID's turn.
