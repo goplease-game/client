@@ -198,8 +198,13 @@ func (s *Screen) onCellClicked(coord ds.HexCoord) {
 // drawBoard bakes all hex fills into a single offscreen image on first call
 // (or after InvalidateBoardImage), then draws the shadow and the board with
 // one DrawImage call each instead of per-cell rendering every frame.
-func (s *Screen) drawBoard(screen *ebiten.Image) {
-	for _, cell := range s.boardCellWidgets {
+// The vacated cells are drawn empty, whatever their color is.
+func (s *Screen) drawBoard(screen *ebiten.Image, vacated map[ds.HexCoord]bool) {
+	for coord, cell := range s.boardCellWidgets {
+		if vacated[coord] {
+			cell.RenderFillColor(screen, boardCellBgColor)
+			continue
+		}
 		cell.RenderFill(screen)
 	}
 

@@ -103,6 +103,11 @@ func (h *HexCellWidget) Validate() {
 // Anti-aliasing is intentionally disabled to prevent boundary flickering
 // between adjacent hex cells.
 func (h *HexCellWidget) RenderFill(screen *ebiten.Image) {
+	h.RenderFillColor(screen, h.bgColor)
+}
+
+// RenderFillColor is RenderFill with the color c instead of the cell's own.
+func (h *HexCellWidget) RenderFillColor(screen *ebiten.Image, c color.Color) {
 	if h.cachedRect.Empty() {
 		return
 	}
@@ -111,8 +116,34 @@ func (h *HexCellWidget) RenderFill(screen *ebiten.Image) {
 	h.buildHexPath(&path)
 	var opts vector.DrawPathOptions
 	opts.AntiAlias = false
-	opts.ColorScale.ScaleWithColor(h.bgColor)
+	opts.ColorScale.ScaleWithColor(c)
 	vector.FillPath(screen, &path, &vector.FillOptions{}, &opts)
+}
+
+// DrawHex draws a hexagon of a board cell's size centered at (cx, cy), which
+// needs no cell there: the background of a unit on its way between cells.
+func DrawHex(screen *ebiten.Image, cx, cy float64, fill, stroke color.Color) {
+	var path vector.Path
+	for i := range 6 {
+		angle := float64(i)*math.Pi/3 - math.Pi/2
+		x := float32(cx + HexRadius*math.Cos(angle))
+		y := float32(cy + HexRadius*math.Sin(angle))
+		if i == 0 {
+			path.MoveTo(x, y)
+		} else {
+			path.LineTo(x, y)
+		}
+	}
+	path.Close()
+
+	var opts vector.DrawPathOptions
+	opts.AntiAlias = true
+	opts.ColorScale.ScaleWithColor(fill)
+	vector.FillPath(screen, &path, &vector.FillOptions{}, &opts)
+
+	opts.ColorScale.Reset()
+	opts.ColorScale.ScaleWithColor(stroke)
+	vector.StrokePath(screen, &path, &vector.StrokeOptions{Width: 1}, &opts)
 }
 
 // AppendHexPath appends this cell's hex polygon to an existing path.

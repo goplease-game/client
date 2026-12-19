@@ -2,10 +2,12 @@ package arena
 
 import (
 	"image"
+	"image/color"
 
 	"github.com/goplease-game/client/asset"
 	"github.com/goplease-game/client/ds"
 	"github.com/goplease-game/client/sfx"
+	"github.com/goplease-game/client/ui"
 	"github.com/hajimehoshi/ebiten/v2"
 )
 
@@ -90,6 +92,68 @@ func (a *unitMoveAnim) update() {
 // isDone checks if the animation has safely completed its full duration cycle.
 func (a *unitMoveAnim) isDone() bool {
 	return a.tick > moveDuration
+}
+
+// playingMoves returns the moves on screen now, nil if there are none.
+func (s *Screen) playingMoves() []unitMoveAnimAction {
+	if len(s.unitMoveAnimQueue) == 0 {
+		return nil
+	}
+	return s.unitMoveAnimQueue[0]
+}
+
+// isMoving tells whether u is on its way between two cells now.
+func (s *Screen) isMoving(u *ds.Unit) bool {
+	for _, action := range s.playingMoves() {
+		if action.unitID == u.ID {
+			return true
+		}
+	}
+	return false
+}
+
+// vacatedCells returns the cells the moving units are leaving. They are
+// drawn empty, as a moving unit carries its background along; the cells
+// themselves are updated once the move is done. A cell another unit has
+// entered meanwhile is not among them.
+func (s *Screen) vacatedCells() map[ds.HexCoord]bool {
+	moves := s.playingMoves()
+	if len(moves) == 0 {
+		return nil
+	}
+
+	vacated := make(map[ds.HexCoord]bool, len(moves))
+	for _, action := range moves {
+		cell := s.board.Cells[action.from]
+		if cell == nil || cell.Unit == nil || cell.Unit.ID == action.unitID {
+			vacated[action.from] = true
+		}
+	}
+	return vacated
+}
+
+// movingUnitColor returns the background u moves with, the same its cell
+// gets when it arrives.
+func (s *Screen) movingUnitColor(u *ds.Unit) color.Color {
+	if u.ID == s.activeUnitID {
+		return s.pulseColor()
+	}
+	return unitCellColor(u)
+}
+
+// drawMoveAnims draws the moving units, each on its own background.
+func (s *Screen) drawMoveAnims(screen *ebiten.Image) {
+	for _, action := range s.playingMoves() {
+		cx, cy := action.anim.currentCentre()
+		if u := s.unitByID(action.unitID); u != nil {
+			ui.DrawHex(screen, cx, cy, s.movingUnitColor(u), boardGridColor)
+		}
+
+		img := action.anim.img
+		op := &ebiten.DrawImageOptions{}
+		op.GeoM.Translate(cx-float64(img.Bounds().Dx())/2, cy-float64(img.Bounds().Dy())/2)
+		screen.DrawImage(img, op)
+	}
 }
 
 func (s *Screen) updateMoveAnimations() {
@@ -231,7 +295,7 @@ const (
 	// landEnd = 1.00 // 0.85–1.00: descend onto destination cell.
 )
 
-// currentPos returns the interpolated pixel position (top-left of the icon)
+// currentCentre returns the interpolated pixel position of the unit's centre
 // for the current animation frame.
 //
 // When useLift is true the motion has three phases:
@@ -240,7 +304,7 @@ const (
 //  3. Land   (travelEnd → 1):       descend onto destination, no X movement.
 //
 // When useLift is false (diagonal/vertical move), simple ease-in-out on both axes.
-func (a *unitMoveAnim) currentPos() (x, y float64) {
+func (a *unitMoveAnim) currentCentre() (cx, cy float64) {
 	t := float64(a.tick) / float64(moveDuration)
 	if t > 1.0 {
 		t = 1.0
@@ -248,8 +312,6 @@ func (a *unitMoveAnim) currentPos() (x, y float64) {
 
 	fx, fy := float64(a.fromPx.X), float64(a.fromPx.Y)
 	tx, ty := float64(a.toPx.X), float64(a.toPx.Y)
-
-	var cx, cy float64
 
 	if !a.useLift {
 		e := easeInOut(t)
@@ -274,9 +336,7 @@ func (a *unitMoveAnim) currentPos() (x, y float64) {
 		}
 	}
 
-	hw := float64(a.img.Bounds().Dx()) / 2
-	hh := float64(a.img.Bounds().Dy()) / 2
-	return cx - hw, cy - hh
+	return cx, cy
 }
 
 // easeInOut applies a smooth cubic ease-in-out curve to t in [0, 1].

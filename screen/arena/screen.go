@@ -384,7 +384,7 @@ func (s *Screen) Draw(screen *ebiten.Image) {
 	s.boardMotes.Draw(screen)
 
 	if u := s.unitByID(s.activeUnitID); u != nil {
-		if cell, ok := s.boardCellWidgets[u.Pos]; ok {
+		if cell, ok := s.boardCellWidgets[u.Pos]; ok && !s.isMoving(u) {
 			s.drawAPMarkers(screen, u, cell)
 		}
 	}
@@ -404,16 +404,7 @@ func (s *Screen) Draw(screen *ebiten.Image) {
 	s.drawActiveFxAnims(screen)
 
 	// Movement animation is rendered above everything including EbitenUI windows.
-	if len(s.unitMoveAnimQueue) > 0 {
-		for _, action := range s.unitMoveAnimQueue[0] {
-			x, y := action.anim.currentPos()
-
-			op := &ebiten.DrawImageOptions{}
-			op.GeoM.Translate(x, y)
-
-			screen.DrawImage(action.anim.img, op)
-		}
-	}
+	s.drawMoveAnims(screen)
 
 	// Send ready_to_play once after the first complete draw so the server
 	// knows the client is ready to receive game events.
@@ -475,8 +466,8 @@ func (s *Screen) updatePulse() {
 	}
 
 	s.pulseTick += 0.05
-	t := (math.Sin(s.pulseTick) + 1) / 2
-	c := ui.LerpColor(unitPulseColor1, unitPulseColor2, t)
+	t := s.pulsePhase()
+	c := s.pulseColor()
 
 	for _, w := range s.pulseHexWidgets {
 		w.SetColor(c)
@@ -497,6 +488,16 @@ func (s *Screen) updatePulse() {
 			3,
 		))
 	}
+}
+
+// pulsePhase returns where the pulse is between its two colors, in [0, 1].
+func (s *Screen) pulsePhase() float64 {
+	return (math.Sin(s.pulseTick) + 1) / 2
+}
+
+// pulseColor returns the active unit's background on the current frame.
+func (s *Screen) pulseColor() color.Color {
+	return ui.LerpColor(unitPulseColor1, unitPulseColor2, s.pulsePhase())
 }
 
 // updateDropZoneAnim advances the drop-arrow animation and syncs the current
@@ -542,11 +543,14 @@ func (s *Screen) setupUI() {
 		// EbitenUI windows (drag card, tooltips), giving us the correct layer order:
 		// hex fills → grid → unit portraits → drop zone FX → HUD badges → FX effects.
 		PostRenderHook: func(screen *ebiten.Image) {
-			s.drawBoard(screen)
+			vacated := s.vacatedCells()
+			s.drawBoard(screen, vacated)
 
 			// unit portraits — sorted for deterministic overlap at hex borders.
 			for _, cell := range s.sortedCells {
-				cell.RenderUnitLayer(screen)
+				if !vacated[cell.Coord] {
+					cell.RenderUnitLayer(screen)
+				}
 			}
 			// drop zone arrow animations.
 			for _, sc := range s.dropZoneCells {
@@ -556,7 +560,9 @@ func (s *Screen) setupUI() {
 			s.drawMoveHoverIcon(screen)
 			// HUD badges (hp, shield, move indicator).
 			for _, cell := range s.sortedCells {
-				cell.RenderHUDLayer(screen)
+				if !vacated[cell.Coord] {
+					cell.RenderHUDLayer(screen)
+				}
 			}
 			// FX (damage numbers, attack effects).
 			for _, cell := range s.sortedCells {
