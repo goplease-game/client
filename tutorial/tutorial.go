@@ -36,6 +36,10 @@ const (
 // Chapter is a named sequence of steps shown over a game: a tutorial lesson,
 // or a scenario's briefing.
 type Chapter struct {
+	// ID is what the player's config remembers the chapter by once it is
+	// done. The player never sees it; changing one loses their progress.
+	ID string
+	// Name is the chapter's heading, as the player sees it.
 	Name  string
 	Steps []Step
 	// Briefing makes the chapter a scenario's briefing, not a lesson. It shows

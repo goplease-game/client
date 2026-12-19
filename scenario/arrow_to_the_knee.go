@@ -18,7 +18,7 @@ import (
 // Tuned in simulation against the bot over ten rounds: of some 80 first
 // rounds only one wins, Fletch stepping to -1:-1 and pinning the goblin;
 // without Hamstring Shot no line wins at all.
-const ArrowToTheKnee = "Arrow to the Knee"
+const ArrowToTheKnee ID = "arrow_to_the_knee"
 
 func init() {
 	addScenario(ArrowToTheKnee, arrowToTheKnee)
@@ -28,6 +28,7 @@ func init() {
 // player's party. They act in the order Fletch, Silver.
 func arrowToTheKnee(party.Party) *Scenario {
 	s := NewSimpleScenario(party.Party{})
+	s.Title = arrowToTheKneeIntro.Name
 	s.Description = "Silver can't take another hit, and nobody outruns a goblin."
 	s.P2.Units = nil // the bot's default party: the scenario brings its own
 	s.OwnHeroes = true
@@ -78,7 +79,8 @@ func arrowToTheKnee(party.Party) *Scenario {
 
 // arrowToTheKneeIntro states the goal without telling the way.
 var arrowToTheKneeIntro = tutorial.Chapter{
-	Name:     ArrowToTheKnee,
+	ID:       string(ArrowToTheKnee),
+	Name:     "Arrow to the Knee",
 	Briefing: true,
 	Objectives: []tutorial.Objective{
 		{Text: "Kill all enemies"},

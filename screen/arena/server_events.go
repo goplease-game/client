@@ -120,7 +120,7 @@ func (s *Screen) handleGameOver(msg ws.InMessage) {
 	switch msg.Action {
 	case ws.YouWin, ws.OpponentSurrendered, ws.OppDisconnectedAction:
 		if msg.Action == ws.YouWin && s.snapshot.Tutorial.Briefing {
-			markTutorialCompleted(s.snapshot.Tutorial.Name)
+			markTutorialCompleted(s.snapshot.Tutorial.ID)
 		}
 		var explain string
 		switch msg.Action {

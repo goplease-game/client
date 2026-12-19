@@ -664,15 +664,15 @@ func newScenarioScreen(ctx *game.Context, lineup party.Party) game.Screen {
 	return newScenarioScreenOf(ctx, scenario.Default, lineup)
 }
 
-// newScenarioScreenOf is newScenarioScreen for the scenario called name.
-func newScenarioScreenOf(ctx *game.Context, name scenario.Name, lineup party.Party) game.Screen {
-	return startPractice(ctx, practiceGame{scenario: name, lineup: lineup})
+// newScenarioScreenOf is newScenarioScreen for the scenario with the given id.
+func newScenarioScreenOf(ctx *game.Context, id scenario.ID, lineup party.Party) game.Screen {
+	return startPractice(ctx, practiceGame{scenario: id, lineup: lineup})
 }
 
-// newChallengeScreen starts the challenge called name, from the
+// newChallengeScreen starts the challenge with the given id, from the
 // Challenges screen, which its game menu then leads back to.
-func newChallengeScreen(ctx *game.Context, name scenario.Name, lineup party.Party) game.Screen {
-	return startPractice(ctx, practiceGame{scenario: name, lineup: lineup, challenge: true})
+func newChallengeScreen(ctx *game.Context, id scenario.ID, lineup party.Party) game.Screen {
+	return startPractice(ctx, practiceGame{scenario: id, lineup: lineup, challenge: true})
 }
 
 // startPractice starts pg, played locally against the bot.

@@ -2,6 +2,7 @@ package tutorial
 
 // Basics is the first tutorial sequence covering core game mechanics.
 var Basics = Chapter{
+	ID:   "basics",
 	Name: "Get to know the Basics",
 	Steps: []Step{
 		{

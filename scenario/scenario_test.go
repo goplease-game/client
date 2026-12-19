@@ -42,9 +42,9 @@ func p1Units(sc *scenario.Scenario) (hand, board []*server.Unit) {
 func TestScenariosFieldPlayerPartyOnce(t *testing.T) {
 	p := renamedParty()
 
-	for name := range scenario.Scenarios {
-		t.Run(string(name), func(t *testing.T) {
-			sc := scenario.Load(name, p)
+	for id := range scenario.Scenarios {
+		t.Run(string(id), func(t *testing.T) {
+			sc := scenario.Load(id, p)
 			if sc.OwnHeroes {
 				t.Skip("fields heroes of its own")
 			}
@@ -388,19 +388,24 @@ func TestChallenges(t *testing.T) {
 		t.Fatal("no challenges")
 	}
 	for _, c := range scenario.Challenges {
-		if _, ok := scenario.Scenarios[c.Name]; !ok {
-			t.Errorf("%s: no such scenario", c.Name)
+		if _, ok := scenario.Scenarios[c.ID]; !ok {
+			t.Errorf("%s: no such scenario", c.ID)
 			continue
 		}
-		sc := scenario.Load(c.Name, renamedParty())
+		sc := scenario.Load(c.ID, renamedParty())
 		if !sc.Tutorial.Briefing || len(sc.Tutorial.Steps) == 0 {
-			t.Errorf("%s: no briefing", c.Name)
+			t.Errorf("%s: no briefing", c.ID)
+		}
+		// A win is saved under the briefing's ID: a missing or a shared one
+		// would tick off the wrong challenges.
+		if sc.Tutorial.ID != string(c.ID) {
+			t.Errorf("%s: the briefing's ID is %q, want the challenge's", c.ID, sc.Tutorial.ID)
 		}
 		if len(sc.Tutorial.Objectives) == 0 {
-			t.Errorf("%s: no objectives", c.Name)
+			t.Errorf("%s: no objectives", c.ID)
 		}
 		if sc.EndScreen == nil {
-			t.Errorf("%s: no end screen of its own", c.Name)
+			t.Errorf("%s: no end screen of its own", c.ID)
 		}
 	}
 }
@@ -414,11 +419,11 @@ func TestChallengesFor(t *testing.T) {
 	}
 	for i, c := range players {
 		if c.Dev {
-			t.Errorf("%s is for developers, yet shown without dev mode", c.Name)
+			t.Errorf("%s is for developers, yet shown without dev mode", c.ID)
 		}
 		if i > 0 && c.Difficulty < players[i-1].Difficulty {
 			t.Errorf("%s (%d) comes after the harder %s (%d): want the easiest first",
-				c.Name, c.Difficulty, players[i-1].Name, players[i-1].Difficulty)
+				c.ID, c.Difficulty, players[i-1].ID, players[i-1].Difficulty)
 		}
 	}
 
@@ -426,14 +431,14 @@ func TestChallengesFor(t *testing.T) {
 	if len(all) != len(scenario.Scenarios) {
 		t.Errorf("in dev mode: %d challenges, want every scenario, %d", len(all), len(scenario.Scenarios))
 	}
-	seen := map[scenario.Name]bool{}
+	seen := map[scenario.ID]bool{}
 	for i, c := range all {
-		if seen[c.Name] {
-			t.Errorf("%s is listed twice", c.Name)
+		if seen[c.ID] {
+			t.Errorf("%s is listed twice", c.ID)
 		}
-		seen[c.Name] = true
+		seen[c.ID] = true
 		if c.Dev != (i >= len(players)) {
-			t.Errorf("%s: Dev = %v, want the players' first and the rest marked dev", c.Name, c.Dev)
+			t.Errorf("%s: Dev = %v, want the players' first and the rest marked dev", c.ID, c.Dev)
 		}
 	}
 	if !seen[scenario.AmbushFast] || !seen[scenario.ClassicFairArena] {
@@ -442,16 +447,19 @@ func TestChallengesFor(t *testing.T) {
 }
 
 // The Challenges screen loads every scenario it lists, in dev mode all of
-// them: each must load and say in a line what it is about.
+// them: each must load, have a title and say in a line what it is about.
 func TestEveryScenarioLoads(t *testing.T) {
-	for name := range scenario.Scenarios {
-		sc := scenario.Load(name, renamedParty())
+	for id := range scenario.Scenarios {
+		sc := scenario.Load(id, renamedParty())
 		if sc == nil {
-			t.Errorf("%s: loaded nil", name)
+			t.Errorf("%s: loaded nil", id)
 			continue
 		}
+		if sc.Title == "" {
+			t.Errorf("%s: no title", id)
+		}
 		if sc.Description == "" {
-			t.Errorf("%s: no description", name)
+			t.Errorf("%s: no description", id)
 		}
 	}
 }

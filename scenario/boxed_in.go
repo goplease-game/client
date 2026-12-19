@@ -11,7 +11,7 @@ import (
 // is ringed by goblins, with an archer further off. Cinder brings
 // Fireball, which burns everyone in the blast, Bas included; Bas brings
 // Undying Will.
-const BoxedIn = "Boxed In"
+const BoxedIn ID = "boxed_in"
 
 func init() {
 	addScenario(BoxedIn, boxedIn)
@@ -22,6 +22,7 @@ func init() {
 // then the archer.
 func boxedIn(party.Party) *Scenario {
 	s := NewSimpleScenario(party.Party{})
+	s.Title = boxedInIntro.Name
 	s.Description = "Bas is surrounded, and Cinder only knows one spell."
 	s.P2.Units = nil // the bot's default party: the scenario brings its own
 	s.OwnHeroes = true
@@ -78,7 +79,8 @@ func boxedIn(party.Party) *Scenario {
 // boxedInIntro states the goal and the danger, without a hint of the
 // way.
 var boxedInIntro = tutorial.Chapter{
-	Name:     BoxedIn,
+	ID:       string(BoxedIn),
+	Name:     "Boxed In",
 	Briefing: true,
 	Objectives: []tutorial.Objective{
 		{Text: "Kill all enemies"},

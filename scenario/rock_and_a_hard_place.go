@@ -10,7 +10,7 @@ import (
 // RockAndAHardPlace is the Push & Pull puzzle. Gaff and Grit, both hurt,
 // face a brute far too tough for a straight fight and an archer shooting
 // from afar. Gaff brings the Grappling Hook, Grit brings Power Push.
-const RockAndAHardPlace = "A Rock and a Hard Place"
+const RockAndAHardPlace ID = "rock_and_a_hard_place"
 
 func init() {
 	addScenario(RockAndAHardPlace, rockAndAHardPlace)
@@ -20,6 +20,7 @@ func init() {
 // player's party. They act in the order Gaff, Grit.
 func rockAndAHardPlace(party.Party) *Scenario {
 	s := NewSimpleScenario(party.Party{})
+	s.Title = rockAndAHardPlaceIntro.Name
 	s.Description = "The brute is too big for a fair fight. So don't fight fair."
 	s.P2.Units = nil // the bot's default party: the scenario brings its own
 	s.OwnHeroes = true
@@ -71,7 +72,8 @@ func rockAndAHardPlace(party.Party) *Scenario {
 // rockAndAHardPlaceIntro states the goal and the danger, without a hint of
 // the way.
 var rockAndAHardPlaceIntro = tutorial.Chapter{
-	Name:     RockAndAHardPlace,
+	ID:       string(RockAndAHardPlace),
+	Name:     "A Rock and a Hard Place",
 	Briefing: true,
 	Objectives: []tutorial.Objective{
 		{Text: "Kill all enemies"},

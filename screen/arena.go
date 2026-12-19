@@ -22,7 +22,7 @@ type ArenaScreen struct {
 // practiceGame is a game played locally against the bot: a scenario, with
 // the party the player plays it with. A restart plays it again.
 type practiceGame struct {
-	scenario scenario.Name
+	scenario scenario.ID
 	lineup   party.Party
 	// challenge is set for a game started from the Challenges screen, which
 	// its game menu leads back to.
