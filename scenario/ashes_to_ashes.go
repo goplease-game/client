@@ -10,7 +10,7 @@ import (
 // AshesToAshes is the Corpse Explosion puzzle. Ash and Grit, both worn
 // down, face a goblin pack with a brute behind it. Ash brings Corpse
 // Explosion, and the board starts with no corpses on it.
-const AshesToAshes = "Ashes to Ashes"
+const AshesToAshes ID = "ashes_to_ashes"
 
 func init() {
 	addScenario(AshesToAshes, ashesToAshes)
@@ -21,6 +21,7 @@ func init() {
 // the goblins.
 func ashesToAshes(party.Party) *Scenario {
 	s := NewSimpleScenario(party.Party{})
+	s.Title = ashesToAshesIntro.Name
 	s.Description = "The goblins always come as a pack."
 	s.P2.Units = nil // the bot's default party: the scenario brings its own
 	s.OwnHeroes = true
@@ -71,7 +72,8 @@ func ashesToAshes(party.Party) *Scenario {
 // ashesToAshesIntro states the goal and the danger, without a hint of the
 // way.
 var ashesToAshesIntro = tutorial.Chapter{
-	Name:     AshesToAshes,
+	ID:       string(AshesToAshes),
+	Name:     "Ashes to Ashes",
 	Briefing: true,
 	Objectives: []tutorial.Objective{
 		{Text: "Kill all enemies"},

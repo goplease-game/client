@@ -10,7 +10,7 @@ import (
 // Cornered is the Provoke + Cover Fire puzzle. Fletch, one hit from
 // death, is backed into a corner with Bas beside her, and a goblin pack
 // comes for her. Bas brings Provoke, Fletch brings Cover Fire.
-const Cornered = "Cornered"
+const Cornered ID = "cornered"
 
 func init() {
 	addScenario(Cornered, cornered)
@@ -20,6 +20,7 @@ func init() {
 // player's party. They act in the order Bas, Fletch; then the goblins.
 func cornered(party.Party) *Scenario {
 	s := NewSimpleScenario(party.Party{})
+	s.Title = corneredIntro.Name
 	s.Description = "Six goblins, one corner, and Fletch in it."
 	s.P2.Units = nil // the bot's default party: the scenario brings its own
 	s.OwnHeroes = true
@@ -66,7 +67,8 @@ func cornered(party.Party) *Scenario {
 // corneredIntro states the goal and the danger, without a hint of the
 // way.
 var corneredIntro = tutorial.Chapter{
-	Name:     Cornered,
+	ID:       string(Cornered),
+	Name:     "Cornered",
 	Briefing: true,
 	Objectives: []tutorial.Objective{
 		{Text: "Kill all enemies"},

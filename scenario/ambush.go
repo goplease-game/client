@@ -11,7 +11,7 @@ import (
 // keep together. Next to Doran (Bodyguard) shields do not decay, next to
 // Isolde (Focus Field) Bram's Fortify comes back a turn sooner, so the
 // shields pile up.
-const Ambush = "Ambush!"
+const Ambush ID = "ambush"
 
 func init() {
 	addScenario(Ambush, ambush)
@@ -23,6 +23,7 @@ func init() {
 func ambush(party.Party) *Scenario {
 	s := NewSimpleScenario(party.Party{})
 	s.P2.Units = nil // the bot's default party: the scenario brings its own
+	s.Title = ambushIntro.Name
 	s.Description = "Ambushed, outnumbered and bleeding. They expect you to panic and scatter."
 	s.OwnHeroes = true
 	s.LoseOnFirstDeath = true
@@ -96,6 +97,7 @@ func ambush(party.Party) *Scenario {
 
 // ambushIntro states the goal and hints at the way, without telling it.
 var ambushIntro = tutorial.Chapter{
+	ID:       string(Ambush),
 	Name:     "Ambush!",
 	Briefing: true,
 	Objectives: []tutorial.Objective{

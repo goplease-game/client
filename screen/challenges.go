@@ -74,11 +74,11 @@ func NewChallengesScreen(ctx *game.Context, prevScreen *MainScreen) *ChallengesS
 	// Those won go to the bottom, so the next one to play is at the top.
 	// The counter counts the challenges for players only, not the dev ones.
 	challenges := scenario.ChallengesFor(config.Get().DevMode.Enabled)
-	wonBy := map[scenario.Name]bool{}
+	wonBy := map[scenario.ID]bool{}
 	for _, c := range challenges {
-		wonBy[c.Name] = challengeWon(config.Get(), scenario.Load(c.Name, ctx.User.Lineup()).Tutorial.Name)
+		wonBy[c.ID] = challengeWon(config.Get(), scenario.Load(c.ID, ctx.User.Lineup()).Tutorial.ID)
 	}
-	won := func(c scenario.Challenge) bool { return wonBy[c.Name] }
+	won := func(c scenario.Challenge) bool { return wonBy[c.ID] }
 	slices.SortStableFunc(challenges, func(a, b scenario.Challenge) int {
 		switch wa, wb := won(a), won(b); {
 		case wa == wb:
@@ -126,9 +126,9 @@ func NewChallengesScreen(ctx *game.Context, prevScreen *MainScreen) *ChallengesS
 }
 
 // challengeWon tells whether the player has won the challenge whose briefing
-// is called briefing: winning it marks the briefing done.
-func challengeWon(conf *config.Config, briefing string) bool {
-	return slices.Contains(conf.TutorialsCompleted, briefing)
+// has the ID briefingID: winning it marks the briefing done.
+func challengeWon(conf *config.Config, briefingID string) bool {
+	return slices.Contains(conf.TutorialsCompleted, briefingID)
 }
 
 // challengeSeparator is the thin line between two challenges.
@@ -178,21 +178,20 @@ func (s *ChallengesScreen) Resize(width, height int) {
 	s.ui.Container.RequestRelayout()
 }
 
-// challengeRow is one challenge: whether it is won, its name and its
+// challengeRow is one challenge: whether it is won, its title and its
 // description. A click anywhere on it plays the challenge.
 func (s *ChallengesScreen) challengeRow(ctx *game.Context, c scenario.Challenge) *widget.Container {
 	// The scenario has the briefing; the player's party plays a challenge
 	// only if it fields no heroes of its own.
 	lineup := ctx.User.Lineup()
-	sc := scenario.Load(c.Name, lineup)
-	brief := sc.Tutorial
+	sc := scenario.Load(c.ID, lineup)
 
 	check := asset.Icon(asset.IconSquare, challengeCheckSize, challengePendingColor)
-	if challengeWon(config.Get(), brief.Name) {
+	if challengeWon(config.Get(), sc.Tutorial.ID) {
 		check = asset.Icon(asset.IconSquareCheck, challengeCheckSize, challengeWonColor)
 	}
 
-	title := row(8, rosterText(string(c.Name), challengeTitleSize, rosterTitleColor)) //nolint:mnd
+	title := row(8, rosterText(sc.Title, challengeTitleSize, rosterTitleColor)) //nolint:mnd
 	if c.Dev {
 		title.AddChild(centered(rosterText("dev", challengeTeaserSize, challengeDevColor)))
 	}
@@ -207,7 +206,7 @@ func (s *ChallengesScreen) challengeRow(ctx *game.Context, c scenario.Challenge)
 			return
 		}
 		s.prevScreen.music.FadeOut(practiceMusicFade)
-		s.nextScreen = newChallengeScreen(ctx, c.Name, lineup)
+		s.nextScreen = newChallengeScreen(ctx, c.ID, lineup)
 	}
 
 	var r *widget.Container

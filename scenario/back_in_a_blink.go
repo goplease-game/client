@@ -22,7 +22,7 @@ import (
 // Tuned in simulation against the bot: without any one of Time Warp,
 // Shadow Step, Eliminate, Gang Up or Opportunity no line wins, and a brute
 // one HP tougher cannot be beaten at all.
-const BackInABlink = "Back in a Blink"
+const BackInABlink ID = "back_in_a_blink"
 
 func init() {
 	addScenario(BackInABlink, backInABlink)
@@ -32,6 +32,7 @@ func init() {
 // player's party. They act in the order Mist, Silver, Grit.
 func backInABlink(party.Party) *Scenario {
 	s := NewSimpleScenario(party.Party{})
+	s.Title = backInABlinkIntro.Name
 	s.Description = "Silver is one hit from death and pinned against a brute. A little borrowed time could change everything."
 	s.P2.Units = nil // the bot's default party: the scenario brings its own
 	s.OwnHeroes = true
@@ -96,7 +97,8 @@ func backInABlink(party.Party) *Scenario {
 
 // backInABlinkIntro states the goal without telling the way.
 var backInABlinkIntro = tutorial.Chapter{
-	Name:     BackInABlink,
+	ID:       string(BackInABlink),
+	Name:     "Back in a Blink",
 	Briefing: true,
 	Objectives: []tutorial.Objective{
 		{Text: "Kill all enemies"},

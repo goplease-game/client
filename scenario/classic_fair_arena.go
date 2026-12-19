@@ -5,8 +5,8 @@ import (
 	"github.com/goplease-game/client/tutorial"
 )
 
-// ClassicFairArena defines the name of the standard fair arena scenario.
-const ClassicFairArena = "Classic Fair Arena"
+// ClassicFairArena is the standard fair arena scenario.
+const ClassicFairArena ID = "classic_fair_arena"
 
 // init registers the classic fair arena scenario in the global Scenarios map.
 func init() {
@@ -17,6 +17,7 @@ func init() {
 // with the basic tutorial chapter.
 func classicFairArena(p1 party.Party) *Scenario {
 	s := NewSimpleScenario(p1)
+	s.Title = "Classic Fair Arena"
 	s.Description = "A regular match against the bot, with the basics tutorial: what Practice plays."
 	s.Tutorial = tutorial.Basics
 

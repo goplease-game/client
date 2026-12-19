@@ -37,7 +37,7 @@ func (s *Screen) setupTutorial() {
 		func() {
 			s.clearTutorialHighlights()
 			if !briefing { // a briefing is done once the game is won
-				markTutorialCompleted(s.snapshot.Tutorial.Name)
+				markTutorialCompleted(s.snapshot.Tutorial.ID)
 			}
 			s.tutorialOverlay = nil
 			s.refreshStatusBar()
@@ -122,23 +122,23 @@ func (s *Screen) nextActionButtonImage() *widget.ButtonImage {
 // showTutorial tells whether ch opens at the start of a game: a lesson until
 // it is done or tutorials are skipped, a scenario's briefing until a win.
 func showTutorial(conf *config.Config, ch tutorial.Chapter) bool {
-	if len(ch.AllSteps()) == 0 || tutorialCompleted(conf, ch.Name) {
+	if len(ch.AllSteps()) == 0 || tutorialCompleted(conf, ch.ID) {
 		return false
 	}
 	return ch.Briefing || !conf.SkipTutorial
 }
 
-func tutorialCompleted(conf *config.Config, name string) bool {
-	return slices.Contains(conf.TutorialsCompleted, name)
+func tutorialCompleted(conf *config.Config, id string) bool {
+	return slices.Contains(conf.TutorialsCompleted, id)
 }
 
-func markTutorialCompleted(name string) {
+func markTutorialCompleted(id string) {
 	conf := config.Get()
-	if tutorialCompleted(conf, name) {
+	if tutorialCompleted(conf, id) {
 		return
 	}
 
-	conf.TutorialsCompleted = append(conf.TutorialsCompleted, name)
+	conf.TutorialsCompleted = append(conf.TutorialsCompleted, id)
 	err := config.Save()
 	if err != nil {
 		log.Printf("tutorial: failed to save completion state: %v", err)

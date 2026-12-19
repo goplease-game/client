@@ -3,7 +3,7 @@ package scenario
 import "github.com/goplease-game/game-server/party"
 
 // YouWin ...
-const YouWin = "You win"
+const YouWin ID = "you_win"
 
 func init() {
 	addScenario(YouWin, youWinScenario)
@@ -11,6 +11,7 @@ func init() {
 
 func youWinScenario(p1 party.Party) *Scenario {
 	s := NewSimpleScenario(p1)
+	s.Title = "You win"
 	s.Description = "Your whole party against Silver on 1 HP: a quick way to the victory screen."
 
 	s.placeUnitAt(s.P1, BasID, 0, 0)

@@ -38,8 +38,8 @@ func TestExpandTutorialKeys(t *testing.T) {
 
 func TestShowTutorial(t *testing.T) {
 	steps := []tutorial.Step{{Message: "Hi"}}
-	lesson := tutorial.Chapter{Name: "Lesson", Steps: steps}
-	briefing := tutorial.Chapter{Name: "Briefing", Steps: steps, Briefing: true}
+	lesson := tutorial.Chapter{ID: "lesson", Name: "Lesson", Steps: steps}
+	briefing := tutorial.Chapter{ID: "briefing", Name: "Briefing", Steps: steps, Briefing: true}
 
 	tests := []struct {
 		name string
@@ -49,10 +49,10 @@ func TestShowTutorial(t *testing.T) {
 	}{
 		{"lesson, new", config.Config{}, lesson, true},
 		{"lesson, tutorials skipped", config.Config{SkipTutorial: true}, lesson, false},
-		{"lesson, done", config.Config{TutorialsCompleted: []string{"Lesson"}}, lesson, false},
+		{"lesson, done", config.Config{TutorialsCompleted: []string{"lesson"}}, lesson, false},
 		{"briefing, not won", config.Config{}, briefing, true},
 		{"briefing, tutorials skipped", config.Config{SkipTutorial: true}, briefing, true},
-		{"briefing, won", config.Config{TutorialsCompleted: []string{"Briefing"}}, briefing, false},
+		{"briefing, won", config.Config{TutorialsCompleted: []string{"briefing"}}, briefing, false},
 		{"no steps", config.Config{}, tutorial.Chapter{Name: "Empty", Briefing: true}, false},
 	}
 	for _, tt := range tests {

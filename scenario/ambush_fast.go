@@ -6,9 +6,9 @@ import (
 	"github.com/goplease-game/game-server/party"
 )
 
-// AmbushFast is a quicker take on Ambush!, under a name of its own: a
-// scenario registered under a taken name replaces the one there.
-const AmbushFast = "Ambush! (fast)"
+// AmbushFast is a quicker take on Ambush!, under an ID of its own. It shares
+// the briefing of Ambush!, so a win in either counts for both.
+const AmbushFast ID = "ambush_fast"
 
 func init() {
 	addScenario(AmbushFast, ambushFast)
@@ -17,6 +17,7 @@ func init() {
 func ambushFast(party.Party) *Scenario {
 	s := NewSimpleScenario(party.Party{})
 	s.P2.Units = nil // the bot's default party: the scenario brings its own
+	s.Title = "Ambush! (fast)"
 	s.Description = "Ambush! against a single 1 HP brute, with double movement: a quick way to its end screen."
 	s.OwnHeroes = true
 	s.LoseOnFirstDeath = true

@@ -19,7 +19,7 @@ import (
 // Equalize and Purify, and July blocking the bandit; lines without Heal or
 // without Equalize hold out too. An archer with ATK 3 left too little HP to
 // spare for any line to be found.
-const HangInThere = "Hang In There"
+const HangInThere ID = "hang_in_there"
 
 // hangInThereRounds is how long the party must hold out.
 const hangInThereRounds = 5
@@ -32,6 +32,7 @@ func init() {
 // player's party. They act in the order July, Bas, Fletch.
 func hangInThere(party.Party) *Scenario {
 	s := NewSimpleScenario(party.Party{})
+	s.Title = hangInThereIntro.Name
 	s.Description = "Fletch can't walk, and Bas won't leave her. Help is five rounds away."
 	s.P2.Units = nil // the bot's default party: the scenario brings its own
 	s.OwnHeroes = true
@@ -96,7 +97,8 @@ func hangInThere(party.Party) *Scenario {
 
 // hangInThereIntro states the goal without telling the way.
 var hangInThereIntro = tutorial.Chapter{
-	Name:     HangInThere,
+	ID:       string(HangInThere),
+	Name:     "Hang In There",
 	Briefing: true,
 	Objectives: []tutorial.Objective{
 		{Text: "Hold out for 5 rounds"},

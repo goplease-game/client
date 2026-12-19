@@ -5,6 +5,7 @@ import (
 	_ "embed"
 	"fmt"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 
@@ -70,7 +71,8 @@ type Config struct {
 	// SkipTutorial disables tutorial overlays for new practice/scenario games.
 	SkipTutorial bool `yaml:"skip_tutorial"`
 
-	// TutorialsCompleted stores completed tutorial chapter names.
+	// TutorialsCompleted stores the IDs of completed tutorial chapters, the
+	// briefings of the challenges won included.
 	TutorialsCompleted []string `yaml:"tutorials_completed"`
 
 	// ActiveMatch is the online match the player is in, kept so they can
@@ -226,6 +228,41 @@ func normalizeConfig(conf *Config) {
 
 	conf.GameServer = defConf.GameServer
 	conf.ContentServer = defConf.ContentServer
+
+	conf.TutorialsCompleted = migrateTutorials(conf.TutorialsCompleted)
+}
+
+// legacyTutorialIDs maps the names tutorial chapters were saved under before
+// they had IDs to those IDs. Chapters added since are never saved by name,
+// so the list does not grow.
+var legacyTutorialIDs = map[string]string{
+	"Get to know the Basics":  "basics",
+	"Ambush!":                 "ambush",
+	"Arrow to the Knee":       "arrow_to_the_knee",
+	"Ashes to Ashes":          "ashes_to_ashes",
+	"Back in a Blink":         "back_in_a_blink",
+	"Boxed In":                "boxed_in",
+	"Cornered":                "cornered",
+	"Eye of the Storm":        "eye_of_the_storm",
+	"Hang In There":           "hang_in_there",
+	"Knives in the Dark":      "knives_in_the_dark",
+	"A Rock and a Hard Place": "rock_and_a_hard_place",
+}
+
+// migrateTutorials returns the completed chapters with those saved by name
+// turned into IDs, each listed once, so players keep their progress.
+func migrateTutorials(completed []string) []string {
+	ids := make([]string, 0, len(completed))
+	for _, id := range completed {
+		if newID, ok := legacyTutorialIDs[id]; ok {
+			id = newID
+		}
+		if !slices.Contains(ids, id) {
+			ids = append(ids, id)
+		}
+	}
+
+	return ids
 }
 
 // parseResolution parses a resolution string in "WIDTHxHEIGHT" format (e.g.

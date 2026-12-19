@@ -16,7 +16,7 @@ import (
 //
 // Tuned in simulation against the bot: of some 4,000 first rounds only
 // these win, and the second round is as forced.
-const KnivesInTheDark = "Knives in the Dark"
+const KnivesInTheDark ID = "knives_in_the_dark"
 
 func init() {
 	addScenario(KnivesInTheDark, knivesInTheDark)
@@ -27,6 +27,7 @@ func init() {
 // Aldric, Tobin, so the first move is the wounded archer's.
 func knivesInTheDark(party.Party) *Scenario {
 	s := NewSimpleScenario(party.Party{})
+	s.Title = knivesInTheDarkIntro.Name
 	s.Description = "Your wounded cannot take another blow, and the assassins know it."
 	s.P2.Units = nil // the bot's default party: the scenario brings its own
 	s.OwnHeroes = true
@@ -101,7 +102,8 @@ func knivesInTheDark(party.Party) *Scenario {
 // knivesInTheDarkIntro states the goal and hints at the way, without
 // telling it.
 var knivesInTheDarkIntro = tutorial.Chapter{
-	Name:     KnivesInTheDark,
+	ID:       string(KnivesInTheDark),
+	Name:     "Knives in the Dark",
 	Briefing: true,
 	Objectives: []tutorial.Objective{
 		{Text: "Kill all enemies"},

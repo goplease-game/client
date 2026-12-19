@@ -2,8 +2,8 @@ package scenario
 
 import "github.com/goplease-game/game-server/party"
 
-// Graveyard defines the name of the scenario with corpses of both sides on the board.
-const Graveyard = "Graveyard"
+// Graveyard is the scenario with corpses of both sides on the board.
+const Graveyard ID = "graveyard"
 
 // init registers the "Graveyard" scenario in the global Scenarios map.
 func init() {
@@ -14,6 +14,7 @@ func init() {
 // at the start of round 1) and three living units with 1 HP each.
 func graveyard(p1 party.Party) *Scenario {
 	s := NewSimpleScenario(p1)
+	s.Title = "Graveyard"
 	s.Description = "Test corpses mechanics"
 
 	// Player 1 (top)

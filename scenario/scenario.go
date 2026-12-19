@@ -17,17 +17,17 @@ import (
 // The challenges have a screen of their own.
 const Default = ClassicFairArena
 
-// Scenarios maps scenario names to their respective initialization functions.
-var Scenarios = map[Name]func(p1 party.Party) *Scenario{}
+// Scenarios maps scenario IDs to their respective initialization functions.
+var Scenarios = map[ID]func(p1 party.Party) *Scenario{}
 
-// addScenario registers a new scenario factory function under the given name.
+// addScenario registers a new scenario factory function under the given ID.
 // The factory gets the party the player plays.
-func addScenario(name Name, scenario func(p1 party.Party) *Scenario) {
-	// A second scenario under a taken name would silently replace the first.
-	if _, taken := Scenarios[name]; taken {
-		panic(fmt.Sprintf("scenario %q is registered twice", name))
+func addScenario(id ID, scenario func(p1 party.Party) *Scenario) {
+	// A second scenario under a taken ID would silently replace the first.
+	if _, taken := Scenarios[id]; taken {
+		panic(fmt.Sprintf("scenario %q is registered twice", id))
 	}
-	Scenarios[name] = scenario
+	Scenarios[id] = scenario
 }
 
 // Unit template IDs used to identify specific units within scenarios.
@@ -40,13 +40,15 @@ const (
 	JulyID   = 6
 )
 
-// Name defines a unique string identifier for a scenario configuration.
-type Name string
+// ID identifies a scenario in the code and in the player's config, which
+// remembers the challenges won. The player never sees it, see
+// Scenario.Title; changing one loses the players' progress.
+type ID string
 
-// Load returns a new Scenario instance for the given name, with the heroes
-// of p1 for the player. Panics if name is not registered in Scenarios.
-func Load(name Name, p1 party.Party) *Scenario {
-	return Scenarios[name](p1)
+// Load returns a new Scenario instance for the given ID, with the heroes
+// of p1 for the player. Panics if id is not registered in Scenarios.
+func Load(id ID, p1 party.Party) *Scenario {
+	return Scenarios[id](p1)
 }
 
 // Scenario holds the pre-configured initial state of a game arena,
@@ -70,7 +72,9 @@ type Scenario struct {
 	// OwnHeroes is set when the scenario fields heroes of its own, made for it,
 	// instead of the player's party: a puzzle needs exactly its abilities.
 	OwnHeroes bool
-	// Description tells in a line what the scenario is about, under its name
+	// Title is the scenario's name as the player sees it.
+	Title string
+	// Description tells in a line what the scenario is about, under its title
 	// on the Challenges screen.
 	Description string
 	Tutorial    tutorial.Chapter

@@ -16,7 +16,7 @@ import (
 //
 // Tuned in simulation against the bot: of some 5,500 first rounds only
 // this line wins, in three variants that differ in Bas's cell.
-const EyeOfTheStorm = "Eye of the Storm"
+const EyeOfTheStorm ID = "eye_of_the_storm"
 
 func init() {
 	addScenario(EyeOfTheStorm, eyeOfTheStorm)
@@ -26,6 +26,7 @@ func init() {
 // player's party. They act in the order Bas, Mist, Grit.
 func eyeOfTheStorm(party.Party) *Scenario {
 	s := NewSimpleScenario(party.Party{})
+	s.Title = eyeOfTheStormIntro.Name
 	s.Description = "Bandits have Mist surrounded, and her friends can't break through. For anyone but Mist, that would be the end."
 	s.P2.Units = nil // the bot's default party: the scenario brings its own
 	s.OwnHeroes = true
@@ -99,7 +100,8 @@ const (
 
 // eyeOfTheStormIntro states the goal without telling the way.
 var eyeOfTheStormIntro = tutorial.Chapter{
-	Name:     EyeOfTheStorm,
+	ID:       string(EyeOfTheStorm),
+	Name:     "Eye of the Storm",
 	Briefing: true,
 	Objectives: []tutorial.Objective{
 		{Text: "Kill all enemies"},
