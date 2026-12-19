@@ -114,6 +114,11 @@ func (s *Screen) buildAbilityCard(ab ability.Ability, slot int) (*widget.Contain
 	if key := abilityKeyForSlot(slot); key != nil {
 		card.AddChild(s.buildKeyHint(key))
 	}
+	if u != nil {
+		if dmg := abilityDamage(ab, u.CurrentAtk); dmg != "" {
+			card.AddChild(buildCardBadge(dmg, widget.AnchorLayoutPositionStart, widget.AnchorLayoutPositionStart))
+		}
+	}
 
 	switch {
 	case onCooldown:
@@ -366,15 +371,48 @@ func (s *Screen) buildDisabledOverlay(opacityOpt ...int) *widget.Container {
 	)
 }
 
-// buildKeyHint returns a small pill-shaped label showing the given key,
-// anchored to the bottom-right corner of its parent. Used as a hotkey
-// hint on ability/move cards. The semi-transparent dark background keeps
-// the text readable regardless of the card's own background color.
+// abilityDamage returns the damage ab deals when used by a unit with the
+// given ATK, such as "3", or "3/6" when it depends on the situation. It is
+// empty for an ability that deals none.
+func abilityDamage(ab ability.Ability, atk int) string {
+	if ab.DamageHint == "" {
+		return ""
+	}
+
+	amounts := strings.Split(ab.DamageHint, "/")
+	for i, amount := range amounts {
+		sum := 0
+		for term := range strings.SplitSeq(amount, "+") {
+			if term == ability.HintCurrentATK {
+				sum += atk
+				continue
+			}
+			n, err := strconv.Atoi(term)
+			if err != nil { // a hint of a form not known here is shown as it is
+				return strings.ReplaceAll(ab.DamageHint, ability.HintCurrentATK, strconv.Itoa(atk))
+			}
+			sum += n
+		}
+		amounts[i] = strconv.Itoa(sum)
+	}
+
+	return strings.Join(amounts, "/")
+}
+
+// buildKeyHint returns the hotkey hint of an ability card, in its
+// bottom-right corner.
 func (s *Screen) buildKeyHint(key *ebiten.Key) *widget.Container {
-	hintFace := ui.TextFaceBold(14)
+	return buildCardBadge(game.KeyName(key), widget.AnchorLayoutPositionEnd, widget.AnchorLayoutPositionEnd)
+}
+
+// buildCardBadge returns a small label for the corner of an ability card
+// that h and v name. The semi-transparent dark background keeps the text
+// readable regardless of the card's own background color.
+func buildCardBadge(text string, h, v widget.AnchorLayoutPosition) *widget.Container {
+	face := ui.TextFaceBold(14)
 
 	label := widget.NewText(
-		widget.TextOpts.Text(game.KeyName(key), &hintFace, colornames.White),
+		widget.TextOpts.Text(text, &face, colornames.White),
 		widget.TextOpts.WidgetOpts(
 			widget.WidgetOpts.LayoutData(widget.AnchorLayoutData{
 				HorizontalPosition: widget.AnchorLayoutPositionCenter,
@@ -392,9 +430,9 @@ func (s *Screen) buildKeyHint(key *ebiten.Key) *widget.Container {
 		)),
 		widget.ContainerOpts.WidgetOpts(
 			widget.WidgetOpts.LayoutData(widget.AnchorLayoutData{
-				HorizontalPosition: widget.AnchorLayoutPositionEnd,
-				VerticalPosition:   widget.AnchorLayoutPositionEnd,
-				Padding:            &widget.Insets{Right: 2, Bottom: 2},
+				HorizontalPosition: h,
+				VerticalPosition:   v,
+				Padding:            widget.NewInsetsSimple(2),
 			}),
 		),
 	)
