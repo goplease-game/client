@@ -125,6 +125,7 @@ type Screen struct {
 	selectedUnitID    string        // unit currently selected for movement; empty means none
 	reachableCells    []ds.HexCoord // precomputed reachable positions for selectedUnitID
 	moveHoverCell     *ds.HexCoord  // reachable cell under the cursor, nil when none
+	moveHoverPath     []ds.HexCoord // the way the unit would go to moveHoverCell
 	unitMoveAnimQueue [][]unitMoveAnimAction
 
 	activeFxAnims []*ActiveFxAnim
@@ -545,6 +546,9 @@ func (s *Screen) setupUI() {
 		PostRenderHook: func(screen *ebiten.Image) {
 			vacated := s.vacatedCells()
 			s.drawBoard(screen, vacated)
+
+			// the way to the cell the unit would move to, under the portraits.
+			s.drawMoveHoverPath(screen)
 
 			// unit portraits — sorted for deterministic overlap at hex borders.
 			for _, cell := range s.sortedCells {

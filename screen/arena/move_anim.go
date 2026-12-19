@@ -11,7 +11,10 @@ import (
 	"github.com/hajimehoshi/ebiten/v2"
 )
 
-const moveDuration = 30 // frames
+const (
+	moveDuration   = 30 // frames a move takes, a longer walk aside
+	walkStepFrames = 15 // frames per cell of a walk too long for moveDuration
+)
 
 // moveUnitAnim creates a movement action using the unit's current position as the starting point.
 // Note: This function only constructs the action object; it does NOT play the animation.
@@ -30,6 +33,14 @@ func (s *Screen) moveUnitAnim(u *ds.Unit, to ds.HexCoord) unitMoveAnimAction {
 		from:   from,
 		to:     to,
 	}
+}
+
+// walkUnitAnim is moveUnitAnim for a unit that walks to the cell on its own
+// feet: it goes cell by cell along the shortest path, around other units.
+func (s *Screen) walkUnitAnim(u *ds.Unit, to ds.HexCoord) unitMoveAnimAction {
+	act := s.moveUnitAnim(u, to)
+	act.walks = true
+	return act
 }
 
 // queuedPos returns where u stands once the moves already queued for it
@@ -54,6 +65,7 @@ type unitMoveAnimAction struct {
 	unitID string
 	from   ds.HexCoord
 	to     ds.HexCoord
+	walks  bool // follows the path, see walkUnitAnim
 }
 
 // unitMoveAnim holds the state of an in-progress unit movement animation.
@@ -63,6 +75,10 @@ type unitMoveAnim struct {
 	toPx    image.Point
 	tick    int
 	useLift bool
+
+	// pathPx are the centres of the cells a walking unit goes through, both
+	// ends included; empty for a unit that moves straight.
+	pathPx []image.Point
 }
 
 // newMoveAnim creates a unitMoveAnim and decides whether to use the lift arc.
@@ -79,19 +95,24 @@ func newMoveAnim(img *ebiten.Image, fromPx, toPx image.Point) *unitMoveAnim {
 // active reports whether the animation is still in progress.
 // Safe to call on a nil receiver.
 func (a *unitMoveAnim) active() bool {
-	return a != nil && a.tick <= moveDuration
+	return a != nil && a.tick <= a.duration()
 }
 
-// update advances the animation frame, capping it at moveDuration + 1.
+// duration returns how many frames the move takes.
+func (a *unitMoveAnim) duration() int {
+	return max(moveDuration, (len(a.pathPx)-1)*walkStepFrames)
+}
+
+// update advances the animation frame, capping it at duration + 1.
 func (a *unitMoveAnim) update() {
-	if a.tick <= moveDuration {
+	if a.tick <= a.duration() {
 		a.tick++
 	}
 }
 
 // isDone checks if the animation has safely completed its full duration cycle.
 func (a *unitMoveAnim) isDone() bool {
-	return a.tick > moveDuration
+	return a.tick > a.duration()
 }
 
 // playingMoves returns the moves on screen now, nil if there are none.
@@ -156,6 +177,17 @@ func (s *Screen) drawMoveAnims(screen *ebiten.Image) {
 	}
 }
 
+// layOutWalks finds the paths of the walking units of group, which is about
+// to play. Not earlier: the moves queued before it are on the board only
+// now. A unit with no path to its cell moves straight.
+func (s *Screen) layOutWalks(group []unitMoveAnimAction) {
+	for _, action := range group {
+		if action.walks {
+			action.anim.pathPx = s.cellCentresPx(s.board.Path(action.from, action.to))
+		}
+	}
+}
+
 func (s *Screen) updateMoveAnimations() {
 	if len(s.unitMoveAnimQueue) == 0 {
 		return
@@ -166,6 +198,7 @@ func (s *Screen) updateMoveAnimations() {
 
 	if len(currentGroup) > 0 && currentGroup[0].anim.tick == 0 {
 		sfx.Play(moveSound)
+		s.layOutWalks(currentGroup)
 	}
 
 	for i := range currentGroup {
@@ -304,10 +337,19 @@ const (
 //  3. Land   (travelEnd → 1):       descend onto destination, no X movement.
 //
 // When useLift is false (diagonal/vertical move), simple ease-in-out on both axes.
+// A walking unit eases in and out of its whole path, see pathPx.
 func (a *unitMoveAnim) currentCentre() (cx, cy float64) {
-	t := float64(a.tick) / float64(moveDuration)
+	t := float64(a.tick) / float64(a.duration())
 	if t > 1.0 {
 		t = 1.0
+	}
+
+	if steps := len(a.pathPx) - 1; steps > 0 {
+		walked := easeInOut(t) * float64(steps)
+		i := min(int(walked), steps-1)
+		part := walked - float64(i)
+		p, q := a.pathPx[i], a.pathPx[i+1]
+		return float64(p.X) + float64(q.X-p.X)*part, float64(p.Y) + float64(q.Y-p.Y)*part
 	}
 
 	fx, fy := float64(a.fromPx.X), float64(a.fromPx.Y)
@@ -342,6 +384,15 @@ func (a *unitMoveAnim) currentCentre() (cx, cy float64) {
 // easeInOut applies a smooth cubic ease-in-out curve to t in [0, 1].
 func easeInOut(t float64) float64 {
 	return t * t * (3 - 2*t)
+}
+
+// cellCentresPx returns cellCentrePx of each of coords.
+func (s *Screen) cellCentresPx(coords []ds.HexCoord) []image.Point {
+	centres := make([]image.Point, len(coords))
+	for i, coord := range coords {
+		centres[i] = s.cellCentrePx(coord)
+	}
+	return centres
 }
 
 // cellCentrePx returns the screen pixel centre of the hex cell at coord.

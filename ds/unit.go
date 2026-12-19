@@ -120,21 +120,11 @@ func (u *Unit) ReachableCells(board Board) []HexCoord {
 	queue := []node{{u.Pos, 0}}
 	result := make([]HexCoord, 0)
 
-	dirs := []HexCoord{
-		{+1, 0}, {+1, -1}, {0, -1},
-		{-1, 0}, {-1, +1}, {0, +1},
-	}
-
 	for len(queue) > 0 {
 		cur := queue[0]
 		queue = queue[1:]
 
-		for _, d := range dirs {
-			next := HexCoord{
-				Q: cur.pos.Q + d.Q,
-				R: cur.pos.R + d.R,
-			}
-
+		for _, next := range cur.pos.Neighbors() {
 			cell, ok := board.Cells[next]
 			if !ok {
 				continue

@@ -265,7 +265,7 @@ func (s *Screen) handleUnitMoved(data json.RawMessage) {
 		w.RemoveChildren()
 	}
 
-	s.addMoveAnim(s.moveUnitAnim(u, to))
+	s.addMoveAnim(s.walkUnitAnim(u, to))
 }
 
 // handleApplyState processes a batch of atomic state mutations from the server.

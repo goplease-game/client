@@ -1,10 +1,14 @@
 package arena
 
 import (
+	"image"
+	"image/color"
+
 	"github.com/goplease-game/client/asset"
 	"github.com/goplease-game/client/ds"
 	"github.com/goplease-game/client/ui"
 	"github.com/hajimehoshi/ebiten/v2"
+	"github.com/hajimehoshi/ebiten/v2/vector"
 )
 
 // moveHoverIconSize is the size of the Move icon drawn on the hovered cell,
@@ -41,6 +45,10 @@ func (s *Screen) updateMoveHover() {
 
 	s.moveHoverCell = hovered
 	if hovered != nil {
+		s.moveHoverPath = nil
+		if u := s.unitByID(s.selectedUnitID); u != nil {
+			s.moveHoverPath = s.board.Path(u.Pos, *hovered)
+		}
 		if w := s.boardCellWidgets[*hovered]; w != nil {
 			w.SetColor(moveButtonActiveBgColor)
 		}
@@ -54,6 +62,46 @@ const moveCellIconAlpha = 0.1
 // moveHoverIconAlpha is how faint the walking man is on the hovered cell:
 // plainer than the still icons around it, but not loud.
 const moveHoverIconAlpha = 0.45
+
+// movePathWidth is the width of the line along the way the unit would go.
+const movePathWidth = 6
+
+// movePathColor is the color of that line.
+var movePathColor = color.NRGBA{R: 0xFF, G: 0xFF, B: 0xFF, A: 0xB0}
+
+// drawMoveHoverPath draws a line along the way the selected unit would go to
+// the hovered cell, from the edge of the unit's cell to the edge of that one,
+// where the walking man is. No-op when no such cell is hovered, or when it is
+// next to the unit: the two edges are one then.
+func (s *Screen) drawMoveHoverPath(screen *ebiten.Image) {
+	if s.selectedUnitID == "" || s.moveHoverCell == nil || len(s.moveHoverPath) < 3 {
+		return
+	}
+
+	centres := s.cellCentresPx(s.moveHoverPath)
+	last := len(centres) - 1
+	var path vector.Path
+	path.MoveTo(midpoint(centres[0], centres[1]))
+	for _, c := range centres[1:last] {
+		path.LineTo(float32(c.X), float32(c.Y))
+	}
+	path.LineTo(midpoint(centres[last-1], centres[last]))
+
+	var opts vector.DrawPathOptions
+	opts.AntiAlias = true
+	opts.ColorScale.ScaleWithColor(movePathColor)
+	vector.StrokePath(screen, &path, &vector.StrokeOptions{
+		Width:    movePathWidth,
+		LineCap:  vector.LineCapRound,
+		LineJoin: vector.LineJoinRound,
+	}, &opts)
+}
+
+// midpoint returns the point halfway between a and b: for the centres of two
+// neighbouring cells, the middle of the edge they share.
+func midpoint(a, b image.Point) (x, y float32) {
+	return float32(a.X+b.X) / 2, float32(a.Y+b.Y) / 2
+}
 
 // drawMoveHoverIcon draws the Move icons on the cells the selected unit can
 // move to: a faint still one on each, and the walking man, the icon in

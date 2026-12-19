@@ -78,7 +78,7 @@ func (s *Screen) onReachableCellClicked(to ds.HexCoord) {
 		w.RemoveChildren()
 	}
 
-	s.addMoveAnim(s.moveUnitAnim(u, to))
+	s.addMoveAnim(s.walkUnitAnim(u, to))
 
 	// Notify the server immediately — it does not need to wait for the animation.
 	s.server.Send(ws.OutMessage{
