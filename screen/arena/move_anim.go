@@ -250,12 +250,16 @@ func (s *Screen) updateMoveAnimations() {
 		}
 
 		// First pass: clear all "from" cells that are not a destination for another unit.
+		// Those that are, as when two units swap, only lose the mover's pulse.
 		for i, action := range currentGroup {
-			if toPositions[action.from] || !left[i] {
+			if !left[i] {
 				continue
 			}
 			if fromW := s.boardCellWidgets[action.from]; fromW != nil {
 				s.removePulseWidget(fromW)
+				if toPositions[action.from] {
+					continue
+				}
 				fromW.SetColor(boardCellBgColor)
 				fromW.RemoveChildren()
 			}
