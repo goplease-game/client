@@ -129,6 +129,10 @@ type Screen struct {
 	unitMoveAnimQueue [][]unitMoveAnimAction
 
 	activeFxAnims []*ActiveFxAnim
+
+	// teleporting holds the IDs of the units seen on the cell they are
+	// teleporting from, see playShadowStepFx.
+	teleporting map[string]bool
 	// delayedActions holds pending actions scheduled to run after a fixed number of frames.
 	delayedActions []delayedAction
 

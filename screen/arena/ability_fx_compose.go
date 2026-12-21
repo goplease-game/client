@@ -112,8 +112,19 @@ func (s *Screen) abilityFxComposer(abFx AbilityFx, abilityID ability.ID, unit *d
 }
 
 // playShadowStepFx plays the Shadow Step teleport sequence: fade out at
-// the origin, move the unit, then fade in at the target.
+// the origin, move the unit, then fade in at the target. A unit still
+// walking teleports once it has arrived.
 func playShadowStepFx(s *Screen, unit *ds.Unit, target ds.HexCoord, onDone func()) {
+	if s.teleporting == nil {
+		s.teleporting = map[string]bool{}
+	}
+	s.teleporting[unit.ID] = true
+
+	s.afterMoves(unit, func() { s.teleport(unit, target, onDone) })
+}
+
+// teleport is playShadowStepFx for a unit that stands still.
+func (s *Screen) teleport(unit *ds.Unit, target ds.HexCoord, onDone func()) {
 	unitImg := unitImage(unit, unitIconSize)
 
 	s.clearAbilityHighlight()
@@ -133,7 +144,7 @@ func playShadowStepFx(s *Screen, unit *ds.Unit, target ds.HexCoord, onDone func(
 			// redraws the caster's card there.
 			s.hideUnitOnBoard(unit)
 			s.moveUnit(unit, target)
-			unit.Pos = target
+			delete(s.teleporting, unit.ID)
 			sfx.Play("teleport_in.ogg")
 
 			s.activeFxAnims = append(s.activeFxAnims, &ActiveFxAnim{

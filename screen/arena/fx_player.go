@@ -244,16 +244,18 @@ type delayedAction struct {
 	fn     func()
 }
 
-// updateDelayedActions advances all pending delayed actions.
+// updateDelayedActions advances all pending delayed actions. An action may
+// schedule another one.
 func (s *Screen) updateDelayedActions() {
-	alive := s.delayedActions[:0]
-	for _, a := range s.delayedActions {
+	current := s.delayedActions
+	s.delayedActions = nil
+
+	for _, a := range current {
 		a.frames--
 		if a.frames <= 0 {
 			a.fn()
 		} else {
-			alive = append(alive, a)
+			s.delayedActions = append(s.delayedActions, a)
 		}
 	}
-	s.delayedActions = alive
 }
