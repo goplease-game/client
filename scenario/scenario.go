@@ -89,6 +89,9 @@ type Scenario struct {
 	EndScreen *ds.EndScreen
 	// Endless makes the match an endless run, see Endless.
 	Endless bool
+	// OpenBoard is set when the board is a whole dungeon level, see
+	// ds.GameSnapshot.OpenBoard.
+	OpenBoard bool
 }
 
 // NewSimpleScenario initializes and returns a Scenario with two players and

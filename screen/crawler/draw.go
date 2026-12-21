@@ -54,6 +54,7 @@ var (
 	hoverColor  = color.NRGBA{R: 255, G: 255, B: 255, A: 40}
 	pathColor   = ui.RGBFromHex("f5df4d")
 	heroBg      = ui.SubtleGreenColor
+	foeBg       = ui.RGBFromHex("e08a7a")
 	textColor   = ui.RGBFromHex("e3e9ef")
 	hintColor   = ui.RGBFromHex("8a9bab")
 	bannerColor = ui.RGBFromHex("f5df4d")
@@ -259,7 +260,7 @@ func (s *Screen) drawLevel(screen *ebiten.Image) {
 		s.drawStairs(screen, l.Exit, a, s.reveal.lightness(l.Exit))
 	}
 
-	if s.hoverOK && s.menu == nil && s.run.CanWalkTo(s.hover) {
+	if s.hoverOK && s.menu == nil && !s.underArena && s.run.CanWalkTo(s.hover) {
 		var p vector.Path
 		cx, cy := s.cellScreen(s.hover)
 		appendHex(&p, cx, cy)
@@ -267,12 +268,15 @@ func (s *Screen) drawLevel(screen *ebiten.Image) {
 	}
 
 	// The walk under way is drawn solid; the one the cursor would start,
-	// faint.
-	s.drawPath(screen, s.hoverPath, 90) //nolint:mnd
-	for i := range s.run.Heroes() {
-		s.drawPath(screen, s.run.Path(i), 230) //nolint:mnd
+	// faint. In battle there is no walk: the arena shows the moves.
+	if !s.run.Fighting() {
+		s.drawPath(screen, s.hoverPath, 90) //nolint:mnd
+		for i := range s.run.Heroes() {
+			s.drawPath(screen, s.run.Path(i), 230) //nolint:mnd
+		}
 	}
 
+	s.drawFoes(screen)
 	s.drawHeroes(screen)
 }
 
@@ -400,25 +404,65 @@ func (s *Screen) drawPath(screen *ebiten.Image, path []ds.HexCoord, alpha uint8)
 	}
 }
 
+// drawFoes draws the foes the party sees, each a portrait on a red disc,
+// coming out of the dark as their cell lights up.
+func (s *Screen) drawFoes(screen *ebiten.Image) {
+	facing, fighting := s.run.Facing()
+	for _, p := range s.run.Packs() {
+		// Under the arena, the pack it fights is the arena's to draw.
+		if s.underArena && fighting && p.Room == facing.Room && p.Enemies[0] == facing.Enemies[0] {
+			continue
+		}
+		for _, e := range p.Enemies {
+			a := s.reveal.alpha(e.Cell) * s.reveal.lightness(e.Cell)
+			if a == 0 {
+				continue
+			}
+			f, _ := dungeon.FoeByID(e.Foe)
+			cx, cy := s.cellScreen(e.Cell)
+			drawToken(screen, cx, cy, f.Portrait, foeBg, a)
+		}
+	}
+}
+
 // drawHeroes draws each hero's portrait on a disc where they stand.
 func (s *Screen) drawHeroes(screen *ebiten.Image) {
 	for i := range s.run.Heroes() {
+		// Under the arena, the heroes who fight are the arena's to draw.
+		if s.underArena && i < len(s.fought) && s.fought[i] {
+			continue
+		}
 		s.drawHero(screen, i)
 	}
 }
 
+// drawHero draws hero i where they stand, with their HP under them while
+// they are hurt; a fallen hero is a grey shade of themselves.
 func (s *Screen) drawHero(screen *ebiten.Image, i int) {
 	cx, cy := s.toScreen(world(s.run.HeroPos(i)))
-	vector.FillCircle(screen, float32(cx), float32(cy), portraitSize/2+4, heroBg, true) //nolint:mnd
-
-	var portrait string
-	if i < len(s.portraits) {
-		portrait = s.portraits[i]
+	st := s.run.Stats(i)
+	if st.HP <= 0 {
+		drawToken(screen, cx, cy, s.portrait(i), fallenBg, 0.45) //nolint:mnd
+		return
 	}
+	drawToken(screen, cx, cy, s.portrait(i), heroBg, 1)
+	if st.HP < st.MaxHP {
+		drawHPBar(screen, cx, cy+portraitSize/2+6, st.HP, st.MaxHP, hpColor(st.HP, st.MaxHP)) //nolint:mnd
+	}
+}
+
+// drawToken draws portrait on a disc of color bg at (cx, cy),
+// alpha opaque.
+func drawToken(screen *ebiten.Image, cx, cy float64, portrait string, bg color.Color, alpha float64) {
+	disc := color.NRGBAModel.Convert(bg).(color.NRGBA) //nolint:forcetypeassert // NRGBAModel converts to NRGBA
+	disc.A = uint8(float64(disc.A) * alpha)
+	vector.FillCircle(screen, float32(cx), float32(cy), portraitSize/2+4, disc, true) //nolint:mnd
+
 	img := ui.PortraitImage(portrait, portraitSize)
-	b := img.Bounds()
+	bounds := img.Bounds()
 	op := &ebiten.DrawImageOptions{}
-	op.GeoM.Translate(cx-float64(b.Dx())/2, cy-float64(b.Dy())/2) //nolint:mnd
+	op.GeoM.Translate(cx-float64(bounds.Dx())/2, cy-float64(bounds.Dy())/2) //nolint:mnd
+	op.ColorScale.ScaleAlpha(float32(alpha))
 	screen.DrawImage(img, op)
 }
 
@@ -427,7 +471,7 @@ func (s *Screen) drawHero(screen *ebiten.Image, i int) {
 func (s *Screen) drawHUD(screen *ebiten.Image) {
 	drawText(screen, fmt.Sprintf("Level %d / %d", s.run.Depth(), dungeon.MaxDepth),
 		ui.TextFaceBold(depthSize), hudPadding, hudPadding, textColor, 1, text.AlignStart)
-	drawText(screen, "Click to walk, hold to lead.  Right click: stop.  Esc: menu",
+	drawText(screen, "Click to walk, hold to lead.  Right click: stop.  I: gear.  Esc: menu",
 		ui.TextFace(hintSize), hudPadding, float64(s.h-hudPadding-hintSize-4), hintColor, 1, text.AlignStart) //nolint:mnd
 
 	if s.bannerT > 0 {
@@ -450,4 +494,39 @@ func drawText(dst *ebiten.Image, str string, face text.Face, x, y float64, c col
 // dimRect darkens the whole w×h screen with c, under a window.
 func dimRect(dst *ebiten.Image, w, h int, c color.Color) {
 	vector.FillRect(dst, 0, 0, float32(w), float32(h), c, false)
+}
+
+// A hurt hero's HP bar is hpBarW by hpBarH pixels.
+const (
+	hpBarW = 40
+	hpBarH = 5
+)
+
+var (
+	// fallenBg is the disc of a fallen hero, a grey shade.
+	fallenBg    = ui.RGBFromHex("6b6b6b")
+	hpHeroColor = ui.RGBFromHex("7ccf6a")
+	// hpHurtColor is the bar half spent, hpLowColor all but spent.
+	hpHurtColor = ui.RGBFromHex("f0a030")
+	hpLowColor  = ui.RGBFromHex("e04848")
+	hpBarBg     = color.NRGBA{A: 170} //nolint:mnd
+)
+
+// drawHPBar draws a bar centered on cx with its top at y, full as hp is of
+// maxHP.
+func drawHPBar(screen *ebiten.Image, cx, y float64, hp, maxHP int, c color.Color) {
+	x := float32(cx) - hpBarW/2
+	vector.FillRect(screen, x-1, float32(y)-1, hpBarW+2, hpBarH+2, hpBarBg, false) //nolint:mnd
+	vector.FillRect(screen, x, float32(y), hpBarW*float32(hp)/float32(max(maxHP, 1)), hpBarH, c, false)
+}
+
+// hpColor is the colour of a hero's HP bar with hp of maxHP left: green
+// when full, through orange at half, to red as it runs out.
+func hpColor(hp, maxHP int) color.Color {
+	f := float64(hp) / float64(max(maxHP, 1))
+	if f >= 0.5 { //nolint:mnd
+		return ui.LerpColor(hpHurtColor, hpHeroColor, (f-0.5)*2) //nolint:mnd
+	}
+
+	return ui.LerpColor(hpLowColor, hpHurtColor, max(f, 0)*2) //nolint:mnd
 }

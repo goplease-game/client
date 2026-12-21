@@ -21,14 +21,24 @@ import (
 const (
 	boardShadowOffsetX = 18
 	boardShadowOffsetY = 14
+	// roundBoardCells is how many cells the arena's round board has, the
+	// one the shadow is drawn for.
+	roundBoardCells = 61
 )
 
 // createBoardContainer builds the widget.Container that holds all hex cell
 // widgets. It also populates boardCellWidgets and sortedCells.
 func (s *Screen) createBoardContainer() *widget.Container {
 	// Outer container stretches to fill the space between header and footer.
+	// It centers the board, or on an open board shows it where the camera
+	// looks.
+	var layout widget.Layouter = widget.NewAnchorLayout()
+	if s.snapshot.OpenBoard {
+		s.cam = &boardCam{}
+		layout = &boardCamLayout{s: s}
+	}
 	container := widget.NewContainer(
-		widget.ContainerOpts.Layout(widget.NewAnchorLayout()),
+		widget.ContainerOpts.Layout(layout),
 		widget.ContainerOpts.WidgetOpts(
 			widget.WidgetOpts.LayoutData(widget.AnchorLayoutData{
 				StretchHorizontal: true,
@@ -200,6 +210,10 @@ func (s *Screen) onCellClicked(coord ds.HexCoord) {
 // one DrawImage call each instead of per-cell rendering every frame.
 // The vacated cells are drawn empty, whatever their color is.
 func (s *Screen) drawBoard(screen *ebiten.Image, vacated map[ds.HexCoord]bool) {
+	if s.cam != nil {
+		s.drawOpenBoard(screen, vacated)
+		return
+	}
 	for coord, cell := range s.boardCellWidgets {
 		if vacated[coord] {
 			cell.RenderFillColor(screen, boardCellBgColor)
@@ -210,6 +224,11 @@ func (s *Screen) drawBoard(screen *ebiten.Image, vacated map[ds.HexCoord]bool) {
 
 	s.renderGrid(screen)
 
+	// The shadow is the round board's: a board of another shape, as a
+	// dungeon room, goes without.
+	if len(s.boardCellWidgets) != roundBoardCells {
+		return
+	}
 	boardRect := s.boardWidgetRef.GetWidget().Rect
 	op := &ebiten.DrawImageOptions{}
 	op.GeoM.Translate(
@@ -218,4 +237,36 @@ func (s *Screen) drawBoard(screen *ebiten.Image, vacated map[ds.HexCoord]bool) {
 	)
 
 	screen.DrawImage(asset.Image("board-shadow.png"), op)
+}
+
+// boardOrigin returns where on screen the middle of the board's cell 0:0
+// is, as the cells are laid out; ok is false before they are.
+func (s *Screen) boardOrigin() (x, y float64, ok bool) {
+	// An open board is where the camera says, this very frame: its cells
+	// may be laid out there only when the UI draws.
+	if s.cam != nil {
+		return s.camOrigin()
+	}
+	for coord, cell := range s.boardCellWidgets {
+		r := cell.GetWidget().Rect
+		if r.Empty() {
+			return 0, 0, false
+		}
+		w := math.Round(math.Sqrt(3) * ui.HexRadius)
+		h := math.Round(2 * ui.HexRadius)
+		cx := float64(r.Min.X) + w/2
+		cy := float64(r.Min.Y) + h/2
+
+		return cx - w*(float64(coord.Q)+float64(coord.R)/2), cy - h*3/4*float64(coord.R), true //nolint:mnd
+	}
+
+	return 0, 0, false
+}
+
+// BoardMiddle returns where on a screen w by h pixels the arena puts the
+// middle of its board: halfway across, and halfway down the room between
+// its top bar and its bottom ones.
+func BoardMiddle(w, h int) (x, y float64) {
+	top, bottom := float64(headerH), float64(h-footerH-statusH)
+	return float64(w) / 2, (top + bottom) / 2 //nolint:mnd
 }

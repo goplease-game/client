@@ -192,6 +192,36 @@ type Screen struct {
 	// player started there: the game menu then offers to go back to it. nil
 	// in any other game.
 	OnChallengesScreen func() game.Screen
+	// OnContinueScreen returns where a battle won goes on: a battle of an
+	// adventure, which goes back to it at once, with no results to show.
+	// nil in any other game. RestartText then names Play Again, for a
+	// battle lost.
+	OnContinueScreen func() game.Screen
+	RestartText      string
+	// VictoryMusic, if set, is the music file played as a battle of an
+	// adventure is won.
+	VictoryMusic string
+	// Backdrop, if set, draws what the board lies on in place of the
+	// arena's backdrop and motes: the dungeon a battle of an adventure is
+	// fought in. (x, y) is where on screen the middle of the board's cell
+	// 0:0 is, whether the board has that cell or not.
+	Backdrop func(screen *ebiten.Image, x, y float64)
+
+	// CellShown, if set, tells whether cell c of an open board is in sight:
+	// the arena draws nothing on a cell out of it, as nothing is seen in the
+	// dark of a dungeon.
+	CellShown func(c ds.HexCoord) bool
+	// CellWalkable, if set, tells whether the player's units may walk over
+	// cell c of an open board: one the party has never seen they may not.
+	CellWalkable func(c ds.HexCoord) bool
+
+	// cam is where the camera looks over an open board; nil on any other.
+	cam *boardCam
+	// continueIn counts the ticks down to OnContinueScreen after a battle
+	// won; 0 while none is.
+	continueIn int
+	// fadeImg is where drawFading draws what fades out, to fade it as one.
+	fadeImg *ebiten.Image
 
 	// OnMatchOver runs when the match ends, however it ended. nil does nothing.
 	OnMatchOver func()
@@ -365,6 +395,8 @@ done:
 	}
 
 	s.boardMotes.Update()
+	s.updateCam()
+	s.updateContinue()
 	s.updateLeaving()
 
 	if s.exitGame {
@@ -384,9 +416,17 @@ done:
 // (drag cards, tooltips). The movement animation is drawn as the topmost layer.
 // Implements game.Screen.
 func (s *Screen) Draw(screen *ebiten.Image) {
-	s.bg.Draw(screen)
+	if s.Backdrop != nil {
+		if x, y, ok := s.boardOrigin(); ok {
+			s.Backdrop(screen, x, y)
+		}
+	} else {
+		s.bg.Draw(screen)
+	}
 	s.ui.Draw(screen)
-	s.boardMotes.Draw(screen)
+	if s.Backdrop == nil {
+		s.boardMotes.Draw(screen)
+	}
 
 	if u := s.unitByID(s.activeUnitID); u != nil {
 		if cell, ok := s.boardCellWidgets[u.Pos]; ok && !s.isMoving(u) {
@@ -406,10 +446,10 @@ func (s *Screen) Draw(screen *ebiten.Image) {
 		s.gameOverUI.Draw(screen)
 	}
 
-	s.drawActiveFxAnims(screen)
+	s.drawActiveFxAnims(s.boardLayer(screen))
 
 	// Movement animation is rendered above everything including EbitenUI windows.
-	s.drawMoveAnims(screen)
+	s.drawMoveAnims(s.boardLayer(screen))
 
 	// Send ready_to_play once after the first complete draw so the server
 	// knows the client is ready to receive game events.
@@ -437,7 +477,7 @@ func (s *Screen) Draw(screen *ebiten.Image) {
 	}
 
 	s.drawRoundBanner(screen)
-	s.drawFloatingTexts(screen)
+	s.drawFloatingTexts(s.boardLayer(screen))
 
 	for _, d := range s.pendingDrawOps {
 		screen.DrawImage(d.img, d.op)
@@ -547,7 +587,9 @@ func (s *Screen) setupUI() {
 		// PostRenderHook is called after the main container renders but before
 		// EbitenUI windows (drag card, tooltips), giving us the correct layer order:
 		// hex fills → grid → unit portraits → drop zone FX → HUD badges → FX effects.
-		PostRenderHook: func(screen *ebiten.Image) {
+		PostRenderHook: func(whole *ebiten.Image) {
+			// The board, an open one larger than its room, stays out of the bars.
+			screen := s.boardLayer(whole)
 			vacated := s.vacatedCells()
 			s.drawBoard(screen, vacated)
 
@@ -556,7 +598,7 @@ func (s *Screen) setupUI() {
 
 			// unit portraits — sorted for deterministic overlap at hex borders.
 			for _, cell := range s.sortedCells {
-				if !vacated[cell.Coord] {
+				if !vacated[cell.Coord] && !s.hidden(cell.Coord) {
 					cell.RenderUnitLayer(screen)
 				}
 			}
@@ -568,13 +610,17 @@ func (s *Screen) setupUI() {
 			s.drawMoveHoverIcon(screen)
 			// HUD badges (hp, shield, move indicator).
 			for _, cell := range s.sortedCells {
-				if !vacated[cell.Coord] {
+				if !vacated[cell.Coord] && !s.hidden(cell.Coord) {
 					cell.RenderHUDLayer(screen)
 				}
 			}
+			// the foes and the fallen fading out after a battle won.
+			s.drawFading(screen)
 			// FX (damage numbers, attack effects).
 			for _, cell := range s.sortedCells {
-				cell.RenderFXLayer(screen)
+				if !s.hidden(cell.Coord) {
+					cell.RenderFXLayer(screen)
+				}
 			}
 
 			if s.showCellCoordinates {
@@ -584,10 +630,10 @@ func (s *Screen) setupUI() {
 			// ...
 			// Dev panel rendered on top of hex layer.
 			if s.devPanelRef != nil {
-				s.devPanelRef.Render(screen)
+				s.devPanelRef.Render(whole)
 			}
 			// Timer bar — rendered above hex layers but below EbitenUI tooltips.
-			s.drawTurnTimer(screen)
+			s.drawTurnTimer(whole)
 		},
 	}
 

@@ -356,38 +356,55 @@ func (s *UnitScreen) setAttackType(t party.AttackType) {
 
 func (s *UnitScreen) renderStats() {
 	s.stats.RemoveChildren()
+	fillStats(s.stats, &s.unit, func() {
+		s.renderStats()
+		s.renderProblems()
+	})
+}
 
+// fillStats adds the stat steppers of u to c, and how many points are left
+// to spend. A click on a stepper changes u, then calls changed. A nil
+// changed shows the stats without the steppers' buttons.
+func fillStats(c *widget.Container, u *party.Unit, changed func()) {
 	steppers := column(4) //nolint:mnd
-	s.stats.AddChild(steppers)
+	c.AddChild(steppers)
 
 	// A point is free to spend only while the hero is under budget.
-	canSpend := s.unit.Weight() < 0
-	steppers.AddChild(s.stepper("heart.png", "HP", s.unit.HP, party.HPStep,
-		s.unit.HP-party.HPStep >= party.MinHP, canSpend, func(v int) { s.unit.HP = v }))
-	steppers.AddChild(s.stepper("hit.png", "ATK", s.unit.ATK, 1,
-		s.unit.ATK > party.MinATK, canSpend, func(v int) { s.unit.ATK = v }))
-	steppers.AddChild(s.stepper("walk.png", "MP", s.unit.MP, 1,
-		s.unit.MP > party.MinMP, canSpend && s.unit.MP < party.MaxMP, func(v int) { s.unit.MP = v }))
+	canSpend := changed != nil && u.Weight() < 0
+	canLower := func(ok bool) bool { return changed != nil && ok }
+	set := func(field *int) func(int) {
+		return func(v int) {
+			*field = v
+			changed()
+		}
+	}
+	steppers.AddChild(statStepper("heart.png", "HP", u.HP, party.HPStep,
+		canLower(u.HP-party.HPStep >= party.MinHP), canSpend, set(&u.HP)))
+	steppers.AddChild(statStepper("hit.png", "ATK", u.ATK, 1,
+		canLower(u.ATK > party.MinATK), canSpend, set(&u.ATK)))
+	steppers.AddChild(statStepper("walk.png", "MP", u.MP, 1,
+		canLower(u.MP > party.MinMP), canSpend && u.MP < party.MaxMP, set(&u.MP)))
 
+	if changed == nil {
+		return
+	}
 	// Nothing to say when every point is spent.
-	switch w := s.unit.Weight(); {
+	switch w := u.Weight(); {
 	case w > 0:
-		s.stats.AddChild(rosterText(fmt.Sprintf("Over budget by %d point(s): lower a stat.", w), 14, rosterErrorColor))
+		c.AddChild(rosterText(fmt.Sprintf("Over budget by %d point(s): lower a stat.", w), 14, rosterErrorColor))
 	case w < 0:
-		s.stats.AddChild(rosterText(fmt.Sprintf("Available stat points: %d", -w), 14, rosterSelectedColor))
+		c.AddChild(rosterText(fmt.Sprintf("Available stat points: %d", -w), 14, rosterSelectedColor))
 	}
 }
 
-// stepper is a stat row: the arena's icon for the stat, label, minus,
-// value, plus. Minus shows only when
-// the stat can go down, plus only when it can go up; a hidden button
-// keeps its place so the value does not move.
-func (s *UnitScreen) stepper(icon, label string, value, step int, canDown, canUp bool, set func(int)) *widget.Container {
+// statStepper is a stat row: the arena's icon for the stat, label, minus,
+// value, plus. Minus shows only when the stat can go down, plus only when
+// it can go up; a hidden button keeps its place so the value does not
+// move. A click calls set with the new value.
+func statStepper(icon, label string, value, step int, canDown, canUp bool, set func(int)) *widget.Container {
 	change := func(d int) func(*widget.ButtonClickedEventArgs) {
 		return func(_ *widget.ButtonClickedEventArgs) {
 			set(value + d)
-			s.renderStats()
-			s.renderProblems()
 		}
 	}
 

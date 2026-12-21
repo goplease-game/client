@@ -34,7 +34,7 @@ type practiceGame struct {
 // (against the mock client) or a real one against server. practice is the
 // game in a practice match, which a restart plays again; nil for a real
 // match.
-func NewArenaScreen(ctx *game.Context, snap ds.GameSnapshot, practice *practiceGame) game.Screen {
+func NewArenaScreen(ctx *game.Context, snap ds.GameSnapshot, practice *practiceGame) *ArenaScreen {
 	ar := arena.NewScreen(snap, ctx.Server.Get())
 	ar.OnShowUnitDetails = func(u *ds.Unit, gameUI *ebitenui.UI, screenW, screenH int, onClose func()) func() {
 		return openArenaUnitDetails(u, gameUI, screenW, screenH, onClose).close

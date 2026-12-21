@@ -41,6 +41,10 @@ type GameSnapshot struct {
 	// Offline is set when the match runs on the server built into the
 	// client: its result counts on no leaderboard.
 	Offline bool `json:"offline,omitempty"`
+	// OpenBoard is set when the board is a whole dungeon level, larger than
+	// the screen: the arena draws only what lies on it, and its camera
+	// follows the unit whose turn it is.
+	OpenBoard bool `json:"open_board,omitempty"`
 }
 
 // EndlessState is where an endless run stands: the server sends it at the

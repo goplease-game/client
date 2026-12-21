@@ -443,8 +443,7 @@ func (s *MainScreen) mainMenu(ctx *game.Context) *widget.Container {
 	adventureButton := s.mainMenuButtonWithDesc("Adventure", asset.IconSpider, 22,
 		"Find the way down through ten levels of the dungeon",
 		func(_ *widget.ButtonClickedEventArgs) {
-			s.music.FadeOut(practiceMusicFade)
-			s.nextScreen = NewCrawlerScreen(ctx)
+			s.nextScreen = NewHeroPickScreen(ctx, s)
 		})
 
 	rosterButton := s.mainMenuButtonWithDesc("Roster", asset.IconUsersGroup, 16,
@@ -685,6 +684,13 @@ func newChallengeScreen(ctx *game.Context, id scenario.ID, lineup party.Party) g
 // startPractice starts pg, played locally against the bot.
 func startPractice(ctx *game.Context, pg practiceGame) game.Screen {
 	sc := scenario.Load(pg.scenario, pg.lineup)
+	return NewArenaScreen(ctx, playOffline(ctx, sc), &pg)
+}
+
+// playOffline starts the match sc sets up on the server built into the
+// client, against the bot, and returns where it stands for the arena
+// screen.
+func playOffline(ctx *game.Context, sc *scenario.Scenario) ds.GameSnapshot {
 	// Name the player as the game server does online: by username when
 	// signed in, so the game log and the results show who they are.
 	if ctx.User != nil && ctx.User.Username() != "" {
@@ -727,13 +733,14 @@ func startPractice(ctx *game.Context, pg practiceGame) game.Screen {
 				EndScreen:                  sc.EndScreen,
 				Endless:                    data.Endless,
 				Offline:                    true,
+				OpenBoard:                  sc.OpenBoard,
 			}
-			return NewArenaScreen(ctx, snap, &pg)
+			return snap
 		}
 	}
 
 	log.Fatal("scenario: server closed without sending new game")
-	return nil
+	return ds.GameSnapshot{}
 }
 
 func fetchVersion(url string, out *widget.Text) {

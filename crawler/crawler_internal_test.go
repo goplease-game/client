@@ -223,6 +223,7 @@ func TestVisibleBehindWall(t *testing.T) {
 // walkToExit walks r's hero to the stairs as if they knew the level.
 func walkToExit(t *testing.T, r *Run) Event {
 	t.Helper()
+	r.packs = nil // the walk is what is tested, not the foes on the way
 	for c := range r.Level.Floor {
 		r.seen[c] = true
 	}
@@ -240,7 +241,7 @@ func walkToExit(t *testing.T, r *Run) Event {
 }
 
 func TestRunThroughDungeon(t *testing.T) {
-	r := NewRun(11)
+	r := NewRun(11, PartySize)
 	for depth := 1; depth < MaxDepth; depth++ {
 		if r.Depth() != depth {
 			t.Fatalf("on depth %d, want %d", r.Depth(), depth)
@@ -261,7 +262,7 @@ func TestRunThroughDungeon(t *testing.T) {
 }
 
 func TestWalkOnlyWhereSeen(t *testing.T) {
-	r := NewRun(5)
+	r := NewRun(5, PartySize)
 	if r.CanWalkTo(r.Level.Exit) && grid.Distance(r.Hero(0), r.Level.Exit) > SightRadius+PartySize {
 		t.Fatal("the hero may walk to an exit they have not seen")
 	}
@@ -273,7 +274,7 @@ func TestWalkOnlyWhereSeen(t *testing.T) {
 }
 
 func TestRetargetMidStep(t *testing.T) {
-	r := NewRun(9)
+	r := NewRun(9, PartySize)
 	for c := range r.Level.Floor {
 		r.seen[c] = true
 	}
@@ -304,7 +305,7 @@ func ends(r *Run) map[ds.HexCoord]int {
 }
 
 func TestPartyStopsApart(t *testing.T) {
-	r := NewRun(4)
+	r := NewRun(4, PartySize)
 	for c := range r.Level.Floor {
 		r.seen[c] = true
 	}
@@ -339,7 +340,8 @@ func TestPartyStopsApart(t *testing.T) {
 }
 
 func TestPartyPassesStairsBy(t *testing.T) {
-	r := NewRun(6)
+	r := NewRun(6, PartySize)
+	r.packs = nil
 	for c := range r.Level.Floor {
 		r.seen[c] = true
 	}
@@ -375,5 +377,15 @@ func TestOffsetRoundTrip(t *testing.T) {
 				t.Fatalf("(%d,%d) is not next to the cell above", col, row)
 			}
 		}
+	}
+}
+
+func TestRunAlone(t *testing.T) {
+	r := NewRun(2, 1)
+	if r.Heroes() != 1 || r.Hero(0) != r.Level.Start {
+		t.Fatalf("a run for one hero has %d", r.Heroes())
+	}
+	if ev := walkToExit(t, r); ev != EventDescended || r.Heroes() != 1 {
+		t.Fatal("the hero does not go down alone")
 	}
 }

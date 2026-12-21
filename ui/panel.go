@@ -3,6 +3,7 @@ package ui
 
 import (
 	"image/color"
+	"slices"
 
 	"github.com/ebitenui/ebitenui/image"
 	"github.com/ebitenui/ebitenui/widget"
@@ -37,6 +38,9 @@ type Panel struct {
 	contentInner  *widget.Container
 	controls      *widget.Container // outer AnchorLayout: bg + inner
 	controlsInner *widget.Container
+	// controlsEnd holds the controls at the end of the bar, nil until
+	// AddControlEnd adds one.
+	controlsEnd *widget.Container
 
 	// dialog leaves the controls bar out when it has no controls; see
 	// NewDialog.
@@ -129,6 +133,18 @@ func (p *Panel) AddControl(data ...widget.PreferredSizeLocateableWidget) {
 	}
 }
 
+// AddControlEnd appends the given widgets to the end of the controls bar,
+// apart from those AddControl puts at its start: for the action that
+// leads on, like setting out.
+func (p *Panel) AddControlEnd(data ...widget.PreferredSizeLocateableWidget) {
+	if p.controlsEnd == nil {
+		p.splitControls()
+	}
+	for _, c := range data {
+		p.controlsEnd.AddChild(c)
+	}
+}
+
 // Title updates the panel's title.
 func (p *Panel) Title(t string) {
 	if p.titleText != nil {
@@ -212,7 +228,7 @@ func (p *Panel) Build() *widget.Container {
 		stack.AddChild(p.title)
 	}
 	stack.AddChild(p.content)
-	if !p.dialog || len(p.controlsInner.Children()) > 0 {
+	if !p.dialog || len(p.controlsInner.Children()) > 0 || p.controlsEnd != nil {
 		stack.AddChild(p.controls)
 	}
 
@@ -316,4 +332,35 @@ func (p *Panel) CenterControls() {
 	inner.AddChild(row)
 
 	p.controls, p.controlsInner = outer, row
+}
+
+// splitControls makes the controls bar two rows of controls, one at its
+// start and one at its end, keeping the controls added so far at the start.
+func (p *Panel) splitControls() {
+	outer, inner := NoiseContainer(
+		panelControlsBgColor,
+		widget.ContainerOpts.Layout(widget.NewAnchorLayout(
+			widget.AnchorLayoutOpts.Padding(widget.NewInsetsSimple(15)), //nolint:mnd
+		)),
+	)
+
+	side := func(pos widget.AnchorLayoutPosition) *widget.Container {
+		return widget.NewContainer(
+			widget.ContainerOpts.Layout(widget.NewRowLayout(widget.RowLayoutOpts.Spacing(10))), //nolint:mnd
+			widget.ContainerOpts.WidgetOpts(widget.WidgetOpts.LayoutData(widget.AnchorLayoutData{
+				HorizontalPosition: pos,
+				VerticalPosition:   widget.AnchorLayoutPositionCenter,
+			})),
+		)
+	}
+	start, end := side(widget.AnchorLayoutPositionStart), side(widget.AnchorLayoutPositionEnd)
+
+	moved := slices.Clone(p.controlsInner.Children())
+	p.controlsInner.RemoveChildren()
+	for _, c := range moved {
+		start.AddChild(c)
+	}
+	inner.AddChild(start, end)
+
+	p.controls, p.controlsInner, p.controlsEnd = outer, start, end
 }

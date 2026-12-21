@@ -243,6 +243,9 @@ func (h *HexCellWidget) SetColor(c color.Color) {
 	}
 }
 
+// Color returns the hex fill color RenderFill draws with.
+func (h *HexCellWidget) Color() color.RGBA { return h.bgColor }
+
 // --- Child widget management ---
 
 // AddChild adds widgets to the unit layer (z=0).

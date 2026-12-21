@@ -60,6 +60,15 @@ const gameOverTitleSize = 48
 // showGameOverOverlay displays the game-over overlay with the given title and match statistics.
 // Creates the overlay lazily on first call.
 func (s *Screen) showGameOverOverlay(win bool, explain string, stats *server.Stats, localPlayerID string) {
+	// A battle of an adventure won just goes on, once the last blow has
+	// played out.
+	if win && s.OnContinueScreen != nil {
+		if s.VictoryMusic != "" {
+			sfx.PlayMusic(s.VictoryMusic, false)
+		}
+		s.continueIn = continueDelay
+		return
+	}
 	// A scenario is won or lost as a battle, not as a match.
 	scenario := s.snapshot.EndScreen != nil
 	title := "You Lose"
@@ -132,6 +141,9 @@ func (s *Screen) showGameOverOverlay(win bool, explain string, stats *server.Sta
 	if scenario && !win {
 		again = "Try Again"
 	}
+	if s.OnContinueScreen != nil && s.RestartText != "" {
+		again = s.RestartText
+	}
 	panel.AddControl(ui.PrimaryButton(again, 14, func(_ *widget.ButtonClickedEventArgs) { //nolint:mnd
 		if s.OnRestartScreen != nil {
 			s.nextScreen = s.OnRestartScreen()
@@ -149,6 +161,11 @@ func (s *Screen) showGameOverOverlay(win bool, explain string, stats *server.Sta
 		s.nextScreen = s.OnExitScreen()
 	}))
 
+	s.showGameOverPanel(overlay, panel)
+}
+
+// showGameOverPanel shows panel on overlay as the game-over window.
+func (s *Screen) showGameOverPanel(overlay *widget.Container, panel *ui.Panel) {
 	overlay.AddChild(panel.Build())
 
 	s.gameOverUI = &ebitenui.UI{Container: overlay}

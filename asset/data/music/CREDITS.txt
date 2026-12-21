@@ -9,3 +9,6 @@ groovy-beat.ogg
 
 game-over-theme.ogg
  > Piano Game Over Theme (85 BPM) (F Minor) by kanaizo -- https://freesound.org/s/731657/ -- License: Creative Commons 0
+
+fanfare-2-rpg.wav
+ > Fanfare 2 - Rpg by colorsCrimsonTears -- https://freesound.org/s/580310/ -- License: Creative Commons 0

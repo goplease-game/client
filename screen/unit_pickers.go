@@ -3,6 +3,7 @@ package screen
 import (
 	"time"
 
+	"github.com/ebitenui/ebitenui"
 	"github.com/ebitenui/ebitenui/image"
 	"github.com/ebitenui/ebitenui/widget"
 	contentclient "github.com/goplease-game/client/content-client"
@@ -60,7 +61,7 @@ func (s *UnitScreen) abilitySlotButton(id ability.ID, selected bool, onClick, on
 	}
 
 	return coloredIconButton(ui.AbilityImage(string(id), unitSlotIconSize), bg, ui.LightenRGB(bg, 15), //nolint:mnd
-		selected, false, click, nil, nil,
+		selected, false, click, nil,
 		widget.ButtonOpts.WidgetOpts(
 			widget.WidgetOpts.ToolTip(arena.AbilityToolTip(ab, s.unit.ATK, hint)),
 			widget.WidgetOpts.MouseButtonClickedHandler(func(args *widget.WidgetMouseButtonClickedEventArgs) {
@@ -163,29 +164,39 @@ func (s *UnitScreen) openPortraitPicker() {
 	if s.modal != nil {
 		return
 	}
+	s.modal = showPortraitPicker(s.ui, s.screenW, s.screenH, s.unit.Portrait, func(key string) {
+		s.unit.Portrait = key
+		s.renderPortrait()
+	}, func() { s.modal = nil })
+}
+
+// showPortraitPicker opens a window over gameUI, on a screen w×h, with
+// every portrait, current marked; a click on one passes it to pick and
+// closes the window. onClose runs when it closes, picked or not.
+func showPortraitPicker(gameUI *ebitenui.UI, w, h int, current string, pick func(string), onClose func()) *modal {
 	m := &modal{}
 	keys := ui.Portraits()
 
-	grid :=widget.NewContainer(widget.ContainerOpts.Layout(widget.NewGridLayout(
+	grid := widget.NewContainer(widget.ContainerOpts.Layout(widget.NewGridLayout(
 		widget.GridLayoutOpts.Columns(min(portraitPickerColumns, len(keys))),
 		widget.GridLayoutOpts.Spacing(portraitPickerGap, portraitPickerGap),
 	)))
 	for _, key := range keys {
-		grid.AddChild(iconButton(ui.PortraitImage(key, portraitPickerSize), key == s.unit.Portrait, false, func() {
-			s.unit.Portrait = key
-			s.renderPortrait()
+		grid.AddChild(iconButton(ui.PortraitImage(key, portraitPickerSize), key == current, false, func() {
+			pick(key)
 			m.close()
 		}, nil))
 	}
 
 	gridW, _ := grid.PreferredSize()
 	area := newScrollArea(grid, gridW)
-	area.setMaxHeight(s.screenH - portraitPickerChrome)
+	area.setMaxHeight(h - portraitPickerChrome)
 	area.fitPreferred()
 
 	panel := ui.NewDialog("Portrait", m.close)
 	panel.AddContent(area.root)
 
-	s.modal = m
-	m.open(s.ui, s.screenW, s.screenH, panel.Build(), func() { s.modal = nil })
+	m.open(gameUI, w, h, panel.Build(), onClose)
+
+	return m
 }

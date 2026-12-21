@@ -44,7 +44,7 @@ func settle(v *reveal, run *dungeon.Run) {
 }
 
 func TestRevealFadesIn(t *testing.T) {
-	run := dungeon.NewRun(3)
+	run := dungeon.NewRun(3, dungeon.PartySize)
 	cells := levelCells(run.Level)
 	var v reveal
 
@@ -79,7 +79,7 @@ func TestRevealFadesIn(t *testing.T) {
 }
 
 func TestRevealDimsSmoothly(t *testing.T) {
-	run := dungeon.NewRun(3)
+	run := dungeon.NewRun(1, dungeon.PartySize)
 	cells := levelCells(run.Level)
 	var v reveal
 	settle(&v, run)
@@ -130,7 +130,7 @@ func TestRevealDimsSmoothly(t *testing.T) {
 }
 
 func TestRevealAheadOfStep(t *testing.T) {
-	run := dungeon.NewRun(3)
+	run := dungeon.NewRun(3, dungeon.PartySize)
 	cells := levelCells(run.Level)
 	var v reveal
 	settle(&v, run)

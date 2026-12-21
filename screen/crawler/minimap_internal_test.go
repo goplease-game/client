@@ -6,33 +6,41 @@ import (
 	dungeon "github.com/goplease-game/client/crawler"
 )
 
-func TestMinimapFitsLevel(t *testing.T) {
+// TestMinimapFitsWholeLevel checks that a level seen all over fits the
+// mini-map, margin kept, on every depth.
+func TestMinimapFitsWholeLevel(t *testing.T) {
 	for depth := 1; depth <= dungeon.MaxDepth; depth++ {
-		l := dungeon.Generate(7, depth)
-		cells := levelCells(l)
+		cells := levelCells(dungeon.Generate(7, depth))
 		var m minimap
-		m.fit(l, cells)
+		m.frame(cellBounds(cells))
 
-		if m.w > minimapMaxW || m.h > minimapMaxH {
-			t.Fatalf("depth %d: mini-map is %d×%d, more than %d×%d", depth, m.w, m.h, minimapMaxW, minimapMaxH)
-		}
-		// The map fills its box one way or the other.
-		if m.w < minimapMaxW-2 && m.h < minimapMaxH-2 {
-			t.Fatalf("depth %d: mini-map is only %d×%d", depth, m.w, m.h)
-		}
 		for _, c := range cells {
 			x, y := m.toMap(world(float64(c.Q), float64(c.R)))
-			if x < minimapPad || y < minimapPad || x > float64(m.w-minimapPad) || y > float64(m.h-minimapPad) {
-				t.Fatalf("depth %d: %v is at (%.1f, %.1f), outside the %d×%d map", depth, c, x, y, m.w, m.h)
+			if x < minimapPad-1 || y < minimapPad-1 || x > minimapW-minimapPad+1 || y > minimapH-minimapPad+1 {
+				t.Fatalf("depth %d: %v is at (%.1f, %.1f), outside the %d×%d map", depth, c, x, y, minimapW, minimapH)
 			}
 		}
 	}
 }
 
+// TestMinimapCentersSeen checks that what is seen sits in the map's middle
+// and is not blown up past minimapMaxScale: the map tells nothing of where
+// the level's edges are.
+func TestMinimapCentersSeen(t *testing.T) {
+	var m minimap
+	m.frame(1000, 2000, 1200, 2100)
+	if m.scale != minimapMaxScale {
+		t.Fatalf("a small seen part is drawn %.3f to a pixel, not %.3f", m.scale, minimapMaxScale)
+	}
+	if x, y := m.toMap(1100, 2050); x != minimapW/2 || y != minimapH/2 {
+		t.Fatalf("the seen part's middle is at (%.1f, %.1f)", x, y)
+	}
+}
+
 func TestMinimapRectRightMiddle(t *testing.T) {
-	m := minimap{w: 200, h: 150}
+	var m minimap
 	r := m.rect(1280, 720)
-	if r.Max.X != 1280-hudPadding || r.Min.Y != (720-150)/2 || r.Dx() != 200 || r.Dy() != 150 {
+	if r.Max.X != 1280-hudPadding || r.Min.Y != (720-minimapH)/2 || r.Dx() != minimapW || r.Dy() != minimapH {
 		t.Fatalf("mini-map at %v", r)
 	}
 }

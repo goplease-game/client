@@ -3,7 +3,9 @@ package ui
 
 import (
 	"bytes"
+	"image/color"
 	"log"
+	"math"
 
 	"github.com/ebitenui/ebitenui/image"
 	"github.com/ebitenui/ebitenui/widget"
@@ -211,6 +213,60 @@ func PrimaryButton(text string, size float64, clickHandler widget.ButtonClickedH
 			Disabled: DisabledButtonTextColor,
 		},
 		clickHandler)
+}
+
+// PrimaryIconButton is a PrimaryButton with icon after its text, like an
+// arrow on a button that leads on.
+func PrimaryIconButton(label string, size float64, icon asset.IconName, clickHandler widget.ButtonClickedHandlerFunc) *widget.Button {
+	var button *widget.Button
+	button = widget.NewButton(
+		widget.ButtonOpts.WidgetOpts(
+			widget.WidgetOpts.LayoutData(widget.AnchorLayoutData{
+				HorizontalPosition: widget.AnchorLayoutPositionCenter,
+				VerticalPosition:   widget.AnchorLayoutPositionCenter,
+			}),
+		),
+		widget.ButtonOpts.Image(primaryButtonImage()),
+		widget.ButtonOpts.Graphic(&widget.GraphicImage{
+			Idle:     labelWithIcon(label, size, icon, PrimaryButtonTextColor),
+			Disabled: labelWithIcon(label, size, icon, DisabledButtonTextColor),
+		}),
+		widget.ButtonOpts.GraphicPadding(widget.Insets{Left: 25, Right: 25, Top: 10, Bottom: 10}), //nolint:mnd // as a PrimaryButton
+		widget.ButtonOpts.PressedHandler(func(_ *widget.ButtonPressedEventArgs) {
+			button.GetWidget().CustomData = true
+		}),
+		widget.ButtonOpts.ReleasedHandler(func(_ *widget.ButtonReleasedEventArgs) {
+			button.GetWidget().CustomData = false
+		}),
+		widget.ButtonOpts.ClickedHandler(clickHandler),
+		widget.ButtonOpts.CursorEnteredHandler(func(_ *widget.ButtonHoverEventArgs) {
+			sfx.Play("button_hover.ogg")
+		}),
+	)
+
+	return button
+}
+
+// labelWithIcon draws label at size, then icon as tall as the text, in
+// clr: a button's text and icon in one picture.
+func labelWithIcon(label string, size float64, icon asset.IconName, clr color.Color) *ebiten.Image {
+	const gap = 8
+	face := TextFace(size)
+	tw, th := text.Measure(label, face, 0)
+	iconSize := int(size)
+	w, h := int(math.Ceil(tw))+gap+iconSize, max(int(math.Ceil(th)), iconSize)
+
+	img := ebiten.NewImage(w, h)
+	op := &text.DrawOptions{}
+	op.GeoM.Translate(0, (float64(h)-th)/2) //nolint:mnd
+	op.ColorScale.ScaleWithColor(clr)
+	text.Draw(img, label, face, op)
+
+	iop := &ebiten.DrawImageOptions{}
+	iop.GeoM.Translate(float64(w-iconSize), float64(h-iconSize)/2) //nolint:mnd
+	img.DrawImage(asset.Icon(icon, iconSize, clr), iop)
+
+	return img
 }
 
 // CompactPrimaryButton is a PrimaryButton with less room around its text,

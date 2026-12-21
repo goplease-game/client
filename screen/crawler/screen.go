@@ -18,6 +18,7 @@ import (
 	"github.com/goplease-game/client/ds"
 	"github.com/goplease-game/client/sfx"
 	"github.com/goplease-game/client/ui"
+	"github.com/goplease-game/game-server/party"
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
 )
@@ -26,17 +27,28 @@ const (
 	// cameraFollow is how much of the way to the hero the camera moves each
 	// tick: it trails a step behind, which smooths the walk.
 	cameraFollow = 0.15
+	// stairSteps is how many steps sound as the party goes down the stairs.
+	stairSteps = 3
+	// stepGap is how many seconds apart the steps down the stairs sound.
+	stepGap = 0.28
 	// bannerTime is how many seconds the level's name shows on arrival.
 	bannerTime = 2.2
 	hudPadding = 12
 )
 
+// Hero is a hero who sets out, and the weapon they set out with.
+type Hero struct {
+	party.Unit
+
+	Weapon dungeon.ItemID
+}
+
 // Screen is the dungeon crawl: the level the hero is on, as far as they
 // have seen it, with the hero walking where the player clicks.
 type Screen struct {
-	run       *dungeon.Run
-	portraits []string     // the heroes' portraits, by hero
-	seed      func() int64 // the seed of a new adventure
+	run    *dungeon.Run
+	heroes []Hero       // who the heroes are, by hero
+	seed   func() int64 // the seed of a new adventure
 
 	// cells holds the level's floor and walls, in drawing order.
 	cells  []ds.HexCoord
@@ -59,31 +71,50 @@ type Screen struct {
 	// hero on to each new cell the cursor moves to.
 	target ds.HexCoord
 
+	// stepAgain is how many seconds are left until the next step down the
+	// stairs sounds; 0 when none is to. stepsLeft is how many more are to.
+	stepAgain float64
+	stepsLeft int
+
 	banner  string  // the level's name, shown on arrival
 	bannerT float64 // seconds the banner still shows
 
 	hud     *ebitenui.UI
 	menuBtn *widget.Button
-	menu    *ebitenui.UI // the pause or the victory window, while open
+	gearBtn *widget.Button
+	menu    *ebitenui.UI // the pause, gear or victory window, while open
+	gear    *gearView    // the gear window, while open
 	paused  bool
+	// pending is the battle about to begin, while the camera moves to its
+	// board; field is the board of the battle on, which DrawBattle draws
+	// the level round, without the fighters while underArena; fought says who
+	// the heroes among them are.
+	pending    *Battle
+	field      dungeon.Battlefield
+	fought     []bool // by hero, whether they stood in the battle
+	underArena bool
 
 	next game.Screen
 	// OnExit returns the screen leaving the adventure goes to.
 	OnExit func() game.Screen
+	// OnBattle returns the screen battle b is fought on: the arena, which
+	// gives this one back by EndBattle, or by NewAdventure once the party
+	// has fallen.
+	OnBattle func(b Battle) game.Screen
 }
 
-// NewScreen starts an adventure for a party of heroes with portraits. seed gives each
+// NewScreen starts an adventure for a party of heroes. seed gives each
 // adventure its dungeon: a new one is asked for each time the player
 // starts over.
-func NewScreen(portraits []string, seed func() int64) *Screen {
+func NewScreen(heroes []Hero, seed func() int64) *Screen {
 	conf := config.Get()
 	s := &Screen{
-		portraits: portraits,
-		seed:      seed,
-		bg:        backdrop.RandomOf(backdrop.ArenaScreen, conf.WindowW, conf.WindowH),
-		motes:     backdrop.NewMoteField(conf.WindowW, conf.WindowH),
-		w:         conf.WindowW,
-		h:         conf.WindowH,
+		heroes: heroes,
+		seed:   seed,
+		bg:     backdrop.RandomOf(backdrop.ArenaScreen, conf.WindowW, conf.WindowH),
+		motes:  backdrop.NewMoteField(conf.WindowW, conf.WindowH),
+		w:      conf.WindowW,
+		h:      conf.WindowH,
 	}
 	s.hud = s.buildHUD()
 	s.start()
@@ -102,7 +133,8 @@ func (s *Screen) Update(_ *game.Game) (game.Screen, error) {
 
 	if s.menu != nil {
 		s.menu.Update()
-		if s.paused && inpututil.IsKeyJustPressed(ebiten.KeyEscape) {
+		if s.paused && (inpututil.IsKeyJustPressed(ebiten.KeyEscape) ||
+			s.gear != nil && inpututil.IsKeyJustPressed(ebiten.KeyI)) {
 			s.resume()
 		}
 
@@ -114,13 +146,39 @@ func (s *Screen) Update(_ *game.Game) (game.Screen, error) {
 		s.pause()
 		return s, nil
 	}
-
-	s.handleMouse()
+	if inpututil.IsKeyJustPressed(ebiten.KeyI) {
+		s.openGear(0)
+		return s, nil
+	}
 
 	dt := 1 / float64(ebiten.TPS())
+	if s.stepAgain > 0 {
+		if s.stepAgain -= dt; s.stepAgain <= 0 {
+			s.stepAgain = 0
+			sfx.Play("walk_step.ogg")
+			if s.stepsLeft--; s.stepsLeft > 0 {
+				s.stepAgain = stepGap
+			}
+		}
+	}
+	if s.pending != nil {
+		if s.panToBattle() {
+			s.next = s.OnBattle(*s.pending)
+			s.pending = nil
+		}
+
+		return s.nextOr(), nil
+	}
+
+	s.handleMouse()
 	switch s.run.Update(dt) {
+	case dungeon.EventEncounter:
+		s.hoverPath = nil
+		// The arena rings its bell and shows ROUND 1 once the camera is there.
+		s.fight()
 	case dungeon.EventDescended:
-		sfx.Play("swoosh.ogg")
+		sfx.Play("walk_step.ogg")
+		s.stepAgain, s.stepsLeft = stepGap, stairSteps-1
 		s.enterLevel()
 	case dungeon.EventWon:
 		sfx.Play("new_round.ogg")
@@ -128,12 +186,7 @@ func (s *Screen) Update(_ *game.Game) (game.Screen, error) {
 	case dungeon.EventNone:
 	}
 
-	hx, hy := s.partyWorld()
-	s.camX += (hx - s.camX) * cameraFollow
-	s.camY += (hy - s.camY) * cameraFollow
-	s.bannerT = max(0, s.bannerT-dt)
-	s.reveal.update(s.run, dt)
-	s.mini.update(s.run, s.partyCells(), s.cells, &s.reveal)
+	s.follow(dt)
 
 	return s.nextOr(), nil
 }
@@ -162,9 +215,26 @@ func (s *Screen) Resize(width, height int) {
 	s.motes.Resize(width, height)
 }
 
+// follow moves the camera on towards the party, and the fog and the
+// mini-map with it.
+func (s *Screen) follow(dt float64) {
+	hx, hy := s.partyWorld()
+	s.camX += (hx - s.camX) * cameraFollow
+	s.camY += (hy - s.camY) * cameraFollow
+	s.bannerT = max(0, s.bannerT-dt)
+	s.reveal.update(s.run, dt)
+	s.mini.update(s.run, s.partyCells(), s.cells, &s.reveal)
+}
+
 // start begins a new adventure on the first level.
 func (s *Screen) start() {
-	s.run = dungeon.NewRun(s.seed())
+	s.run = dungeon.NewRun(s.seed(), len(s.heroes))
+	for i, h := range s.heroes {
+		s.run.Give(i, h.Weapon)
+		s.run.SetStats(i, h.HP, h.ATK, h.MP)
+	}
+	s.pending = nil
+	s.field = dungeon.Battlefield{}
 	s.menu = nil
 	s.paused = false
 	s.enterLevel()
@@ -229,11 +299,11 @@ func (s *Screen) handleMouse() {
 // overHUD reports whether the cursor is over a HUD button or the
 // mini-map, where a click does not send the hero.
 func (s *Screen) overHUD(mx, my int) bool {
-	r := s.menuBtn.GetWidget().Rect
-	return image.Pt(mx, my).In(r) || s.mini.contains(mx, my, s.w, s.h)
+	p := image.Pt(mx, my)
+	return p.In(s.menuBtn.GetWidget().Rect) || p.In(s.gearBtn.GetWidget().Rect) || s.mini.contains(mx, my, s.w, s.h)
 }
 
-// buildHUD makes the buttons over the level: Menu, top right.
+// buildHUD makes the buttons over the level: Menu, top right, and Gear, bottom right.
 func (s *Screen) buildHUD() *ebitenui.UI {
 	root := widget.NewContainer(widget.ContainerOpts.Layout(widget.NewAnchorLayout(
 		widget.AnchorLayoutOpts.Padding(widget.NewInsetsSimple(hudPadding)),
@@ -246,6 +316,15 @@ func (s *Screen) buildHUD() *ebitenui.UI {
 		VerticalPosition:   widget.AnchorLayoutPositionStart,
 	}
 	root.AddChild(s.menuBtn)
+
+	s.gearBtn = ui.SecondaryButton("Gear", 14, func(_ *widget.ButtonClickedEventArgs) { //nolint:mnd
+		s.openGear(0)
+	})
+	s.gearBtn.GetWidget().LayoutData = widget.AnchorLayoutData{
+		HorizontalPosition: widget.AnchorLayoutPositionEnd,
+		VerticalPosition:   widget.AnchorLayoutPositionEnd,
+	}
+	root.AddChild(s.gearBtn)
 
 	return &ebitenui.UI{Container: root}
 }
@@ -273,6 +352,7 @@ func (s *Screen) pause() {
 func (s *Screen) resume() {
 	s.paused = false
 	s.menu = nil
+	s.gear = nil
 }
 
 // showVictory opens the window that says the hero got out.
@@ -289,6 +369,24 @@ func (s *Screen) showVictory() {
 		}),
 	)
 	s.menu = &ebitenui.UI{Container: panel.Build()}
+}
+
+// portrait returns hero i's portrait.
+func (s *Screen) portrait(i int) string {
+	if i >= 0 && i < len(s.heroes) {
+		return s.heroes[i].Portrait
+	}
+
+	return ""
+}
+
+// heroName returns hero i's name.
+func (s *Screen) heroName(i int) string {
+	if i >= 0 && i < len(s.heroes) {
+		return s.heroes[i].Name
+	}
+
+	return ""
 }
 
 // leave goes back to the screen the adventure was started from.
