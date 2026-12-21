@@ -123,6 +123,32 @@ func (s *Screen) playingMoves() []unitMoveAnimAction {
 	return s.unitMoveAnimQueue[0]
 }
 
+// afterMoves runs fn once the moves queued for u have played: at once when
+// there are none.
+func (s *Screen) afterMoves(u *ds.Unit, fn func()) {
+	for _, group := range s.unitMoveAnimQueue {
+		for _, act := range group {
+			if act.unitID == u.ID {
+				s.delayedActions = append(s.delayedActions, delayedAction{
+					frames: 1,
+					fn:     func() { s.afterMoves(u, fn) },
+				})
+				return
+			}
+		}
+	}
+	fn()
+}
+
+// cellTaken tells whether the cell at coord, which u's move ends on, is
+// another unit's by now. The server frees a cell before the client has shown
+// the unit leave it, so an endless enemy may enter the cell u only passes
+// through. A unit still seen teleporting off the cell doesn't hold it.
+func (s *Screen) cellTaken(coord ds.HexCoord, u *ds.Unit) bool {
+	cell := s.board.Cells[coord]
+	return cell != nil && cell.Unit != nil && cell.Unit.ID != u.ID && !s.teleporting[cell.Unit.ID]
+}
+
 // isMoving tells whether u is on its way between two cells now.
 func (s *Screen) isMoving(u *ds.Unit) bool {
 	for _, action := range s.playingMoves() {
@@ -224,12 +250,16 @@ func (s *Screen) updateMoveAnimations() {
 		}
 
 		// First pass: clear all "from" cells that are not a destination for another unit.
+		// Those that are, as when two units swap, only lose the mover's pulse.
 		for i, action := range currentGroup {
-			if toPositions[action.from] || !left[i] {
+			if !left[i] {
 				continue
 			}
 			if fromW := s.boardCellWidgets[action.from]; fromW != nil {
 				s.removePulseWidget(fromW)
+				if toPositions[action.from] {
+					continue
+				}
 				fromW.SetColor(boardCellBgColor)
 				fromW.RemoveChildren()
 			}
@@ -252,6 +282,9 @@ func (s *Screen) updateMoveAnimations() {
 			if s.isGoneCorpse(u) { // destroyed right after being moved
 				continue
 			}
+			if s.cellTaken(action.to, u) {
+				continue
+			}
 			if cell := s.board.Cells[action.to]; cell != nil {
 				cell.Unit = u
 			}
@@ -270,7 +303,7 @@ func (s *Screen) updateMoveAnimations() {
 				s.updateNextActionLabel()
 			}
 
-			if toW := s.boardCellWidgets[action.to]; toW != nil {
+			if toW := s.boardCellWidgets[action.to]; toW != nil && s.standsOnBoard(u) {
 				targetBg := unitCellColor(u)
 				toW.SetColor(targetBg)
 				toW.RemoveChildren()

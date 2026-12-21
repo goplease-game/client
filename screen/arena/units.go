@@ -384,9 +384,9 @@ func (s *Screen) setPulseTargets(widgets []*widget.Container) {
 // Before clearing, it restores each cell's base color so no pulse frame is frozen.
 func (s *Screen) setPulseHexTargets(widgets []*ui.HexCellWidget) {
 	for _, w := range s.pulseHexWidgets {
-		restoreColor := unitFriendlyBgColor
-		if cell := s.board.Cells[w.Coord]; cell != nil && cell.Unit != nil && cell.Unit.IsOpponent {
-			restoreColor = unitEnemyBgColor
+		restoreColor := boardCellBgColor
+		if cell := s.board.Cells[w.Coord]; cell != nil && cell.Unit != nil {
+			restoreColor = unitCellColor(cell.Unit)
 		}
 		w.SetColor(restoreColor)
 	}
@@ -544,10 +544,11 @@ func (s *Screen) activeUnitAP() int {
 
 // hideUnitOnBoard removes the unit portrait from its board cell visually.
 // The unit remains in unitsQueue and board state — only the visual is hidden.
+// Does nothing if the cell is another unit's by now.
 func (s *Screen) hideUnitOnBoard(unit *ds.Unit) {
 	w := s.boardCellWidgets[unit.Pos]
 
-	if w == nil {
+	if w == nil || !s.standsOnBoard(unit) {
 		return
 	}
 
@@ -556,9 +557,10 @@ func (s *Screen) hideUnitOnBoard(unit *ds.Unit) {
 }
 
 // showUnitOnBoard redraws the unit portrait on its current board cell.
+// Does nothing if the cell is another unit's by now.
 func (s *Screen) showUnitOnBoard(unit *ds.Unit) {
 	w := s.boardCellWidgets[unit.Pos]
-	if w == nil {
+	if w == nil || !s.standsOnBoard(unit) {
 		return
 	}
 	w.RemoveChildren()
@@ -600,7 +602,7 @@ func (s *Screen) killUnit(u *ds.Unit) {
 	s.addCorpse(u)
 
 	// Update board cell — replace unit card with the corpse card.
-	if w := s.boardCellWidgets[u.Pos]; w != nil {
+	if w := s.boardCellWidgets[u.Pos]; w != nil && s.standsOnBoard(u) {
 		w.RemoveChildren()
 		w.SetColor(unitCellColor(u))
 		s.buildBoardCard(w, u)

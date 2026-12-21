@@ -140,7 +140,7 @@ const (
 
 // leaderboardColumns returns the table's columns. Without the "when" column
 // the player column takes its place, so every tab has the same row width.
-func leaderboardColumns(when *leaderboardWhen) []leaderboardColumn {
+func leaderboardColumns(when *leaderboardWhen, endless bool) []leaderboardColumn {
 	playerWidth := leaderboardPlayerWidth
 	if when == nil {
 		playerWidth += leaderboardWhenWidth + leaderboardColSpacing
@@ -157,7 +157,7 @@ func leaderboardColumns(when *leaderboardWhen) []leaderboardColumn {
 			return strconv.Itoa(e.Score)
 		}},
 		{"Rounds", 70, widget.TextPositionEnd, func(e contentclient.LeaderboardEntry) string {
-			return strconv.Itoa(e.Rounds)
+			return strconv.Itoa(entryRounds(e, endless))
 		}},
 	}
 
@@ -303,7 +303,7 @@ func (s *LeaderboardScreen) Resize(width, height int) {
 // selectPeriod highlights the tab and loads its results in the background.
 func (s *LeaderboardScreen) selectPeriod(i int) {
 	s.selected = i
-	s.columns = leaderboardColumns(leaderboardPeriods[i].when)
+	s.columns = leaderboardColumns(leaderboardPeriods[i].when, s.board.endless)
 	s.renderTabs()
 	// In the player's own time zone, like the dates in the table.
 	s.caption.Label = leaderboardPeriods[i].caption(time.Now().Local()) //nolint:gosmopolitan
