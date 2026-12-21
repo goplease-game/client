@@ -11,6 +11,7 @@ import (
 	"github.com/ebitenui/ebitenui/image"
 	"github.com/ebitenui/ebitenui/widget"
 	"github.com/goplease-game/client/asset"
+	contentclient "github.com/goplease-game/client/content-client"
 	"github.com/goplease-game/client/ds"
 	"github.com/goplease-game/client/ui"
 	"github.com/goplease-game/client/ws"
@@ -388,10 +389,23 @@ func (s *Screen) addEndlessOfflineNote(c *widget.Container) {
 	))
 }
 
-// endlessStats is how the run went, two figures a row: the rounds the
-// heroes lasted, the kills, the damage and the support.
+// endlessStats is how the run went so far.
 func (s *Screen) endlessStats() *widget.Container {
 	st := s.endless
+
+	return EndlessStatsGrid(s.roundNumber, contentclient.EndlessStats{
+		Kills:         st.Kills,
+		DamageDealt:   st.DamageDealt,
+		DamageTaken:   st.DamageTaken,
+		ShieldApplied: st.ShieldApplied,
+		HealingDone:   st.HealingDone,
+	})
+}
+
+// EndlessStatsGrid is how an endless run that got to round went, two
+// figures a row: the rounds the heroes lasted, the kills, the damage and
+// the support. The arena and the leaderboard show the same.
+func EndlessStatsGrid(round int, st contentclient.EndlessStats) *widget.Container {
 	grid := widget.NewContainer(
 		widget.ContainerOpts.Layout(widget.NewGridLayout(
 			widget.GridLayoutOpts.Columns(4),                                     //nolint:mnd // two figures a row
@@ -404,7 +418,7 @@ func (s *Screen) endlessStats() *widget.Container {
 	)
 
 	figures := []struct{ label, value string }{
-		{"Rounds survived", strconv.Itoa(max(s.roundNumber-1, 0))},
+		{"Rounds survived", strconv.Itoa(EndlessRoundsSurvived(round))},
 		{"Enemies killed", strconv.Itoa(st.Kills)},
 		{"Damage dealt", strconv.Itoa(st.DamageDealt)},
 		{"Damage taken", strconv.Itoa(st.DamageTaken)},
@@ -420,6 +434,12 @@ func (s *Screen) endlessStats() *widget.Container {
 	}
 
 	return grid
+}
+
+// EndlessRoundsSurvived is how many rounds the heroes of a run that got to
+// round lasted: the one they fell in does not count.
+func EndlessRoundsSurvived(round int) int {
+	return max(round-1, 0)
 }
 
 // endlessResults is how far the run went, for the game over panel: the

@@ -20,6 +20,18 @@ type MatchResult struct {
 	// Party is the party the player fielded, as it was in that match.
 	// Nil for matches played before snapshots existed.
 	Party *party.MatchSnapshot `json:"party"`
+	// Endless is how the player's endless run went. Nil for the enemies'
+	// bot, for other matches and for runs played before it was kept.
+	Endless *EndlessStats `json:"endless"`
+}
+
+// EndlessStats is how an endless run went, besides its score and rounds.
+type EndlessStats struct {
+	Kills         int `json:"kills"`
+	DamageDealt   int `json:"damage_dealt"`
+	DamageTaken   int `json:"damage_taken"`
+	ShieldApplied int `json:"shield_applied"`
+	HealingDone   int `json:"healing_done"`
 }
 
 // PlayerTypeBot is the player type of a bot's seat.

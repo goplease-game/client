@@ -60,20 +60,46 @@ func (s *LeaderboardScreen) showMatch(l matchLoad) {
 		log.Printf("[leaderboard] load match %s: %v", l.entry.MatchID, l.err)
 		panel.AddContent(rosterText("Could not load the match. Check your connection and try again.", 15, leaderboardMutedColor)) //nolint:mnd
 	} else {
-		panel.AddContent(column(matchWindowGap,
-			centered(rosterText(matchSummary(l.entry), 15, leaderboardMutedColor)), //nolint:mnd
-			centered(row(matchWindowSidesGap, matchSides(l.match, s.board.endless)...)),
-		))
+		content := column(matchWindowGap,
+			centered(rosterText(matchSummary(l.entry, s.board.endless), 15, leaderboardMutedColor)), //nolint:mnd
+		)
+		if st := endlessStats(l.match); st != nil {
+			content.AddChild(arena.EndlessStatsGrid(l.match.Rounds, *st))
+		}
+		content.AddChild(centered(row(matchWindowSidesGap, matchSides(l.match, s.board.endless)...)))
+		panel.AddContent(content)
 	}
 
 	s.match.open(s.ui, s.screenW, s.screenH, panel.Build(), func() { s.match = nil })
 }
 
 // matchSummary is the line under the match window's title.
-func matchSummary(e contentclient.LeaderboardEntry) string {
+func matchSummary(e contentclient.LeaderboardEntry, endless bool) string {
 	//nolint:gosmopolitan // in the player's own time zone, like the table
 	return fmt.Sprintf("Score %d  •  %d rounds  •  %s",
-		e.Score, e.Rounds, e.EndedAt.Local().Format("2 Jan 2006, 15:04"))
+		e.Score, entryRounds(e, endless), e.EndedAt.Local().Format("2 Jan 2006, 15:04"))
+}
+
+// entryRounds is how many rounds entry e lasted. An endless run counts the
+// rounds survived, as the arena does when it ends.
+func entryRounds(e contentclient.LeaderboardEntry, endless bool) int {
+	if endless {
+		return arena.EndlessRoundsSurvived(e.Rounds)
+	}
+
+	return e.Rounds
+}
+
+// endlessStats is how the runner's endless run went, nil for a ranked match
+// and for a run played before the stats were kept.
+func endlessStats(m *contentclient.GameMatch) *contentclient.EndlessStats {
+	for _, r := range m.Results {
+		if r.Endless != nil {
+			return r.Endless
+		}
+	}
+
+	return nil
 }
 
 // matchSides is one party column per side, the winner first, its name in
