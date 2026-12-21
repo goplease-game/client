@@ -1,0 +1,88 @@
+// Package crawler is the logic of the dungeon crawl adventure: the levels
+// of the dungeon, how they are generated, and how the hero walks them. It
+// draws nothing: screen/crawler does.
+package crawler
+
+import (
+	"slices"
+
+	"github.com/goplease-game/client/ds"
+)
+
+// MaxDepth is the number of levels of the dungeon. Taking the stairs down
+// from the last one wins the adventure.
+const MaxDepth = 10
+
+// Room is one room of a level: the floor cells it was carved from, and
+// the cell nearest its middle.
+type Room struct {
+	Cells  []ds.HexCoord
+	Center ds.HexCoord
+}
+
+// Level is one level of the dungeon: floor cells joined by corridors,
+// walled in by every cell that is not floor. The hero comes in at Start
+// and goes down the stairs at Exit.
+type Level struct {
+	Depth int // 1 for the first level, MaxDepth for the last
+	Seed  int64
+
+	// Floor holds every cell the hero can stand on; any other cell is wall.
+	Floor map[ds.HexCoord]bool
+	Rooms []Room
+
+	Start ds.HexCoord
+	Exit  ds.HexCoord
+}
+
+// IsFloor reports whether c is a cell the hero can stand on.
+func (l *Level) IsFloor(c ds.HexCoord) bool {
+	return l.Floor[c]
+}
+
+// IsWall reports whether c is a wall next to the floor: the walls the
+// level shows. Cells further away are solid rock, never seen.
+func (l *Level) IsWall(c ds.HexCoord) bool {
+	if l.Floor[c] {
+		return false
+	}
+	for _, n := range c.Neighbors() {
+		if l.Floor[n] {
+			return true
+		}
+	}
+
+	return false
+}
+
+// Walls returns every wall next to the floor.
+func (l *Level) Walls() []ds.HexCoord {
+	seen := make(map[ds.HexCoord]bool)
+	var walls []ds.HexCoord
+	for c := range l.Floor {
+		for _, n := range c.Neighbors() {
+			if !l.Floor[n] && !seen[n] {
+				seen[n] = true
+				walls = append(walls, n)
+			}
+		}
+	}
+
+	return walls
+}
+
+// RoomAt returns the index of the room c is in, or -1 for a corridor.
+func (l *Level) RoomAt(c ds.HexCoord) int {
+	for i, r := range l.Rooms {
+		if slices.Contains(r.Cells, c) {
+			return i
+		}
+	}
+
+	return -1
+}
+
+// IsLast reports whether this is the last level: its stairs lead out.
+func (l *Level) IsLast() bool {
+	return l.Depth >= MaxDepth
+}

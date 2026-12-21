@@ -440,6 +440,13 @@ func (s *MainScreen) mainMenu(ctx *game.Context) *widget.Container {
 			})
 	})
 
+	adventureButton := s.mainMenuButtonWithDesc("Adventure", asset.IconSpider, 22,
+		"Find the way down through ten levels of the dungeon",
+		func(_ *widget.ButtonClickedEventArgs) {
+			s.music.FadeOut(practiceMusicFade)
+			s.nextScreen = NewCrawlerScreen(ctx)
+		})
+
 	rosterButton := s.mainMenuButtonWithDesc("Roster", asset.IconUsersGroup, 16,
 		"Manage your parties",
 		func(_ *widget.ButtonClickedEventArgs) {
@@ -480,7 +487,7 @@ func (s *MainScreen) mainMenu(ctx *game.Context) *widget.Container {
 		widget.ContainerOpts.WidgetOpts(widget.WidgetOpts.LayoutData(widget.RowLayoutData{Stretch: true})),
 	)
 	s.menuMain = []widget.PreferredSizeLocateableWidget{
-		pvp.header.Button, trials.header.Button,
+		pvp.header.Button, trials.header.Button, adventureButton,
 		menuGap(),
 		rosterButton, settButton,
 		menuGap(),
