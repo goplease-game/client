@@ -2,6 +2,7 @@ package arena
 
 import (
 	"fmt"
+	stdImg "image"
 	"math"
 	"strconv"
 
@@ -80,7 +81,7 @@ func (s *Screen) buildBoardCard(c ChildAdder, u *ds.Unit) {
 	if u.IsDead {
 		c.AddToHUDLayer(corpseHPBadge(u.CurrentHP, 36, -6))
 	} else {
-		c.AddToHUDLayer(hpBadge(u.CurrentHP, 36, -6))
+		c.AddToHUDLayer(hpBadge(u, 36, -6))
 	}
 
 	if u.CurrentShield > 0 && !u.IsDead {
@@ -110,7 +111,7 @@ func (s *Screen) buildQueueUnitCard(c ChildAdder, u *ds.Unit) {
 		hpTop = 15
 	}
 
-	c.AddToHUDLayer(hpBadge(u.CurrentHP, hpTop, hpLeft))
+	c.AddToHUDLayer(hpBadge(u, hpTop, hpLeft))
 
 	if u.CurrentShield > 0 {
 		c.AddToHUDLayer(shieldBadge(u.CurrentShield, shieldTop, hpLeft))
@@ -170,8 +171,59 @@ func (s *Screen) drawAPMarkers(screen *ebiten.Image, u *ds.Unit, cell *ui.HexCel
 
 // hpBadge returns a small container that displays a heart icon with the HP
 // value overlaid, anchored slightly outside the top-left corner of the hex cell.
-func hpBadge(hp, top, left int) *widget.Container {
-	return badgeContainer(hp, top, left, asset.Image("heart_o.png", badgeIconSize))
+// The player's own units get a heart that is red only up to their share of HP,
+// so wounded allies stand out; opponents keep a full heart.
+func hpBadge(u *ds.Unit, top, left int) *widget.Container {
+	img := asset.Image("heart_o.png", badgeIconSize)
+	if !u.IsOpponent {
+		img = woundedHeart(heartSplitY(u.CurrentHP, u.BaseHP, img.Bounds().Dy()))
+	}
+	return badgeContainer(u.CurrentHP, top, left, img)
+}
+
+// The rows of heart_o.png (34px tall) that hold the heart: 2 to 30.
+const (
+	heartTopFrac    = 2.0 / 34
+	heartBottomFrac = 31.0 / 34
+)
+
+// minHeartLossFrac is the least share of the heart greyed out for any HP loss,
+// so a unit that lost a point or two still shows as wounded.
+const minHeartLossFrac = 0.1
+
+// heartSplitY returns the row of a heart image size pixels tall from which
+// the heart is red, the rows above it being grey. 0 means a full red heart.
+func heartSplitY(hp, maxHP, size int) int {
+	if maxHP <= 0 || hp >= maxHP {
+		return 0
+	}
+	top := heartTopFrac * float64(size)
+	height := heartBottomFrac*float64(size) - top
+	loss := max(1-float64(max(hp, 0))/float64(maxHP), minHeartLossFrac)
+	return int(math.Round(top + loss*height))
+}
+
+var woundedHeartImgs = map[int]*ebiten.Image{}
+
+// woundedHeart returns the HP heart grey above row splitY and red from it down.
+func woundedHeart(splitY int) *ebiten.Image {
+	red := asset.Image("heart_o.png", badgeIconSize)
+	if splitY <= 0 {
+		return red
+	}
+	if img, ok := woundedHeartImgs[splitY]; ok {
+		return img
+	}
+
+	b := red.Bounds()
+	img := ebiten.NewImage(b.Dx(), b.Dy())
+	img.DrawImage(graphiteHeart(), nil)
+	op := &ebiten.DrawImageOptions{}
+	op.GeoM.Translate(0, float64(splitY))
+	img.DrawImage(red.SubImage(stdImg.Rect(b.Min.X, b.Min.Y+splitY, b.Max.X, b.Max.Y)).(*ebiten.Image), op)
+
+	woundedHeartImgs[splitY] = img
+	return img
 }
 
 // corpseHPBadge is hpBadge with a graphite heart, used for corpses.
