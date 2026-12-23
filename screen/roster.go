@@ -24,7 +24,7 @@ import (
 const (
 	rosterWidth = 900
 	// rosterListWidth leaves room for the list's scroll bar.
-	rosterListWidth  = rosterWidth - scrollSliderWidth - scrollSliderGap
+	rosterListWidth  = rosterWidth - ui.ScrollSliderWidth - ui.ScrollSliderGap
 	rosterCheckSize  = 22
 	rosterCheckGap   = 8
 	rosterRowPadding = 14 // inside a party row
@@ -63,7 +63,7 @@ type RosterScreen struct {
 	confirmDelete string
 
 	list   *widget.Container
-	scroll *scrollArea
+	scroll *ui.ScrollArea
 	status *widget.Text
 	count  *widget.Text // "N of 3" in the title bar
 	newBtn *widget.Button
@@ -91,9 +91,9 @@ func NewRosterScreen(ctx *game.Context, prevScreen *MainScreen) *RosterScreen {
 
 	s.status = rosterText("", 16, leaderboardMutedColor, widget.TextOpts.MaxWidth(rosterWidth))
 	s.list = column(rosterRowSpacing)
-	s.scroll = newScrollArea(s.list, rosterListWidth)
+	s.scroll = ui.NewScrollArea(s.list, rosterListWidth)
 
-	panel.AddContent(s.status, s.scroll.root)
+	panel.AddContent(s.status, s.scroll.Root)
 
 	s.newBtn = ui.SecondaryButton("New party", 14, func(_ *widget.ButtonClickedEventArgs) {
 		s.createParty()
@@ -115,7 +115,7 @@ func (s *RosterScreen) Update(_ *game.Game) (game.Screen, error) {
 	s.bg.Update()
 	s.jobs.apply()
 	s.ui.Update()
-	if s.scroll.fit() {
+	if s.scroll.Fit() {
 		s.ui.Container.RequestRelayout()
 	}
 
@@ -146,7 +146,7 @@ func (s *RosterScreen) Draw(screen *ebiten.Image) {
 func (s *RosterScreen) Resize(width, height int) {
 	s.bg.Resize(width, height)
 	s.screenW, s.screenH = width, height
-	s.scroll.setMaxHeight(height - rosterPanelChrome)
+	s.scroll.SetMaxHeight(height - rosterPanelChrome)
 	s.ui.Container.RequestRelayout()
 }
 
@@ -470,7 +470,7 @@ func (s *RosterScreen) choose(p contentclient.Party) {
 	s.ctx.User.SetParty(&p)
 	s.render()
 	// The chosen party moves to the top; show it there.
-	s.scroll.toTop()
+	s.scroll.ToTop()
 }
 
 // edit opens the party editor.

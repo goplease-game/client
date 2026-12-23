@@ -28,14 +28,12 @@ func (s *Screen) playDropFx(u *ds.Unit) {
 	sfx.Play("swoosh.ogg")
 
 	s.activeFxAnims = append(s.activeFxAnims, &ActiveFxAnim{
-		pos:             s.cellCentrePx(u.Pos),
 		coord:           u.Pos,
 		programFx:       fxUnitDrop(img),
 		programDuration: dropFrames,
 		onDone: func() {
 			sfx.Play(unitPlacedSound)
 			s.activeFxAnims = append(s.activeFxAnims, &ActiveFxAnim{
-				pos:             s.cellCentrePx(u.Pos),
 				coord:           u.Pos,
 				programFx:       fxDropDust,
 				programDuration: dropDustFrames,

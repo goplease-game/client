@@ -699,6 +699,9 @@ func playOffline(ctx *game.Context, sc *scenario.Scenario) ds.GameSnapshot {
 	// The bot plays P2, so the game log can mark it as one.
 	sc.P2.IsBot = !sc.DisableBot
 	session := server.NewSessionFromSnapshot(sc.Arena())
+	if sc.OpenBoard {
+		session.IdleAfter = 0 // in an adventure nobody waits for the player
+	}
 
 	if !sc.DisableBot {
 		b := bot.NewWithSession(sc.P2.ID, session)

@@ -76,8 +76,10 @@ func itemCard(it *dungeon.Item) *widget.Container {
 
 	card.AddChild(
 		itemHeader(it),
-		label(it.Description, 14, tipTextColor, widget.TextOpts.MaxWidth(tipWidth)), //nolint:mnd
 	)
+	if it.Description != "" {
+		card.AddChild(label(it.Description, 14, tipTextColor, widget.TextOpts.MaxWidth(tipWidth))) //nolint:mnd
+	}
 
 	if len(it.Skills) > 0 {
 		card.AddChild(tipLine(), label("Gives", 13, tipMutedColor)) //nolint:mnd
@@ -167,18 +169,18 @@ func cardBox() *widget.Container {
 	)
 }
 
-// tipATKIcon is the size of the ATK icon by what an item adds to it.
-const tipATKIcon = 18
+// tipStatIcon is the size of a stat's icon by what an item adds to it.
+const tipStatIcon = 18
 
 // itemHeader is the top of an item's card: its picture, name and sort on
-// the left, and on the right, if it adds to the wearer's ATK, by how much.
+// the left, and on the right what it adds to the wearer's HP and ATK.
 func itemHeader(it *dungeon.Item) *widget.Container {
 	head := widget.NewContainer(
 		widget.ContainerOpts.Layout(widget.NewAnchorLayout()),
 		widget.ContainerOpts.WidgetOpts(widget.WidgetOpts.MinSize(tipWidth, 0)),
 	)
 	title := row(8, //nolint:mnd
-		center(widget.NewGraphic(widget.GraphicOpts.Image(asset.Image(it.Icon, tipIcon)))),
+		center(widget.NewGraphic(widget.GraphicOpts.Image(ItemImage(it, tipIcon)))),
 		center(column(0,
 			label(it.Name, 18, tipTitleColor),     //nolint:mnd
 			label(HowHeld(it), 13, tipMutedColor), //nolint:mnd
@@ -187,17 +189,37 @@ func itemHeader(it *dungeon.Item) *widget.Container {
 	title.GetWidget().LayoutData = widget.AnchorLayoutData{VerticalPosition: widget.AnchorLayoutPositionCenter}
 	head.AddChild(title)
 
-	if it.ATK != 0 {
-		atk := row(4, //nolint:mnd
-			center(label(fmt.Sprintf("%+d", it.ATK), 16, tipTitleColor)), //nolint:mnd
-			center(widget.NewGraphic(widget.GraphicOpts.Image(asset.Image("hit.png", tipATKIcon)))),
+	stats := column(0)
+	for _, st := range []struct {
+		adds int
+		icon string
+	}{{it.HP, "heart.png"}, {it.ATK, "hit.png"}} {
+		if st.adds == 0 {
+			continue
+		}
+		line := row(4, //nolint:mnd
+			center(label(fmt.Sprintf("%+d", st.adds), 16, tipTitleColor)), //nolint:mnd
+			center(widget.NewGraphic(widget.GraphicOpts.Image(asset.Image(st.icon, tipStatIcon)))),
 		)
-		atk.GetWidget().LayoutData = widget.AnchorLayoutData{
+		line.GetWidget().LayoutData = widget.RowLayoutData{Position: widget.RowLayoutPositionEnd}
+		stats.AddChild(line)
+	}
+	if len(stats.Children()) > 0 {
+		stats.GetWidget().LayoutData = widget.AnchorLayoutData{
 			HorizontalPosition: widget.AnchorLayoutPositionEnd,
 			VerticalPosition:   widget.AnchorLayoutPositionStart,
 		}
-		head.AddChild(atk)
+		head.AddChild(stats)
 	}
 
 	return head
+}
+
+// ItemImage is the picture of an item, size pixels wide, in its color.
+func ItemImage(it *dungeon.Item, size int) *ebiten.Image {
+	if it.Tint != "" {
+		return asset.TintedImage(it.Icon, ui.RGBFromHex(it.Tint), size)
+	}
+
+	return asset.Image(it.Icon, size)
 }

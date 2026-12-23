@@ -5,6 +5,7 @@ import (
 	"image/color"
 	"math"
 
+	"github.com/goplease-game/client/asset"
 	dungeon "github.com/goplease-game/client/crawler"
 	"github.com/goplease-game/client/ds"
 	"github.com/goplease-game/client/ui"
@@ -17,10 +18,16 @@ const (
 	hexR = float64(ui.HexRadius) // a cell's center-to-corner radius, as the arena's
 	// portraitSize is the hero's portrait, a little smaller than a cell.
 	portraitSize = 48
+	stairsSize   = 44                        // the picture on the stairs down
+	gatePic      = "dungeon_gate_stairs.png" // the way down in the open
+	stairsPic    = "stairs.png"              // the way down in a vault
+	doorPic      = "closed-doors.png"
 	pathDotR     = 4
 	hintSize     = 14
-	depthSize    = 22
+	depthSize    = 16
 	bannerSize   = 54
+	// bannerLevelSize is the size of the level's number over its name.
+	bannerLevelSize = 26
 	// gridShade is how much darker than a cell the grid round it is.
 	gridShade = 10
 	gridWidth = 1
@@ -29,6 +36,9 @@ const (
 	fillBleed = 0.75
 	// wallBand is how thick a wall is drawn along the floor's edge.
 	wallBand = 12
+	// fogAlpha is how opaque a foe or a stranger is, found and out of sight
+	// now.
+	fogAlpha = 0.45
 )
 
 var (
@@ -46,10 +56,13 @@ var (
 	wallDim  = ui.RGBFromHex("171b21")
 	// The grid between the floor's cells is barely there, as on the arena's
 	// board: a shade darker than the floor. The walls have none.
-	gridLit     = ui.DarkenRGB(floorLit, gridShade)
-	gridDim     = ui.DarkenRGB(floorDim, gridShade)
-	exitLit     = ui.RGBFromHex("d9a93a")
-	exitDim     = ui.RGBFromHex("6b5627")
+	gridLit = ui.DarkenRGB(floorLit, gridShade)
+	gridDim = ui.DarkenRGB(floorDim, gridShade)
+	exitLit = ui.RGBFromHex("d9a93a")
+	exitDim = ui.RGBFromHex("6b5627")
+	// A locked door is a cell of its own, as the stairs are.
+	doorLit     = ui.RGBFromHex("b0713f")
+	doorDim     = ui.RGBFromHex("573a24")
 	stairsColor = ui.RGBFromHex("2a2112")
 	hoverColor  = color.NRGBA{R: 255, G: 255, B: 255, A: 40}
 	pathColor   = ui.RGBFromHex("f5df4d")
@@ -131,17 +144,87 @@ func (s *Screen) cellAt(sx, sy float64) ds.HexCoord {
 	return dungeon.RoundHex(x/hexW-r/2, r) //nolint:mnd
 }
 
+// corners tells which corners of a cell are rounded, from the top one
+// clockwise.
+type corners [6]bool
+
+// edgeDirs are the steps to the cells across a cell's edges: edge i runs
+// from corner i to the next.
+var edgeDirs = [6]ds.HexCoord{{Q: 1, R: -1}, {Q: 1}, {R: 1}, {Q: -1, R: 1}, {Q: -1}, {R: -1}}
+
+// cornersOf returns the rounded corners of floor cell c: as on the arena's
+// board, those that stick out of the map, with nothing across either edge.
+// A rock is something, and so is a locked door: they are drawn whole, right up
+// to the corner.
+func cornersOf(l *dungeon.Level, c ds.HexCoord) corners {
+	var open corners
+	for i, d := range edgeDirs {
+		nb := ds.HexCoord{Q: c.Q + d.Q, R: c.R + d.R}
+		open[i] = !l.IsFloor(nb) && !isRock(l, nb) && !l.LockedDoor(nb)
+	}
+
+	return open.round()
+}
+
+// rockCornersOf returns the rounded corners of rock c: those with no rock
+// across either edge.
+func rockCornersOf(l *dungeon.Level, c ds.HexCoord) corners {
+	var open corners
+	for i, d := range edgeDirs {
+		open[i] = !isRock(l, ds.HexCoord{Q: c.Q + d.Q, R: c.R + d.R})
+	}
+
+	return open.round()
+}
+
+// round returns the corners between two edges of open, where edge i runs
+// from corner i to the next.
+func (open corners) round() corners {
+	var r corners
+	for i := range r {
+		r[i] = open[i] && open[(i+5)%6] //nolint:mnd // the edge before
+	}
+
+	return r
+}
+
+// isRock reports whether c is a wall cell that stands in the floor, and so is drawn
+// whole: a rock in a room, or a wall with floor all round it.
+func isRock(l *dungeon.Level, c ds.HexCoord) bool {
+	if l.IsFloor(c) {
+		return false
+	}
+	if l.Rocks[c] {
+		return true
+	}
+	for _, nb := range c.Neighbors() {
+		if !l.IsFloor(nb) {
+			return false
+		}
+	}
+
+	return true
+}
+
+// hexCorner returns corner i of a hexagon centered at (cx, cy), r from its
+// middle to a corner.
+func hexCorner(cx, cy, r float64, i int) (x, y float64) {
+	angle := float64(i)*math.Pi/3 - math.Pi/2 //nolint:mnd
+
+	return cx + r*math.Cos(angle), cy + r*math.Sin(angle)
+}
+
 // appendHex appends the hexagon of a cell centered at (cx, cy) to p: its
 // outline, for the grid.
-func appendHex(p *vector.Path, cx, cy float64) {
-	appendHexR(p, cx, cy, hexR)
+func appendHex(p *vector.Path, cx, cy float64, round corners) {
+	appendHexR(p, cx, cy, hexR, round)
 }
 
 // appendFill appends the hexagon of a cell centered at (cx, cy) to p,
 // fillBleed larger than the cell: filled, neighbors overlap a hair, and no
 // gap shows between them where the whole-pixel rows leave one.
-func appendFill(p *vector.Path, cx, cy float64) {
-	appendHexR(p, cx, cy, hexR+fillBleed)
+func appendFill(p *vector.Path, cx, cy float64, round corners) {
+	appendHexR(p, cx, cy, hexR+fillBleed, round)
 }
 
 // cellPaths gathers cells of one look to draw at once: their fills and,
@@ -150,44 +233,81 @@ type cellPaths struct {
 	fill, edge vector.Path
 }
 
-func (cp *cellPaths) add(cx, cy float64) {
-	appendFill(&cp.fill, cx, cy)
-	appendHex(&cp.edge, cx, cy)
+func (cp *cellPaths) add(cx, cy float64, round corners) {
+	appendFill(&cp.fill, cx, cy, round)
+	appendHex(&cp.edge, cx, cy, round)
 }
 
 // appendHexR appends a pointy-top hexagon centered at (cx, cy), r from its
-// middle to a corner, to p.
-func appendHexR(p *vector.Path, cx, cy, r float64) {
+// middle to a corner, to p. A rounded corner is a curve between the middles
+// of the edges it joins, as on the arena's board.
+func appendHexR(p *vector.Path, cx, cy, r float64, round corners) {
 	for i := range 6 {
-		angle := float64(i)*math.Pi/3 - math.Pi/2 //nolint:mnd
-		x, y := float32(cx+r*math.Cos(angle)), float32(cy+r*math.Sin(angle))
+		x, y := hexCorner(cx, cy, r, i)
+		x0, y0, x1, y1 := x, y, x, y
+		if round[i] {
+			px, py := hexCorner(cx, cy, r, i-1)
+			nx, ny := hexCorner(cx, cy, r, i+1)
+			x0, y0 = (x+px)/2, (y+py)/2 //nolint:mnd
+			x1, y1 = (x+nx)/2, (y+ny)/2 //nolint:mnd
+		}
 		if i == 0 {
-			p.MoveTo(x, y)
+			p.MoveTo(float32(x0), float32(y0))
 		} else {
-			p.LineTo(x, y)
+			p.LineTo(float32(x0), float32(y0))
+		}
+		if round[i] {
+			p.QuadTo(float32(x), float32(y), float32(x1), float32(y1))
 		}
 	}
 	p.Close()
 }
 
-// fill fills p with c, alpha opaque. Its edges are smoothed: unsmoothed, a
+// appendEdge appends edge i of a hexagon as appendHexR draws it to p: of a
+// rounded corner, the half of the curve on the edge's side.
+func appendEdge(p *vector.Path, cx, cy, r float64, i int, round corners) {
+	x0, y0 := hexCorner(cx, cy, r, i)
+	x1, y1 := hexCorner(cx, cy, r, i+1)
+	mx, my := (x0+x1)/2, (y0+y1)/2 //nolint:mnd
+
+	// half returns where the edge ends at corner (x, y), whose other edge
+	// leads to (ox, oy), and what the curve from there to the edge's middle
+	// bends toward.
+	half := func(x, y, ox, oy float64, rounded bool) (ex, ey, bx, by float32) {
+		if !rounded {
+			return float32(x), float32(y), float32((x + mx) / 2), float32((y + my) / 2) //nolint:mnd
+		}
+		qx, qy := (x+ox)/2, (y+oy)/2 //nolint:mnd // the other edge's middle
+
+		return float32((qx + 2*x + mx) / 4), float32((qy + 2*y + my) / 4), //nolint:mnd
+			float32((x + mx) / 2), float32((y + my) / 2) //nolint:mnd
+	}
+	px, py := hexCorner(cx, cy, r, i-1)
+	nx, ny := hexCorner(cx, cy, r, i+2) //nolint:mnd
+	ax, ay, abx, aby := half(x0, y0, px, py, round[i])
+	ex, ey, ebx, eby := half(x1, y1, nx, ny, round[(i+1)%6]) //nolint:mnd
+
+	p.MoveTo(ax, ay)
+	p.QuadTo(abx, aby, float32(mx), float32(my))
+	p.QuadTo(ebx, eby, ex, ey)
+}
+
+// fill fills p with c. Its edges are smoothed: unsmoothed, a
 // hexagon's slanted sides are stairs of pixels, which crawl as the camera
 // moves. The seams smoothing would leave between neighbors are closed by
 // fillBleed.
-func fill(dst *ebiten.Image, p *vector.Path, c color.Color, alpha float64) {
+func fill(dst *ebiten.Image, p *vector.Path, c color.Color) {
 	var opts vector.DrawPathOptions
 	opts.AntiAlias = true
 	opts.ColorScale.ScaleWithColor(c)
-	opts.ColorScale.ScaleAlpha(float32(alpha))
 	vector.FillPath(dst, p, &vector.FillOptions{}, &opts)
 }
 
-// stroke draws p's outline in c, alpha opaque.
-func stroke(dst *ebiten.Image, p *vector.Path, width float32, c color.Color, alpha float64) {
+// stroke draws p's outline in c.
+func stroke(dst *ebiten.Image, p *vector.Path, width float32, c color.Color) {
 	var opts vector.DrawPathOptions
 	opts.AntiAlias = true
 	opts.ColorScale.ScaleWithColor(c)
-	opts.ColorScale.ScaleAlpha(float32(alpha))
 	vector.StrokePath(dst, p, &vector.StrokeOptions{Width: width}, &opts)
 }
 
@@ -196,75 +316,15 @@ func stroke(dst *ebiten.Image, p *vector.Path, width float32, c color.Color, alp
 func (s *Screen) drawLevel(screen *ebiten.Image) {
 	l := s.run.Level
 
-	// The walls go first, the floor over them. Cells settled lit or dim are
-	// batched by look; those fading in out of the fog, dimming or lighting
-	// up are drawn one by one over them.
-	var wLit, wDim wallPaths
-	var walls []wallPiece
-	var lit, dim cellPaths
-	var floors []ds.HexCoord
-	for _, c := range s.cells {
-		a := s.reveal.alpha(c)
-		if a == 0 {
-			continue
-		}
-		cx, cy := s.cellScreen(c)
-		if cx < -hexW || cy < -hexR*2 || cx > float64(s.w)+hexW || cy > float64(s.h)+hexR*2 {
-			continue
-		}
-		light := s.reveal.lightness(c)
+	s.drawGround(screen)
+	s.drawSign(screen)
+	s.drawChests(screen)
 
-		if !l.IsFloor(c) {
-			for _, w := range s.wallPieces(c, cx, cy, a) {
-				switch {
-				case w.alpha < 1 || (light > 0 && light < 1):
-					w.light = light
-					walls = append(walls, w)
-				case light == 1:
-					wLit.add(w)
-				default:
-					wDim.add(w)
-				}
-			}
-
-			continue
-		}
-
-		switch {
-		case a < 1 || (light > 0 && light < 1):
-			floors = append(floors, c)
-		case light == 1:
-			lit.add(cx, cy)
-		default:
-			dim.add(cx, cy)
-		}
-	}
-
-	wLit.draw(screen, wallLit, 1)
-	wDim.draw(screen, wallDim, 1)
-	for _, w := range walls {
-		var p wallPaths
-		p.add(w)
-		p.draw(screen, ui.LerpColor(wallDim, wallLit, w.light), w.alpha)
-	}
-
-	fill(screen, &lit.fill, floorLit, 1)
-	fill(screen, &dim.fill, floorDim, 1)
-	stroke(screen, &lit.edge, gridWidth, gridLit, 1)
-	stroke(screen, &dim.edge, gridWidth, gridDim, 1)
-	for _, c := range floors {
-		s.drawFloor(screen, c, s.reveal.alpha(c), s.reveal.lightness(c))
-	}
-
-	if a := s.reveal.alpha(l.Exit); a > 0 {
-		s.drawStairs(screen, l.Exit, a, s.reveal.lightness(l.Exit))
-	}
-
-	if s.hoverOK && s.menu == nil && !s.underArena && s.run.CanWalkTo(s.hover) {
+	if s.hoverOK && s.menu == nil && !s.underArena && (s.run.CanWalkTo(s.hover) || s.overDoor() || s.overHiddenWay()) {
 		var p vector.Path
 		cx, cy := s.cellScreen(s.hover)
-		appendHex(&p, cx, cy)
-		fill(screen, &p, hoverColor, 1)
+		appendHex(&p, cx, cy, cornersOf(l, s.hover))
+		fill(screen, &p, hoverColor)
 	}
 
 	// The walk under way is drawn solid; the one the cursor would start,
@@ -277,121 +337,40 @@ func (s *Screen) drawLevel(screen *ebiten.Image) {
 	}
 
 	s.drawFoes(screen)
+	s.drawStranger(screen)
+	s.drawWhisperer(screen)
+	s.drawKeepers(screen)
+	s.drawLeaving(screen)
 	s.drawHeroes(screen)
+	s.drawTalkBubble(screen)
 }
 
-// drawFloor draws floor cell c on its own, alpha opaque and light lit: 0
-// dim, as a cell seen before, 1 lit, as one the hero sees.
-func (s *Screen) drawFloor(screen *ebiten.Image, c ds.HexCoord, alpha, light float64) {
-	var p cellPaths
-	p.add(s.cellScreen(c))
-	fill(screen, &p.fill, ui.LerpColor(floorDim, floorLit, light), alpha)
-	stroke(screen, &p.edge, gridWidth, ui.LerpColor(gridDim, gridLit, light), alpha)
-}
-
-// wallPiece is what is drawn of a wall cell: a band along one of its edges
-// with the floor, or, for a pillar standing in the floor, the whole cell.
-type wallPiece struct {
-	pillar         bool
-	x0, y0, x1, y1 float64 // the edge, or the pillar's middle in x0, y0
-	alpha, light   float64
-}
-
-// wallPieces returns what is drawn of wall cell c, its middle on screen at
-// (cx, cy) and alpha opaque. A wall is not drawn as a cell, but as a band
-// along each edge it shares with the floor; an edge with floor not yet
-// seen fades in with that floor. A wall with floor all round is a pillar:
-// bands would leave a hole in its middle, so the whole cell is drawn.
-func (s *Screen) wallPieces(c ds.HexCoord, cx, cy, alpha float64) []wallPiece {
+// appendBands appends what is drawn of wall cell c to p: a band along each
+// edge it shares with the floor and the locked doors seen. It is not drawn as a cell.
+func (s *Screen) appendBands(p *vector.Path, c ds.HexCoord) {
 	l := s.run.Level
-	nbs := c.Neighbors()
-	pillar := true
-	for _, nb := range nbs {
-		pillar = pillar && l.IsFloor(nb)
-	}
-	if pillar {
-		return []wallPiece{{pillar: true, x0: cx, y0: cy, alpha: alpha}}
-	}
-
-	var pieces []wallPiece
-	for _, nb := range nbs {
-		if !l.IsFloor(nb) {
+	for i, d := range edgeDirs {
+		nb := ds.HexCoord{Q: c.Q - d.Q, R: c.R - d.R} // c is across its edge i
+		if !l.IsFloor(nb) && !l.LockedDoor(nb) || s.reveal.alpha(nb) == 0 {
 			continue
 		}
-		a := min(alpha, s.reveal.alpha(nb))
-		if a == 0 {
-			continue
-		}
-		// The edge between two cells crosses the line between their middles
-		// half way, square to it, and is as long as a cell's radius.
-		fx, fy := s.cellScreen(nb)
-		mx, my := (cx+fx)/2, (cy+fy)/2 //nolint:mnd
-		dx, dy := fx-cx, fy-cy
-		k := hexR / 2 / math.Hypot(dx, dy) //nolint:mnd
-		pieces = append(pieces, wallPiece{
-			x0: mx - dy*k, y0: my + dx*k,
-			x1: mx + dy*k, y1: my - dx*k,
-			alpha: a,
-		})
+		x, y := s.cellScreen(nb)
+		appendEdge(p, x, y, hexR, i, cornersOf(l, nb))
 	}
-
-	return pieces
 }
 
-// wallPaths gathers wall pieces of one look to draw at once.
-type wallPaths struct {
-	bands, pillars vector.Path
-}
-
-func (wp *wallPaths) add(w wallPiece) {
-	if w.pillar {
-		appendFill(&wp.pillars, w.x0, w.y0)
-		return
-	}
-	wp.bands.MoveTo(float32(w.x0), float32(w.y0))
-	wp.bands.LineTo(float32(w.x1), float32(w.y1))
-}
-
-// draw draws the pieces in c, alpha opaque. A band is stroked twice
-// wallBand wide along its edge, so that wallBand of it lies in the wall;
-// the floor drawn over it covers the rest. Its ends are round, to close
-// the corners where bands meet.
-func (wp *wallPaths) draw(dst *ebiten.Image, c color.Color, alpha float64) {
-	fill(dst, &wp.pillars, c, alpha)
-
-	var opts vector.DrawPathOptions
-	opts.AntiAlias = true
-	opts.ColorScale.ScaleWithColor(c)
-	opts.ColorScale.ScaleAlpha(float32(alpha))
-	vector.StrokePath(dst, &wp.bands, &vector.StrokeOptions{
-		Width:   2 * wallBand, //nolint:mnd
-		LineCap: vector.LineCapRound,
-	}, &opts)
-}
-
-// drawStairs draws the stairs down on cell c, alpha opaque and light lit,
-// as drawFloor: a gold cell with steps going down into it.
-func (s *Screen) drawStairs(screen *ebiten.Image, c ds.HexCoord, alpha, light float64) {
+// drawPictured draws cell c of the ground, the stairs down or a locked door:
+// a cell of color bg with picture pic on it.
+func (s *Screen) drawPictured(dst *ebiten.Image, c ds.HexCoord, pic string, bg color.Color) {
 	cx, cy := s.cellScreen(c)
 	var p cellPaths
-	p.add(cx, cy)
-	fill(screen, &p.fill, ui.LerpColor(exitDim, exitLit, light), alpha)
-	stroke(screen, &p.edge, 2, stairsColor, alpha) //nolint:mnd
+	p.add(cx, cy, cornersOf(s.run.Level, c))
+	fill(dst, &p.fill, bg)
+	stroke(dst, &p.edge, 2, stairsColor) //nolint:mnd
 
-	// Four steps, each narrower and further down than the last.
-	var steps vector.Path
-	const n, stepH, stepW = 4, 6, 34
-	for i := range n {
-		w := float32(stepW - i*7)                    //nolint:mnd
-		y := float32(cy) - 14 + float32(i*(stepH+2)) //nolint:mnd
-		x := float32(cx) - w/2                       //nolint:mnd
-		steps.MoveTo(x, y)
-		steps.LineTo(x+w, y)
-		steps.LineTo(x+w, y+stepH)
-		steps.LineTo(x, y+stepH)
-		steps.Close()
-	}
-	fill(screen, &steps, stairsColor, alpha)
+	op := &ebiten.DrawImageOptions{}
+	op.GeoM.Translate(cx-stairsSize/2, cy-stairsSize/2)
+	dst.DrawImage(asset.TintedImage(pic, stairsColor, stairsSize), op)
 }
 
 // drawPath draws the cells of path as dots, alpha opaque.
@@ -404,17 +383,16 @@ func (s *Screen) drawPath(screen *ebiten.Image, path []ds.HexCoord, alpha uint8)
 	}
 }
 
-// drawFoes draws the foes the party sees, each a portrait on a red disc,
-// coming out of the dark as their cell lights up.
+// drawFoes draws the foes the party has found, each a portrait on a red
+// disc, fainter while out of sight: they stand where they were seen.
 func (s *Screen) drawFoes(screen *ebiten.Image) {
-	facing, fighting := s.run.Facing()
-	for _, p := range s.run.Packs() {
-		// Under the arena, the pack it fights is the arena's to draw.
-		if s.underArena && fighting && p.Room == facing.Room && p.Enemies[0] == facing.Enemies[0] {
+	for n, p := range s.run.Packs() {
+		// Under the arena, the packs it fights are the arena's to draw.
+		if s.underArena && s.run.InBattle(n) {
 			continue
 		}
 		for _, e := range p.Enemies {
-			a := s.reveal.alpha(e.Cell) * s.reveal.lightness(e.Cell)
+			a := s.tokenAlpha(e.Cell)
 			if a == 0 {
 				continue
 			}
@@ -423,6 +401,12 @@ func (s *Screen) drawFoes(screen *ebiten.Image) {
 			drawToken(screen, cx, cy, f.Portrait, foeBg, a)
 		}
 	}
+}
+
+// tokenAlpha returns how opaque one who stands still on c is drawn: not at
+// all before the party has seen c, and fogAlpha while it is out of sight.
+func (s *Screen) tokenAlpha(c ds.HexCoord) float64 {
+	return s.reveal.alpha(c) * (fogAlpha + (1-fogAlpha)*s.reveal.lightness(c))
 }
 
 // drawHeroes draws each hero's portrait on a disc where they stand.
@@ -437,14 +421,10 @@ func (s *Screen) drawHeroes(screen *ebiten.Image) {
 }
 
 // drawHero draws hero i where they stand, with their HP under them while
-// they are hurt; a fallen hero is a grey shade of themselves.
+// they are hurt.
 func (s *Screen) drawHero(screen *ebiten.Image, i int) {
 	cx, cy := s.toScreen(world(s.run.HeroPos(i)))
 	st := s.run.Stats(i)
-	if st.HP <= 0 {
-		drawToken(screen, cx, cy, s.portrait(i), fallenBg, 0.45) //nolint:mnd
-		return
-	}
 	drawToken(screen, cx, cy, s.portrait(i), heroBg, 1)
 	if st.HP < st.MaxHP {
 		drawHPBar(screen, cx, cy+portraitSize/2+6, st.HP, st.MaxHP, hpColor(st.HP, st.MaxHP)) //nolint:mnd
@@ -454,11 +434,15 @@ func (s *Screen) drawHero(screen *ebiten.Image, i int) {
 // drawToken draws portrait on a disc of color bg at (cx, cy),
 // alpha opaque.
 func drawToken(screen *ebiten.Image, cx, cy float64, portrait string, bg color.Color, alpha float64) {
+	drawPortrait(screen, cx, cy, ui.PortraitImage(portrait, portraitSize), bg, alpha)
+}
+
+// drawPortrait draws img on a disc of bg, as drawToken does.
+func drawPortrait(screen *ebiten.Image, cx, cy float64, img *ebiten.Image, bg color.Color, alpha float64) {
 	disc := color.NRGBAModel.Convert(bg).(color.NRGBA) //nolint:forcetypeassert // NRGBAModel converts to NRGBA
 	disc.A = uint8(float64(disc.A) * alpha)
 	vector.FillCircle(screen, float32(cx), float32(cy), portraitSize/2+4, disc, true) //nolint:mnd
 
-	img := ui.PortraitImage(portrait, portraitSize)
 	bounds := img.Bounds()
 	op := &ebiten.DrawImageOptions{}
 	op.GeoM.Translate(cx-float64(bounds.Dx())/2, cy-float64(bounds.Dy())/2) //nolint:mnd
@@ -469,17 +453,31 @@ func drawToken(screen *ebiten.Image, cx, cy float64, portrait string, bg color.C
 // drawHUD draws the level the hero is on, the controls hint and, on
 // arrival, the level's name.
 func (s *Screen) drawHUD(screen *ebiten.Image) {
-	drawText(screen, fmt.Sprintf("Level %d / %d", s.run.Depth(), dungeon.MaxDepth),
+	drawText(screen, fmt.Sprintf("Level %d: %s", s.run.Depth(), s.banner),
 		ui.TextFaceBold(depthSize), hudPadding, hudPadding, textColor, 1, text.AlignStart)
-	drawText(screen, "Click to walk, hold to lead.  Right click: stop.  I: gear.  Esc: menu",
+	drawText(screen, "Click to walk, hold to lead.  Right click: stop.  Tab: gear, next hero.  Esc: menu",
 		ui.TextFace(hintSize), hudPadding, float64(s.h-hudPadding-hintSize-4), hintColor, 1, text.AlignStart) //nolint:mnd
 
 	if s.bannerT > 0 {
 		// Fades in quickly, holds, and fades out over its last second.
 		alpha := min(1, s.bannerT, (bannerTime-s.bannerT)*4) //nolint:mnd
-		drawText(screen, s.banner, ui.TextFaceBold(bannerSize),
-			float64(s.w)/2, float64(s.h)/4, bannerColor, alpha, text.AlignCenter) //nolint:mnd
+		x, y := float64(s.w)/2, float64(s.h)/4               //nolint:mnd
+		drawText(screen, fmt.Sprintf("LEVEL %d", s.run.Depth()), ui.TextFaceBold(bannerLevelSize),
+			x, y-bannerLevelSize*1.4, textColor, alpha, text.AlignCenter) //nolint:mnd
+		drawText(screen, s.banner, bannerFace(s.banner, float64(s.w-4*hudPadding)), //nolint:mnd
+			x, y, bannerColor, alpha, text.AlignCenter)
 	}
+}
+
+// bannerFace returns the face a level's name is shown in: bannerSize, or as
+// much smaller as a long one takes to fit width.
+func bannerFace(name string, width float64) text.Face {
+	face := ui.TextFaceBold(bannerSize)
+	if w, _ := text.Measure(name, face, 0); w > width {
+		return ui.TextFaceBold(bannerSize * width / w)
+	}
+
+	return face
 }
 
 func drawText(dst *ebiten.Image, str string, face text.Face, x, y float64, c color.Color, alpha float64, align text.Align) {
@@ -503,8 +501,6 @@ const (
 )
 
 var (
-	// fallenBg is the disc of a fallen hero, a grey shade.
-	fallenBg    = ui.RGBFromHex("6b6b6b")
 	hpHeroColor = ui.RGBFromHex("7ccf6a")
 	// hpHurtColor is the bar half spent, hpLowColor all but spent.
 	hpHurtColor = ui.RGBFromHex("f0a030")

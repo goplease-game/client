@@ -2,6 +2,7 @@ package crawler
 
 import (
 	"image/color"
+	"strconv"
 
 	"github.com/ebitenui/ebitenui"
 	eimage "github.com/ebitenui/ebitenui/image"
@@ -15,22 +16,19 @@ import (
 )
 
 const (
-	gearIconSize     = 48
-	gearCellPad      = 4
-	gearCell         = gearIconSize + gearCellPad*2
-	gearGap          = 8
-	gearPortraitSize = 96
-	gearBagColumns   = 5
-	gearBagRows      = 4
-	gearInfoWidth    = gearBagColumns*gearCell + (gearBagColumns-1)*gearGap
-	gearSkillIcon    = 32
-	gearTabPortrait  = 36
+	gearIconSize   = 48
+	gearCellPad    = 4
+	gearCell       = gearIconSize + gearCellPad*2
+	gearGap        = 8
+	gearBagColumns = 5
+	gearBagRows    = 4
+	gearInfoWidth  = gearBagColumns*gearCell + (gearBagColumns-1)*gearGap
+	gearCoins      = 20 // the picture of the party's coins
 )
 
 var (
 	gearSlotColor  = ui.RGBFromHex("3f5a75")
 	gearSlotHover  = ui.LightenRGB(gearSlotColor, 15)
-	gearSlotChosen = ui.RGBFromHex("f5df4d")
 	gearLabelColor = ui.RGBFromHex("e3e9ef")
 	gearMutedColor = ui.RGBFromHex("aebccb")
 	gearEmptyColor = color.NRGBA{R: 255, G: 255, B: 255, A: 40}
@@ -38,21 +36,22 @@ var (
 )
 
 // gearView is the window of what the heroes wear and what the party
-// carries: the hero shown, their things on them by slot, the bag, and the
+// carries: the hero's things on them by slot, the bag, and the
 // skills their things give them. A click on a thing in the bag puts it
-// on, a click on a thing worn takes it off; resting the cursor on a thing
+// on or uses it, a click on a thing worn takes it off; resting the cursor on a thing
 // shows its card.
 type gearView struct {
 	s    *Screen
 	hero int
 
-	tabs   *widget.Container // the heroes to choose from, when there are several
-	doll   *widget.Container // the hero and their slots
-	bag    *widget.Container
+	tabs   *widget.Container // the heroes' cards: that of the hero shown is the window's tab
+	doll   *widget.Container // the hero's slots
+	bag    *thingGrid
 	skills *widget.Container
 }
 
-// openGear stops the party and opens the gear window on hero.
+// openGear stops the party and opens the gear window on hero, to the right of
+// the heroes' cards.
 func (s *Screen) openGear(hero int) {
 	s.paused = true
 	s.run.Stop()
@@ -60,35 +59,71 @@ func (s *Screen) openGear(hero int) {
 	g := &gearView{s: s, hero: hero}
 	s.gear = g
 
-	panel := ui.NewPanel("Equipment")
-	g.tabs = row(gearGap)
+	panel := ui.NewDialog("Equipment", s.resume)
+	g.tabs = cardsColumn(hudPadding, cardsTop)
 	g.doll = row(gearGap * 2) //nolint:mnd
-	g.bag = widget.NewContainer(widget.ContainerOpts.Layout(widget.NewGridLayout(
-		widget.GridLayoutOpts.Columns(gearBagColumns),
-		widget.GridLayoutOpts.Spacing(gearGap, gearGap),
-	)))
-	g.skills = column(6) //nolint:mnd
-	// Room for two skills, a weapon in each hand, so the window keeps its
-	// height as things go on and off.
-	g.skills.GetWidget().MinHeight = 2*gearSkillIcon + 6 //nolint:mnd
+	g.bag = newThingGrid(gearBagRows)
+	g.skills = column(gearGap)
 
 	panel.AddContent(
-		g.tabs,
 		row(gearGap*4, //nolint:mnd
 			g.doll,
-			column(gearGap, label("Bag", 16, gearLabelColor), g.bag, //nolint:mnd
-				label("Click a thing in the bag to put it on, a worn one to take it off.",
+			column(gearGap, g.bagHeader(), g.bag.Root, //nolint:mnd
+				label("Click a thing in the bag to put it on or use it, a worn one to take it off.",
 					14, gearMutedColor, widget.TextOpts.MaxWidth(gearInfoWidth))), //nolint:mnd
 		),
-		label("Skills", 16, gearLabelColor), //nolint:mnd
+		gearLine(),
 		g.skills,
 	)
-	panel.AddControlEnd(ui.PrimaryButton("Close", 16, func(_ *widget.ButtonClickedEventArgs) { //nolint:mnd
-		s.resume()
-	}))
 
 	g.render()
-	s.menu = &ebitenui.UI{Container: panel.Build()}
+	// The cards come last, over the window's frame and shadow.
+	root := widget.NewContainer(widget.ContainerOpts.Layout(widget.NewAnchorLayout()))
+	root.AddChild(panel.BuildAt(gearX, cardsTop), g.tabs)
+	// Tab is for going from hero to hero here, not from button to button.
+	s.menu = &ebitenui.UI{Container: root, DisableDefaultFocus: true}
+}
+
+// gearLine is a thin line across the window, with room above and below.
+func gearLine() *widget.Container {
+	line := widget.NewContainer(
+		widget.ContainerOpts.Layout(widget.NewRowLayout(
+			widget.RowLayoutOpts.Direction(widget.DirectionVertical),
+			widget.RowLayoutOpts.Padding(&widget.Insets{Top: gearGap, Bottom: gearGap}),
+		)),
+		widget.ContainerOpts.WidgetOpts(widget.WidgetOpts.LayoutData(widget.RowLayoutData{Stretch: true})),
+	)
+	line.AddChild(widget.NewContainer(
+		widget.ContainerOpts.BackgroundImage(eimage.NewNineSliceColor(gearEmptyColor)),
+		widget.ContainerOpts.WidgetOpts(
+			widget.WidgetOpts.MinSize(0, 2), //nolint:mnd
+			widget.WidgetOpts.LayoutData(widget.RowLayoutData{Stretch: true}),
+		),
+	))
+
+	return line
+}
+
+// bagHeader is the line over the bag: its name on the left, the
+// party's coins on the right.
+func (g *gearView) bagHeader() *widget.Container {
+	left := label("Bag", 16, gearLabelColor) //nolint:mnd
+	left.GetWidget().LayoutData = widget.AnchorLayoutData{VerticalPosition: widget.AnchorLayoutPositionCenter}
+	coins := row(gearGap,
+		center(widget.NewGraphic(widget.GraphicOpts.Image(coinsImage(gearCoins)))),
+		center(label(strconv.Itoa(g.s.run.Coins()), 16, gearLabelColor))) //nolint:mnd
+	coins.GetWidget().LayoutData = widget.AnchorLayoutData{
+		HorizontalPosition: widget.AnchorLayoutPositionEnd,
+		VerticalPosition:   widget.AnchorLayoutPositionCenter,
+	}
+
+	h := widget.NewContainer(
+		widget.ContainerOpts.Layout(widget.NewAnchorLayout()),
+		widget.ContainerOpts.WidgetOpts(widget.WidgetOpts.MinSize(gearInfoWidth, 0)),
+	)
+	h.AddChild(left, coins)
+
+	return h
 }
 
 // render shows everything again after a change.
@@ -97,46 +132,48 @@ func (g *gearView) render() {
 	g.renderDoll()
 	g.renderBag()
 	g.renderSkills()
+	g.s.updateCards() // those under the window: chalk may be used in it
 }
 
+// next shows the hero after the one shown, and after the last the first.
+func (g *gearView) next() {
+	g.hero = (g.hero + 1) % g.s.run.Heroes()
+	g.render()
+}
+
+// renderTabs shows the heroes' cards where they are on the level.
 func (g *gearView) renderTabs() {
-	g.tabs.RemoveChildren()
-	if g.s.run.Heroes() < 2 { //nolint:mnd
-		return
-	}
-	for i := range g.s.run.Heroes() {
-		img := ui.PortraitImage(g.s.portrait(i), gearTabPortrait)
-		g.tabs.AddChild(cellButton(img, i == g.hero, func() {
-			g.hero = i
-			g.render()
-		}, nil))
-	}
+	g.s.fillCards(g.tabs, g.hero, func(hero int) {
+		g.hero = hero
+		g.render()
+	})
 }
 
-// renderDoll shows the hero between their slots: the armor down the left,
-// the jewelry down the right, and the hands under them.
+// renderDoll shows the hero's slots as they lie on a body: the head, the
+// torso, the legs and the feet down the middle, a hand on either side of
+// the torso.
 func (g *gearView) renderDoll() {
 	g.doll.RemoveChildren()
-	side := func(slots ...dungeon.Slot) *widget.Container {
+	col := func(cells ...*widget.Container) {
 		c := column(gearGap)
-		for _, sl := range slots {
-			c.AddChild(g.slotCell(sl))
+		for _, cell := range cells {
+			c.AddChild(center(cell))
 		}
-
-		return c
+		g.doll.AddChild(c)
 	}
+	col(noCell(), g.slotCell(dungeon.SlotMainHand), g.slotCell(dungeon.SlotHands))
+	col(g.slotCell(dungeon.SlotHead), g.slotCell(dungeon.SlotBody),
+		g.slotCell(dungeon.SlotLegs), g.slotCell(dungeon.SlotFeet))
+	col(g.slotCell(dungeon.SlotNeck), g.slotCell(dungeon.SlotOffHand),
+		g.slotCell(dungeon.SlotRing), g.slotCell(dungeon.SlotConsumable))
+}
 
-	middle := column(gearGap,
-		center(widget.NewGraphic(widget.GraphicOpts.Image(ui.PortraitImage(g.s.portrait(g.hero), gearPortraitSize)))),
-		center(label(g.s.heroName(g.hero), 18, gearLabelColor)), //nolint:mnd
-		center(row(gearGap, g.slotCell(dungeon.SlotMainHand), g.slotCell(dungeon.SlotOffHand))),
-	)
+// noCell takes up the room of a slotCell and shows nothing.
+func noCell() *widget.Container {
+	c := column(2, center(cellButton(emptyCell(), nil, nil)), center(label(" ", 12, gearMutedColor))) //nolint:mnd
+	c.GetWidget().SetVisibility(widget.Visibility_Hide_Blocking)
 
-	g.doll.AddChild(
-		side(dungeon.SlotHead, dungeon.SlotBody, dungeon.SlotLegs, dungeon.SlotFeet),
-		middle,
-		side(dungeon.SlotNeck, dungeon.SlotHands, dungeon.SlotRing1, dungeon.SlotRing2),
-	)
+	return c
 }
 
 // slotCell is a slot with what is worn in it, and its name under it. A
@@ -146,80 +183,63 @@ func (g *gearView) slotCell(sl dungeon.Slot) *widget.Container {
 	var btn *widget.Button
 	switch it := dungeon.ItemByID(gear.In(sl)); {
 	case it != nil:
-		btn = cellButton(asset.Image(it.Icon, gearIconSize), false, func() {
+		btn = cellButton(ItemImage(it, gearIconSize), func() {
 			if g.s.run.TakeOff(g.hero, sl) {
-				sfx.Play("unit_placed.ogg")
+				playItem()
 				g.render()
 			}
 		}, ItemToolTip(it))
 	case gear.HeldBy(sl) != "":
 		held := dungeon.ItemByID(gear.HeldBy(sl))
-		btn = cellButton(asset.TintedImage(held.Icon, gearHeldColor, gearIconSize), false, nil, ItemToolTip(held))
+		btn = cellButton(asset.TintedImage(held.Icon, gearHeldColor, gearIconSize), nil, ItemToolTip(held))
 	default:
-		btn = cellButton(emptyCell(), false, nil, nil)
+		btn = cellButton(emptySlot(sl), nil, nil)
 	}
 
 	return column(2, center(btn), center(label(sl.Name(), 12, gearMutedColor))) //nolint:mnd
 }
 
-// renderBag shows the party's things in a grid, with room to spare.
+// renderBag shows the party's things in a grid.
 func (g *gearView) renderBag() {
-	g.bag.RemoveChildren()
 	bag := g.s.run.Bag()
-	cells := max(gearBagColumns*gearBagRows, (len(bag)+gearBagColumns-1)/gearBagColumns*gearBagColumns)
-	for n := range cells {
+	g.bag.show(len(bag), func(n int) widget.PreferredSizeLocateableWidget {
 		if n >= len(bag) {
-			g.bag.AddChild(cellButton(emptyCell(), false, nil, nil))
-			continue
+			return cellButton(emptyCell(), nil, nil)
 		}
 		it := dungeon.ItemByID(bag[n])
-		g.bag.AddChild(cellButton(asset.Image(it.Icon, gearIconSize), false, func() {
-			if g.s.run.WearAny(g.hero, n) {
-				sfx.Play("unit_placed.ogg")
-				g.render()
+
+		return cellButton(ItemImage(it, gearIconSize), func() {
+			switch {
+			case g.s.run.Use(n):
+				sfx.Play(chalkSound)
+			case g.s.run.WearAny(g.hero, n):
+				playItem()
+			default:
+				return
 			}
-		}, ItemToolTip(it)))
-	}
+			g.render()
+		}, ItemToolTip(it))
+	})
 }
 
-// renderSkills lists what the hero's things let them do.
-func (g *gearView) renderSkills() {
-	g.skills.RemoveChildren()
-	ids := g.s.run.Gear(g.hero).Skills()
-	if len(ids) == 0 {
-		g.skills.AddChild(label("None: a hero's skills come from what they wear.", 14, gearMutedColor)) //nolint:mnd
-		return
-	}
-	for _, id := range ids {
-		g.skills.AddChild(skillRow(dungeon.SkillByID(id)))
-	}
-}
-
-// skillRow is a skill's picture beside its name and what it does.
-func skillRow(sk *dungeon.Skill) *widget.Container {
-	return row(10, //nolint:mnd
-		center(widget.NewGraphic(widget.GraphicOpts.Image(asset.Image(sk.Icon, gearSkillIcon)))),
-		center(column(2, //nolint:mnd
-			label(sk.Name, 15, gearLabelColor),        //nolint:mnd
-			label(sk.Description, 13, gearMutedColor), //nolint:mnd
-		)),
-	)
-}
-
-// cellButton is a square cell showing img: framed if chosen, lighter
-// under the cursor, with tip shown over it while the cursor rests there.
+// cellButton is a square cell showing img, lighter under the cursor,
+// with tip shown over it while the cursor rests there.
 // onClick and tip may be nil.
-func cellButton(img *ebiten.Image, chosen bool, onClick func(), tip *widget.ToolTip) *widget.Button {
+func cellButton(img *ebiten.Image, onClick func(), tip *widget.ToolTip) *widget.Button {
 	idle := eimage.NewNineSliceColor(gearSlotColor)
-	if chosen {
-		idle = eimage.NewBorderedNineSliceColor(gearSlotColor, gearSlotChosen, 3) //nolint:mnd
-	}
-	hover := idle
-	if onClick != nil {
-		hover = eimage.NewNineSliceColor(gearSlotHover)
+	return thingButton(img, gearCell, idle, eimage.NewNineSliceColor(gearSlotHover), onClick, tip)
+}
+
+// thingButton is a cellButton size pixels wide, on idle, or on hover under the
+// cursor if it can be clicked.
+func thingButton(
+	img *ebiten.Image, size int, idle, hover *eimage.NineSlice, onClick func(), tip *widget.ToolTip,
+) *widget.Button {
+	if onClick == nil {
+		hover = idle
 	}
 
-	pad := (gearCell - img.Bounds().Dx()) / 2 //nolint:mnd
+	pad := (size - img.Bounds().Dx()) / 2 //nolint:mnd
 	opts := []widget.ButtonOpt{
 		widget.ButtonOpts.Image(&widget.ButtonImage{Idle: idle, Hover: hover, Pressed: hover}),
 		widget.ButtonOpts.Graphic(&widget.GraphicImage{Idle: img}),
@@ -284,4 +304,48 @@ func box(dir widget.Direction, spacing int, children ...widget.PreferredSizeLoca
 func center(w widget.PreferredSizeLocateableWidget) widget.PreferredSizeLocateableWidget {
 	w.GetWidget().LayoutData = widget.RowLayoutData{Position: widget.RowLayoutPositionCenter}
 	return w
+}
+
+// slotPlaceholders are the faint pictures of what goes in a slot, shown
+// while it is empty; a slot not here shows just the frame.
+var slotPlaceholders = map[dungeon.Slot]string{
+	dungeon.SlotHead:       "gear/placeholder/head.png",
+	dungeon.SlotMainHand:   "gear/placeholder/sword.png",
+	dungeon.SlotOffHand:    "gear/placeholder/shield.png",
+	dungeon.SlotBody:       "gear/placeholder/armor.png",
+	dungeon.SlotLegs:       "gear/placeholder/pants.png",
+	dungeon.SlotHands:      "gear/placeholder/gloves.png",
+	dungeon.SlotFeet:       "gear/placeholder/boots.png",
+	dungeon.SlotNeck:       "gear/placeholder/necklace.png",
+	dungeon.SlotRing:       "gear/placeholder/ring.png",
+	dungeon.SlotConsumable: "flask.png",
+}
+
+// placeholderAlpha is how faint a slot's placeholder picture is.
+const placeholderAlpha = 0.18
+
+// emptySlots are the pictures of empty slots, drawn once each.
+var emptySlots = map[dungeon.Slot]*ebiten.Image{}
+
+// emptySlot is the picture of empty slot sl: the empty frame with a faint
+// picture of what goes in it.
+func emptySlot(sl dungeon.Slot) *ebiten.Image {
+	path, ok := slotPlaceholders[sl]
+	if !ok {
+		return emptyCell()
+	}
+	if img := emptySlots[sl]; img != nil {
+		return img
+	}
+	img := ebiten.NewImage(gearIconSize, gearIconSize)
+	img.DrawImage(emptyCell(), nil)
+	const inset = 6
+	pic := asset.Image(path, gearIconSize-2*inset)
+	op := &ebiten.DrawImageOptions{}
+	op.GeoM.Translate(inset, inset)
+	op.ColorScale.ScaleAlpha(placeholderAlpha)
+	img.DrawImage(pic, op)
+	emptySlots[sl] = img
+
+	return img
 }

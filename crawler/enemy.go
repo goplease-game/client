@@ -19,6 +19,16 @@ const (
 	// quietRadius is how many cells round the way in no pack stands: the
 	// party does not meet foes the moment it arrives.
 	quietRadius = SightRadius + 2
+	// minAggro and maxAggro bound the foes' aggression radii; every aggroStep
+	// levels down some foes have one more, see aggroFor.
+	minAggro  = 3
+	maxAggro  = 5
+	aggroStep = 3
+	// A foe is tougher the deeper it is met: each level below the first it is met
+	// on, Foe.From, adds foeHPGrowth percent of its HP, and every foeATKStep of
+	// them 1 to its ATK.
+	foeHPGrowth = 20
+	foeATKStep  = 4
 	// enemyStream picks the random numbers enemies are placed with, apart
 	// from the level's own: adding foes does not change the levels.
 	enemyStream = 0xE7E7
@@ -48,6 +58,7 @@ type Foe struct {
 	Name        string
 	Description string
 	Portrait    string
+	// HP and ATK are those on level From, see StatsOn.
 	HP, ATK, MP int
 	// Ranged foes shoot, as the arena's ranged units; the others strike
 	// those next to them.
@@ -84,14 +95,35 @@ func FoeByID(id FoeID) (Foe, bool) {
 type Enemy struct {
 	Foe  FoeID
 	Cell ds.HexCoord
+	// Aggro is the foe's aggression radius: a hero it sees this many cells
+	// away or nearer, it attacks, and its pack with it.
+	Aggro int
+	// Depth is the level the foe is as tough as one from, see Foe.StatsOn; 0 for
+	// the one it is on.
+	Depth int
+	// HP is what the foe has left, of a battle the party got away from; 0 for
+	// one not hurt.
+	HP int
 }
 
-// Pack is foes standing together in one room. They stand still until the
-// party sees them, and then the party has to face them all.
+// Pack is foes standing together in one room. They stand still until a
+// hero comes within the aggression radius of one, and then the party has to
+// face them all.
 type Pack struct {
 	Enemies []Enemy
-	Room    int // the room the pack stands in
+	Room    int  // the room the pack stands in
+	noticed bool // the party has seen it, see Run.notice
+	// fallen is how many of the pack fell in battles the party got away from:
+	// what they leave is found once the rest are beaten.
+	fallen int
+	// hidden is whether it was in the secret room: the level's key is not kept for
+	// it. prize is a thing it leaves for sure; empty for none.
+	hidden bool
+	prize  ItemID
 }
+
+// size returns how many foes there were in the pack at first.
+func (p Pack) size() int { return len(p.Enemies) + p.fallen }
 
 // Packs returns the foes of level l: a pack or none in each room, but for
 // the rooms round the way in. The same level always has the same foes.
@@ -116,8 +148,23 @@ func Packs(l *Level) []Pack {
 		}
 		packs = append(packs, p)
 	}
+	// Drawn last, so that the radii do not change which foes there are.
+	for i := range packs {
+		for j := range packs[i].Enemies {
+			packs[i].Enemies[j].Aggro = aggroFor(rng, l.Depth)
+		}
+	}
 
 	return packs
+}
+
+// aggroFor picks the aggression radius of a foe on level depth: minAggro on
+// the first aggroStep levels, up to one more on the next ones, and so on to
+// maxAggro.
+func aggroFor(rng *rand.Rand, depth int) int {
+	most := min(maxAggro, minAggro+(depth-1)/aggroStep)
+
+	return minAggro + rng.IntN(most-minAggro+1)
 }
 
 // packSize returns how many foes a pack on level depth has: one or two on
@@ -143,12 +190,20 @@ func foeFor(rng *rand.Rand, depth int) FoeID {
 	return met[max(a, b)].ID
 }
 
-// Unit returns the foe as a unit of the arena, the slot-th of its pack.
-func (f *Foe) Unit(slot int) party.Unit {
+// StatsOn returns how tough the foe is on level depth.
+func (f *Foe) StatsOn(depth int) (hp, atk int) {
+	below := max(0, depth-f.From)
+
+	return f.HP + (f.HP*foeHPGrowth*below+50)/100, f.ATK + below/foeATKStep //nolint:mnd // rounded
+}
+
+// Unit returns the foe, met on level depth, as a unit of the arena in slot.
+func (f *Foe) Unit(slot, depth int) party.Unit {
+	hp, atk := f.StatsOn(depth)
 	u := party.Unit{
 		Slot: slot, Name: f.Name, Description: f.Description, Portrait: f.Portrait,
 		AttackType: party.Melee, AttackStyle: party.Physical,
-		HP: f.HP, ATK: f.ATK, MP: f.MP,
+		HP: hp, ATK: atk, MP: f.MP,
 	}
 	if f.Ranged {
 		u.AttackType = party.Ranged

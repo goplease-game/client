@@ -379,7 +379,20 @@ func (s *HeroPickScreen) setOut() {
 		return
 	}
 	s.main.music.FadeOut(practiceMusicFade)
-	s.next = NewCrawlerScreen(s.ctx, crawler.Hero{Unit: *s.hero(), Weapon: s.heroWeapon()})
+	s.next = NewCrawlerScreen(s.ctx, crawler.Hero{Unit: *s.hero(), Weapon: s.heroWeapon()}, s.otherHeroes())
+}
+
+// otherHeroes returns the built-in heroes but the one chosen: those the
+// player may meet in the dungeon.
+func (s *HeroPickScreen) otherHeroes() []crawler.Hero {
+	var others []crawler.Hero
+	for i, u := range s.presets {
+		if i != s.chosen {
+			others = append(others, crawler.Hero{Unit: u, Weapon: s.weapons[i]})
+		}
+	}
+
+	return others
 }
 
 // heroProblems returns what is wrong with hero u, as the roster's rules

@@ -103,7 +103,7 @@ func (s *Screen) isValidAbilityTarget(ab ability.Ability, coord ds.HexCoord) boo
 	hasUnit := cell != nil && cell.Unit != nil
 
 	// Haste does not stack.
-	if ab.ID == ability.Haste && hasUnit && cell.Unit.HasStatus(status.Hasted) {
+	if ab.ID.Is(ability.Haste) && hasUnit && cell.Unit.HasStatus(status.Hasted) {
 		return false
 	}
 
@@ -122,8 +122,8 @@ func (s *Screen) isValidTargetFor(ab ability.Ability, coord ds.HexCoord) bool {
 		return false
 	}
 
-	// Must be within range.
-	if ab.Range > 0 && grid.Distance(caster.Pos, coord) > ab.Range {
+	// Must be within range and in sight.
+	if ab.Range > 0 && (grid.Distance(caster.Pos, coord) > ab.Range || !s.board.ClearSight(caster.Pos, coord)) {
 		return false
 	}
 

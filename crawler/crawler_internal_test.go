@@ -3,13 +3,17 @@ package crawler
 import (
 	"math/rand/v2"
 	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/goplease-game/client/ds"
 	"github.com/goplease-game/client/grid"
+	server "github.com/goplease-game/game-server"
 )
 
 func TestGenerateLevels(t *testing.T) {
+	t.Parallel()
+
 	for seed := int64(1); seed <= 20; seed++ {
 		for depth := 1; depth <= MaxDepth; depth++ {
 			l := Generate(seed, depth)
@@ -37,6 +41,8 @@ func TestGenerateLevels(t *testing.T) {
 }
 
 func TestRoomsFitBattles(t *testing.T) {
+	t.Parallel()
+
 	for seed := int64(1); seed <= 20; seed++ {
 		for depth := 1; depth <= MaxDepth; depth++ {
 			for i, r := range Generate(seed, depth).Rooms {
@@ -49,11 +55,17 @@ func TestRoomsFitBattles(t *testing.T) {
 	}
 }
 
-// corridorCells returns the floor of l outside its rooms.
+// corridorCells returns the floor of l outside its rooms and the
+// passages to its vaults.
 func corridorCells(l *Level) []ds.HexCoord {
 	in := map[ds.HexCoord]bool{}
 	for _, r := range l.Rooms {
 		for _, c := range r.Cells {
+			in[c] = true
+		}
+	}
+	for _, v := range l.Vaults {
+		for _, c := range v.Passage {
 			in[c] = true
 		}
 	}
@@ -68,6 +80,8 @@ func corridorCells(l *Level) []ds.HexCoord {
 }
 
 func TestCorridorsTwoWide(t *testing.T) {
+	t.Parallel()
+
 	// A cell of a two-lane corridor has at least three floor neighbors:
 	// both ways along its lane and one in the other. One of a single-lane
 	// choke point has two.
@@ -241,6 +255,8 @@ func walkToExit(t *testing.T, r *Run) Event {
 }
 
 func TestRunThroughDungeon(t *testing.T) {
+	t.Parallel()
+
 	r := NewRun(11, PartySize)
 	for depth := 1; depth < MaxDepth; depth++ {
 		if r.Depth() != depth {
@@ -306,6 +322,7 @@ func ends(r *Run) map[ds.HexCoord]int {
 
 func TestPartyStopsApart(t *testing.T) {
 	r := NewRun(4, PartySize)
+	r.packs = nil // a foe may stand where the party is sent
 	for c := range r.Level.Floor {
 		r.seen[c] = true
 	}
@@ -387,5 +404,165 @@ func TestRunAlone(t *testing.T) {
 	}
 	if ev := walkToExit(t, r); ev != EventDescended || r.Heroes() != 1 {
 		t.Fatal("the hero does not go down alone")
+	}
+}
+
+func TestLargeRoomsHaveRocks(t *testing.T) {
+	t.Parallel()
+
+	sizes := map[int]int{} // pieces of rock by their size
+	for seed := int64(1); seed <= 20; seed++ {
+		for depth := 1; depth <= MaxDepth; depth++ {
+			l := Generate(seed, depth)
+			large, bare := 0, 0
+			for _, r := range l.Rooms {
+				if len(r.Cells) <= smallRoom {
+					continue
+				}
+				large++
+				if !slices.ContainsFunc(r.Cells, func(c ds.HexCoord) bool { return l.Rocks[c] }) {
+					bare++
+				}
+			}
+			if bare > 0 {
+				t.Errorf("seed %d depth %d: %d of %d large rooms are bare", seed, depth, bare, large)
+			}
+
+			// The whole floor is in one piece.
+			if got := len(l.distances(l.Start)); got != len(l.Floor) {
+				t.Fatalf("seed %d depth %d: %d of %d cells can be reached", seed, depth, got, len(l.Floor))
+			}
+			left := map[ds.HexCoord]bool{}
+			for c := range l.Rocks {
+				if l.Floor[c] || !l.IsWall(c) {
+					t.Fatalf("seed %d depth %d: the rock at %v is not a wall", seed, depth, c)
+				}
+				left[c] = true
+			}
+			for c := range l.Rocks {
+				if left[c] {
+					n := 0
+					for _, r := range nearest(c, len(left), func(d ds.HexCoord) bool { return left[d] }, func(ds.HexCoord) bool { return true }) {
+						delete(left, r)
+						n++
+					}
+					sizes[n]++
+				}
+			}
+		}
+	}
+	for n := 1; n <= maxRock; n++ {
+		if sizes[n] == 0 {
+			t.Errorf("no rock of %d cells: %v", n, sizes)
+		}
+	}
+	t.Logf("rocks by size: %v", sizes)
+}
+
+func TestSightIsInOnePiece(t *testing.T) {
+	t.Parallel()
+
+	for seed := int64(1); seed <= 5; seed++ {
+		l := Generate(seed, MaxDepth/2)
+		for from := range l.Floor {
+			vis := Visible(l, from, SightRadius)
+			floor := 0
+			for c := range vis {
+				if l.IsFloor(c) {
+					floor++
+				}
+			}
+			reached, queue := map[ds.HexCoord]bool{from: true}, []ds.HexCoord{from}
+			for len(queue) > 0 {
+				c := queue[0]
+				queue = queue[1:]
+				for _, nb := range c.Neighbors() {
+					if vis[nb] && l.IsFloor(nb) && !reached[nb] {
+						reached[nb] = true
+						queue = append(queue, nb)
+					}
+				}
+			}
+			if len(reached) != floor {
+				t.Fatalf("seed %d: from %v %d cells are seen, %d of them joined", seed, from, floor, len(reached))
+			}
+		}
+	}
+}
+
+// In a battle the server tells by the walls who sees whom: it must agree
+// with what the party sees on the level.
+func TestBattleSightIsTheLevels(t *testing.T) {
+	t.Parallel()
+
+	for seed := int64(1); seed <= 3; seed++ {
+		l := Generate(seed, 2)
+		walls := server.Walls{}
+		for _, c := range l.walls() {
+			walls[server.HexCoord(c)] = true
+		}
+		blocked := 0
+		for a := range l.Floor {
+			for q := -4; q <= 4; q++ {
+				for r := -4; r <= 4; r++ {
+					b := ds.HexCoord{Q: a.Q + q, R: a.R + r}
+					if !l.IsFloor(b) {
+						continue
+					}
+					want := clearLine(l, a, b, 1) || clearLine(l, a, b, -1)
+					if !want {
+						blocked++
+					}
+					if walls.ClearSight(server.HexCoord(a), server.HexCoord(b)) != want {
+						t.Fatalf("seed %d: from %v to %v the level is clear: %v, the battle is not", seed, a, b, want)
+					}
+				}
+			}
+		}
+		if blocked == 0 {
+			t.Fatalf("seed %d: no wall stands in the way of anything", seed)
+		}
+	}
+}
+
+func TestDiagonalCorridors(t *testing.T) {
+	t.Parallel()
+
+	from := ds.HexCoord{Q: 20, R: 20}
+	for q := -9; q <= 9; q++ {
+		for r := -9; r <= 9; r++ {
+			to := ds.HexCoord{Q: from.Q + q, R: from.R + r}
+			if to == from {
+				continue
+			}
+			for _, flip := range [2]bool{true, false} {
+				lane, second := diagonalLegs(from, to, flip)
+				if lane[0] != from || lane[len(lane)-1] != to {
+					t.Fatalf("the corridor to %v goes from %v to %v", to, lane[0], lane[len(lane)-1])
+				}
+				steps, bends := 0, 0
+				var last ds.HexCoord
+				for i, c := range lane {
+					if grid.Distance(c, second[i]) != 1 {
+						t.Fatalf("to %v: %v is not beside %v", to, second[i], c)
+					}
+					if i == 0 || c == lane[i-1] {
+						continue
+					}
+					dir := ds.HexCoord{Q: c.Q - lane[i-1].Q, R: c.R - lane[i-1].R}
+					if grid.Distance(c, lane[i-1]) != 1 {
+						t.Fatalf("to %v: a gap before %v", to, c)
+					}
+					if steps > 0 && dir != last {
+						bends++
+					}
+					last = dir
+					steps++
+				}
+				if steps != grid.Distance(from, to) || bends > 1 {
+					t.Fatalf("the corridor to %v is %d long with %d bends, the way is %d", to, steps, bends, grid.Distance(from, to))
+				}
+			}
+		}
 	}
 }

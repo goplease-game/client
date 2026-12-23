@@ -40,8 +40,24 @@ type Unit struct {
 
 	PhantomAPUsedThisTurn int `json:"phantom_ap_used_this_turn"`
 
+	// Item is what the unit carries to use in the battle, nil if nothing.
+	Item *Item `json:"item,omitempty"`
+
+	// ItemUsedThisTurn is set once the unit has used an item in its turn: it
+	// may carry another by then, for the next turn.
+	ItemUsedThisTurn bool `json:"item_used_this_turn,omitempty"`
+
 	// Graphic reference to the board portrait widget, nil if not on board
 	Graphic *widget.Graphic `json:"-"`
+}
+
+// Item is a thing a unit uses up in a battle; ID names it for whoever set
+// the battle up.
+type Item struct {
+	ID string `json:"id"`
+	// HealPercent is how much HP the item gives back, in percent of the
+	// unit's base HP, rounded up.
+	HealPercent int `json:"heal_percent,omitempty"`
 }
 
 // HasAbility reports whether the unit has the given ability.
@@ -55,8 +71,9 @@ func (u *Unit) AbilityReady(id ability.ID) bool {
 }
 
 // SetCooldown sets the cooldown for the given ability, removing the entry
-// entirely when cd is zero.
+// entirely when cd is zero. The ability may have gone to another level since.
 func (u *Unit) SetCooldown(id ability.ID, cd int) {
+	id = u.abilityNow(id)
 	if u.Cooldowns == nil {
 		u.Cooldowns = make(map[ability.ID]int)
 	}
@@ -98,6 +115,20 @@ func (u *Unit) IsEnemy(to *Unit) bool {
 // IsAlly reports whether the given unit belongs to the same owner.
 func (u *Unit) IsAlly(to *Unit) bool {
 	return !u.IsEnemy(to)
+}
+
+// SetAbility puts id in place of the same ability at another level, which goes
+// on cooling down as it did.
+func (u *Unit) SetAbility(id ability.ID) {
+	old := u.abilityNow(id)
+	i := slices.Index(u.Abilities, old)
+	if i < 0 || old == id {
+		return
+	}
+	cd := u.Cooldowns[old]
+	delete(u.Cooldowns, old)
+	u.Abilities[i] = id
+	u.SetCooldown(id, cd)
 }
 
 // CanMove reports whether the unit can move this turn.
@@ -188,4 +219,16 @@ type EndTurnPayload struct {
 // ActiveUnitChangedPayload is the payload broadcast when the active unit changes.
 type ActiveUnitChangedPayload struct {
 	UnitID string `json:"unit_id"`
+}
+
+// abilityNow returns ability id at the level the unit has it now; id itself if
+// it does not have it.
+func (u *Unit) abilityNow(id ability.ID) ability.ID {
+	for _, has := range u.Abilities {
+		if has.Plain() == id.Plain() {
+			return has
+		}
+	}
+
+	return id
 }

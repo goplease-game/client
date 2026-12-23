@@ -21,6 +21,8 @@ func TestEveryFoeHasItsPortrait(t *testing.T) {
 }
 
 func TestPacksStandApart(t *testing.T) {
+	t.Parallel()
+
 	packs := 0
 	for seed := range int64(20) {
 		for depth := 1; depth <= MaxDepth; depth++ {
@@ -56,7 +58,7 @@ func TestPacksStandApart(t *testing.T) {
 	}
 }
 
-func TestPartyFacesFoesItSees(t *testing.T) {
+func TestPartyFacesFoesItComesNear(t *testing.T) {
 	r := NewRun(3, PartySize)
 	for c := range r.Level.Floor {
 		r.seen[c] = true
@@ -70,23 +72,7 @@ func TestPartyFacesFoesItSees(t *testing.T) {
 		t.Fatal("the party may walk onto a foe")
 	}
 
-	// Sent past every foe to the stairs, the party stops at the first it
-	// sees.
-	r.WalkTo(r.Level.Exit)
-	met := false
-	for range 100000 {
-		ev := r.Update(1.0 / 60) //nolint:mnd
-		if ev == EventEncounter {
-			met = true
-			break
-		}
-		if ev != EventNone {
-			t.Fatalf("event %d before meeting any foe", ev)
-		}
-	}
-	if !met {
-		t.Fatal("the party never met a foe")
-	}
+	walkIntoFoes(t, r, foe)
 	p, ok := r.Facing()
 	if !ok || len(p.Enemies) == 0 {
 		t.Fatal("the party faces nobody")
@@ -108,15 +94,89 @@ func TestPartyFacesFoesItSees(t *testing.T) {
 
 	checkSeesFromBattle(t, r, b)
 
-	r.EndBattle(true, []HeroOutcome{{HP: 3, Cell: b.Heroes[0]}, {HP: 0, Cell: b.Heroes[1]}})
+	r.gear[1], r.bag = Equipment{}, nil
+	r.gear[1].Equip(ItemGladius)
+	r.gear[2].Equip(ItemStiletto)
+	fallen := r.EndBattle(true, []HeroOutcome{{HP: 3, Cell: b.Heroes[0]}, {HP: 0, Cell: b.Heroes[1]}})
+	if !slices.Equal(fallen, []int{1}) || r.Heroes() != PartySize-1 || !slices.Contains(r.Bag(), ItemGladius) {
+		t.Fatalf("fallen %v, %d heroes left, bag %v", fallen, r.Heroes(), r.Bag())
+	}
 	if r.Fighting() || len(r.packs) != before-1 {
 		t.Fatal("the beaten pack is still on the level")
 	}
-	if r.Stats(0).HP != 3 || r.Stats(1).HP != 0 || r.Hero(0) != b.Heroes[0] {
+	if r.Stats(0).HP != 3 || r.Gear(1).In(SlotMainHand) != ItemStiletto || r.Hero(0) != b.Heroes[0] {
 		t.Fatal("the heroes did not come out of the battle as it went")
 	}
 	if _, ok := r.Facing(); ok || !r.WalkTo(r.Level.Exit) {
 		t.Fatal("the party cannot go on after the fight")
+	}
+}
+
+// walkIntoFoes sends the party at the foe on cell until a battle begins. It
+// fails t unless that is when a hero is within a foe's aggression radius, and
+// the party has stopped on seeing the pack before. The rocks are taken away
+// first: from behind one a pack may attack the moment it is seen.
+func walkIntoFoes(t *testing.T, r *Run, foe ds.HexCoord) {
+	t.Helper()
+	for c := range r.Level.Rocks {
+		r.Level.Floor[c], r.seen[c] = true, true
+	}
+	round := foe.Neighbors()
+	i := slices.IndexFunc(round[:], r.CanWalkTo)
+	if i < 0 {
+		t.Fatal("no way to the foe")
+	}
+	goal := round[i]
+	stopped := false
+	for range 100000 {
+		if _, facing := r.Facing(); !facing && !r.Walking() {
+			stopped = stopped || slices.ContainsFunc(r.packs, func(p Pack) bool { return p.noticed })
+			r.WalkTo(goal)
+		}
+		switch r.Update(1.0 / 60) { //nolint:mnd
+		case EventEncounter:
+			p, _ := r.Facing()
+			if !slices.ContainsFunc(p.Enemies, r.provokes) {
+				t.Fatal("a battle begins with no hero near the foes")
+			}
+			if !stopped {
+				t.Fatal("the party did not stop on seeing the foes")
+			}
+
+			return
+		case EventNone:
+			if _, facing := r.Facing(); !facing && slices.ContainsFunc(r.packs, func(p Pack) bool {
+				return slices.ContainsFunc(p.Enemies, r.provokes)
+			}) {
+				t.Fatal("a hero is near a foe and it does nothing")
+			}
+		default:
+			t.Fatal("the party left the level")
+		}
+	}
+	t.Fatal("the party never met a foe")
+}
+
+func TestAggroGrowsWithDepth(t *testing.T) {
+	t.Parallel()
+
+	for depth, most := range map[int]int{1: 3, 3: 3, 4: 4, 6: 4, 7: 5, MaxDepth: 5} {
+		met := map[int]bool{}
+		for seed := range int64(20) {
+			for _, p := range Packs(Generate(seed, depth)) {
+				for _, e := range p.Enemies {
+					met[e.Aggro] = true
+				}
+			}
+		}
+		for ar := range met {
+			if ar < minAggro || ar > most {
+				t.Errorf("depth %d: a foe with aggression radius %d", depth, ar)
+			}
+		}
+		if len(met) != most-minAggro+1 {
+			t.Errorf("depth %d: aggression radii %v, want every one up to %d", depth, met, most)
+		}
 	}
 }
 
@@ -182,4 +242,23 @@ func samePacks(a, b []Pack) bool {
 	}
 
 	return true
+}
+
+func TestFoesGrowWithDepth(t *testing.T) {
+	for _, f := range Foes {
+		if u := f.Unit(1, f.From); f.HP <= 0 || u.HP != f.HP || u.ATK != f.ATK || u.MP != f.MP {
+			t.Errorf("%s first has %d HP, %d ATK and %d MP", f.Name, u.HP, u.ATK, u.MP)
+		}
+		for depth := f.From + 1; depth <= MaxDepth; depth++ {
+			was, now := f.Unit(1, depth-1), f.Unit(1, depth)
+			if now.HP <= was.HP || now.ATK < was.ATK || now.MP != was.MP {
+				t.Errorf("%s on level %d: %d HP, %d ATK; a level above: %d and %d", f.Name, depth, now.HP, now.ATK, was.HP, was.ATK)
+			}
+		}
+		hp, atk := f.StatsOn(MaxDepth)
+		t.Logf("%s on level %d: %d HP, %d ATK", f.Name, MaxDepth, hp, atk)
+	}
+	if hp, atk := Foes[0].StatsOn(9); hp != 13 || atk != 3 {
+		t.Errorf("a goblin on level 9 has %d HP and %d ATK", hp, atk)
+	}
 }

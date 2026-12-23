@@ -56,11 +56,11 @@ func (s *Screen) playBlastFx(unit *ds.Unit, target ds.HexCoord, radius int, with
 		}
 	}
 
-	s.playFxAt(fxSpellCast, FxContext{Px: s.cellCentrePx(unit.Pos), Coord: unit.Pos}, done)
+	s.playFxAt(fxSpellCast, FxContext{Coord: unit.Pos}, done)
 	s.scheduleDelayed(blastDelay, func() {
-		s.playFxAt(fxBlast, FxContext{Px: s.cellCentrePx(target), Coord: target}, done)
+		s.playFxAt(fxBlast, FxContext{Coord: target}, done)
 		for _, at := range hit {
-			s.playFxAt(fxBlastHit, FxContext{Px: s.cellCentrePx(at), Coord: at}, done)
+			s.playFxAt(fxBlastHit, FxContext{Coord: at}, done)
 		}
 	})
 }

@@ -122,6 +122,9 @@ func (v *reveal) update(run *dungeon.Run, dt float64) {
 	}
 }
 
+// forgetSight has what the heroes see worked out anew: a door has opened.
+func (v *reveal) forgetSight() { clear(v.sight) }
+
 // sees returns the cells the hero sees from c, worked out once.
 func (v *reveal) sees(c ds.HexCoord) map[ds.HexCoord]bool {
 	if s, ok := v.sight[c]; ok {

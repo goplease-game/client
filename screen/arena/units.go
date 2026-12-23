@@ -486,7 +486,7 @@ func unitImagePath(u *ds.Unit) string {
 // buildUnitToolTip constructs the tooltip content for a unit card,
 // including icon, name, description, and a stat row (HP, ATK, Move).
 func (s *Screen) buildUnitToolTip(u *ds.Unit) *widget.Container {
-	c := buildToolTipBase(unitImage(u, 28), u.Name)
+	c := buildToolTipBase(unitImage(u, 28), u.Name, "")
 
 	c.AddChild(widget.NewText(
 		widget.TextOpts.Text(u.Description, &toolTipTextTF, ttTextColor),

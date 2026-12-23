@@ -9,18 +9,19 @@ import (
 )
 
 // The size of a level grows with its depth: the first is small enough to
-// cross in half a minute, the last is a maze of rooms. Fights are fought
+// cross in a minute, the last is a maze of rooms. Fights are fought
 // on the level itself, so its rooms are large enough for a battle and its
 // corridors two cells wide, for units to pass each other.
 const (
-	baseCols     = 48 // offset columns of the first level, walls included
-	colsPerDepth = 5
-	baseRows     = 32
-	rowsPerDepth = 4
-	baseRooms    = 5 // rooms the first level tries to have
-	maxRooms     = 14
-	roomMargin   = 3 // cells of rock kept between two rooms
-	placeTries   = 600
+	baseCols      = 68 // offset columns of the first level, walls included
+	colsPerDepth  = 7
+	baseRows      = 45
+	rowsPerDepth  = 6
+	baseRooms     = 10 // rooms a level tries to have, and more each level down
+	roomsPerDepth = 2
+	maxRooms      = 28
+	roomMargin    = 3 // cells of rock kept between two rooms
+	placeTries    = 1200
 
 	// A rectangular room is roomW to roomW+roomWSpread-1 cells wide, and
 	// wider deeper down; roomH and roomHSpread are its height.
@@ -37,16 +38,29 @@ const (
 	// cells between the rooms it joins, is one cell wide: a choke point.
 	chokeChance = 0.2
 	chokeMaxLen = 6
+	// diagonalChance is the chance a corridor runs along the grid's diagonals
+	// in place of up and down a column.
+	diagonalChance = 0.6
 	// loopChance is the chance a room gets a second corridor, to a room
 	// near it, so that the level is not a tree and has loops to circle.
 	loopChance = 0.3
 	// hexRoomChance is the chance a room is a round hall instead of a
 	// rectangle.
 	hexRoomChance = 0.3
-	// pillarArea is how many floor cells of a large room there are for each
-	// pillar it gets.
+	// smallRoom is how many cells at most a small room has: it gets a pillar
+	// for each pillarArea of them. In a larger one, one cell in rockShare is
+	// rock: pillars, walls and islands of up to maxRock cells.
+	smallRoom  = 48
 	pillarArea = 20
+	rockShare  = 7
+	maxRock    = 5
+	// pillarChance is the chance a piece of rock in a larger room is a mere
+	// pillar.
+	pillarChance = 0.2
 )
+
+// hexSides is how many neighbors a cell has.
+const hexSides = 6
 
 // rect is a rectangle of offset cells, inclusive.
 type rect struct {
@@ -60,7 +74,7 @@ func (r rect) overlaps(o rect, margin int) bool {
 }
 
 // toAxial converts offset coordinates (odd rows shoved right, as the
-// pointy-top board is drawn) to axial ones. Rows stay non-negative here.
+// pointy-top board is drawn) to axial ones.
 func toAxial(col, row int) ds.HexCoord {
 	return ds.HexCoord{Q: col - (row-(row&1))/2, R: row}
 }
@@ -84,14 +98,18 @@ func Generate(seed int64, depth int) *Level {
 	}
 }
 
-// generate builds a level with rng, or returns nil if fewer than two rooms
-// fit in it.
-func generate(rng *rand.Rand, seed int64, depth int) *Level {
-	cols := baseCols + colsPerDepth*depth
-	rows := baseRows + rowsPerDepth*depth
-	want := min(baseRooms+depth, maxRooms)
+// mapSize returns how large the map of level depth is.
+func mapSize(depth int) (cols, rows int) {
+	return baseCols + colsPerDepth*depth, baseRows + rowsPerDepth*depth
+}
 
-	l := &Level{Depth: depth, Seed: seed, Floor: make(map[ds.HexCoord]bool)}
+// generate builds a level with rng, or returns nil if fewer than two rooms
+// fit in it, or there is no place for the vaults.
+func generate(rng *rand.Rand, seed int64, depth int) *Level {
+	cols, rows := mapSize(depth)
+	want := min(baseRooms+roomsPerDepth*depth, maxRooms)
+
+	l := &Level{Depth: depth, Seed: seed, Floor: make(map[ds.HexCoord]bool), Rocks: make(map[ds.HexCoord]bool)}
 
 	var boxes []rect
 	for try := 0; try < placeTries && len(l.Rooms) < want; try++ {
@@ -113,8 +131,11 @@ func generate(rng *rand.Rand, seed int64, depth int) *Level {
 		l.carveCorridor(rng, l.Rooms[e[0]].Center, l.Rooms[e[1]].Center)
 	}
 
-	l.addPillars(rng)
+	l.addRocks(rng)
 	l.placeStairs(rng)
+	if !l.digVaults(cols, rows) {
+		return nil
+	}
 
 	return l
 }
@@ -214,47 +235,105 @@ func connections(rng *rand.Rand, rooms []Room) [][2]int {
 	return edges
 }
 
-// carveCorridor digs a corridor from a to b: along a's row, then down b's
-// column (a zigzag on the hex grid, but every step is to a neighbor), or
-// the other way round. It is two cells wide: along a row it takes the row
-// below too, down a column the column to the right. Now and then a short
-// one is a single cell wide, a choke point.
+// carveCorridor digs a corridor from a to b, in two legs: see squareLegs and
+// diagonalLegs. It is two cells wide, but now and then a short one is a
+// single cell wide, a choke point.
 func (l *Level) carveCorridor(rng *rand.Rand, a, b ds.HexCoord) {
+	legs := squareLegs
+	if rng.Float64() < diagonalChance {
+		legs = diagonalLegs
+	}
+	lane, second := legs(a, b, rng.IntN(2) == 0) //nolint:mnd
+
+	// How long the corridor is between the rooms: the cells it digs, once
+	// each.
+	dug := map[ds.HexCoord]bool{}
+	for _, c := range lane {
+		if !l.Floor[c] {
+			dug[c] = true
+		}
+	}
+	narrow := len(dug) <= chokeMaxLen && rng.Float64() < chokeChance
+
+	for _, c := range lane {
+		l.Floor[c] = true
+	}
+	if !narrow {
+		for _, c := range second {
+			l.Floor[c] = true
+		}
+	}
+}
+
+// squareLegs returns the cells of a corridor from a to b along a's row, then
+// down b's column (a zigzag on the hex grid, but every step is to a
+// neighbor); flip has it go down first. second is the lane beside it: below
+// a row, right of a column.
+func squareLegs(a, b ds.HexCoord, flip bool) (lane, second []ds.HexCoord) {
 	ax, ay := toOffset(a)
 	bx, by := toOffset(b)
 
 	cornerX, cornerY := bx, ay
-	if rng.IntN(2) == 0 { //nolint:mnd
+	if flip {
 		cornerX, cornerY = ax, by
 	}
-	legs := [2][4]int{{ax, ay, cornerX, cornerY}, {cornerX, cornerY, bx, by}}
-
-	// How long the corridor is between the rooms: the cells it digs, the
-	// corner, on both legs, once.
-	dug := map[ds.HexCoord]bool{}
-	for _, leg := range legs {
-		walkLine(leg, func(x, y int) {
-			if c := toAxial(x, y); !l.Floor[c] {
-				dug[c] = true
-			}
-		})
-	}
-	narrow := len(dug) <= chokeMaxLen && rng.Float64() < chokeChance
-
-	for _, leg := range legs {
-		// The side the second lane of the leg goes: below a row, right of a
-		// column.
+	for _, leg := range [2][4]int{{ax, ay, cornerX, cornerY}, {cornerX, cornerY, bx, by}} {
 		sx, sy := 0, 1
 		if leg[0] == leg[2] {
 			sx, sy = 1, 0
 		}
 		walkLine(leg, func(x, y int) {
-			l.Floor[toAxial(x, y)] = true
-			if !narrow {
-				l.Floor[toAxial(x+sx, y+sy)] = true
-			}
+			lane = append(lane, toAxial(x, y))
+			second = append(second, toAxial(x+sx, y+sy))
 		})
 	}
+
+	return lane, second
+}
+
+// diagonalLegs returns the cells of a corridor from a to b along two of the
+// grid's own three lines, a row and the two diagonals: the shortest way
+// there, with one bend at most. flip swaps the legs. second is the lane
+// beside it, on the same hand all along.
+func diagonalLegs(a, b ds.HexCoord, flip bool) (lane, second []ds.HexCoord) {
+	dq, dr := b.Q-a.Q, b.R-a.R
+	// Steps that change q and r apart, and, where the two go opposite ways,
+	// those that change both at once.
+	legs := [2]struct {
+		dir ds.HexCoord
+		n   int
+	}{
+		{ds.HexCoord{Q: sign(dq)}, abs(dq)},
+		{ds.HexCoord{R: sign(dr)}, abs(dr)},
+	}
+	if sign(dq) == -sign(dr) && dq != 0 {
+		short, long := &legs[0], &legs[1]
+		if short.n > long.n {
+			short, long = long, short
+		}
+		long.n -= short.n
+		short.dir = ds.HexCoord{Q: sign(dq), R: sign(dr)}
+	}
+	if flip {
+		legs[0], legs[1] = legs[1], legs[0]
+	}
+
+	at := a
+	for _, leg := range legs {
+		if leg.n == 0 {
+			continue
+		}
+		// The neighbor a sixth of a turn from the way the leg goes.
+		side := ds.HexCoord{Q: -leg.dir.R, R: leg.dir.Q + leg.dir.R}
+		for i := range leg.n + 1 {
+			c := ds.HexCoord{Q: at.Q + i*leg.dir.Q, R: at.R + i*leg.dir.R}
+			lane = append(lane, c)
+			second = append(second, ds.HexCoord{Q: c.Q + side.Q, R: c.R + side.R})
+		}
+		at = lane[len(lane)-1]
+	}
+
+	return lane, second
 }
 
 // walkLine calls visit for each offset cell of a straight line along a row
@@ -270,42 +349,111 @@ func walkLine(leg [4]int, visit func(x, y int)) {
 	}
 }
 
-// addPillars stands a few pillars in the larger rooms: cover, later, and
-// something to walk round. A pillar never cuts the level in two, nor
-// stands on a room's middle, where the stairs go.
-func (l *Level) addPillars(rng *rand.Rand) {
+// addRocks stands rock in the rooms: pillars, and in the larger ones walls
+// and islands too, cover and something to walk round. Rock never cuts the
+// level in two, nor stands on or next to a room's middle, where the stairs
+// go.
+func (l *Level) addRocks(rng *rand.Rand) {
 	for _, room := range l.Rooms {
-		n := len(room.Cells) / pillarArea
-		if n == 0 {
-			continue
+		// left is how many more cells of rock the room is to get, in pieces of
+		// up to most cells.
+		left, most := len(room.Cells)/pillarArea, 1
+		if len(room.Cells) > smallRoom {
+			left, most = len(room.Cells)/rockShare, maxRock
 		}
 
-		// The cells deep enough in the room to stand a pillar on: all of
-		// their neighbors are floor.
-		var spots []ds.HexCoord
-		for _, c := range room.Cells {
-			if c == room.Center {
-				continue
-			}
-			if l.surrounded(c) {
-				spots = append(spots, c)
-			}
-		}
+		spots := slices.Clone(room.Cells)
 		rng.Shuffle(len(spots), func(i, j int) { spots[i], spots[j] = spots[j], spots[i] })
-
-		for _, c := range spots {
-			if n == 0 {
+		// First whole pieces only; then, if there is room for no more of them,
+		// what fits of one.
+		for i := range 2 * len(spots) {
+			if left == 0 {
 				break
 			}
-			if !l.Floor[c] || !l.surrounded(c) {
-				continue // a pillar next to it stands there already
+			c, whole := spots[i%len(spots)], i < len(spots)
+			n := 1
+			if most > 1 && rng.Float64() >= pillarChance {
+				n = 2 + rng.IntN(most-1) //nolint:mnd
 			}
-			// Its six neighbors, all floor, ring it round: walking round the
-			// pillar, the level stays in one piece.
-			delete(l.Floor, c)
-			n--
+			rock := rockShape(rng, c, min(left, n))
+			for len(rock) > 0 && !l.rockFits(rock, room.Center) {
+				if whole {
+					rock = nil
+				} else {
+					rock = rock[:len(rock)-1]
+				}
+			}
+			for _, r := range rock {
+				delete(l.Floor, r)
+				l.Rocks[r] = true
+			}
+			left -= len(rock)
 		}
 	}
+}
+
+// rockShape returns n cells of rock from c on: a wall, straight or bent
+// once, or an island, its cells close together.
+func rockShape(rng *rand.Rand, c ds.HexCoord, n int) []ds.HexCoord {
+	rock := []ds.HexCoord{c}
+	if rng.IntN(2) == 0 { //nolint:mnd
+		dir := rng.IntN(hexSides)
+		bend := 1 + rng.IntN(maxRock) // the cell it bends at, if it is that long
+		for len(rock) < n {
+			if len(rock) == bend {
+				dir = (dir + 1) % hexSides
+			}
+			rock = append(rock, rock[len(rock)-1].Neighbors()[dir])
+		}
+
+		return rock
+	}
+
+	for len(rock) < n {
+		// Of the cells next to the island, one that touches the most of it.
+		var best []ds.HexCoord
+		most := 0
+		for _, r := range rock {
+			for _, nb := range r.Neighbors() {
+				if slices.Contains(rock, nb) || slices.Contains(best, nb) {
+					continue
+				}
+				touch := 0
+				for _, t := range nb.Neighbors() {
+					if slices.Contains(rock, t) {
+						touch++
+					}
+				}
+				if touch > most {
+					best, most = nil, touch
+				}
+				if touch == most {
+					best = append(best, nb)
+				}
+			}
+		}
+		rock = append(rock, best[rng.IntN(len(best))])
+	}
+
+	return rock
+}
+
+// rockFits reports whether rock may stand in the room with its middle at
+// center: on floor, with floor all round it. Walking round it, the level
+// stays in one piece.
+func (l *Level) rockFits(rock []ds.HexCoord, center ds.HexCoord) bool {
+	for _, c := range rock {
+		if !l.Floor[c] || grid.Distance(c, center) <= 1 {
+			return false
+		}
+		for _, nb := range c.Neighbors() {
+			if !l.Floor[nb] && !slices.Contains(rock, nb) {
+				return false
+			}
+		}
+	}
+
+	return true
 }
 
 // placeStairs puts the hero's entrance in a random room, and the stairs down
@@ -363,6 +511,8 @@ func (l *Level) distances(from ds.HexCoord) map[ds.HexCoord]int {
 
 	return dist
 }
+
+func abs(x int) int { return max(x, -x) }
 
 func sign(x int) int {
 	switch {

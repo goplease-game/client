@@ -23,6 +23,7 @@ const (
 	fxTimeWarp
 	fxPurge
 	fxHeal
+	fxDrink
 	fxPurify
 	fxBlast
 	fxBlastHit
@@ -96,6 +97,11 @@ var fxRegistry = map[FxName]FxDefiner{
 		DisplaySize: 100},
 	fxHeal: FxStep{
 		Sprite: "heal", Sound: "heal.ogg",
+		FrameCount: 6, FrameSize: 512, FPS: 10,
+		DisplaySize: 100},
+	// fxDrink is fxHeal with the sound of a potion drunk.
+	fxDrink: FxStep{
+		Sprite: "heal", Sound: "potion_drink.ogg",
 		FrameCount: 6, FrameSize: 512, FPS: 10,
 		DisplaySize: 100},
 	fxPurify: FxStep{

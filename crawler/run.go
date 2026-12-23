@@ -29,6 +29,17 @@ const (
 	EventDescended       // the party took the stairs down to the next level
 	EventWon             // the party took the stairs out of the last level
 	EventEncounter       // the party met a pack of foes: a battle begins
+	EventMet             // a hero sent to the stranger is next to them: a talk begins
+	EventWhisper         // a hero sent to the whisperer is next to them: a talk begins
+	EventUnlocked        // a hero sent to a locked door has opened it
+	EventLocked          // a hero sent to a locked door is next to it, and has no key
+	// A hero sent to the keeper of a vault is next to them: a talk begins.
+	EventMerchant
+	EventSmith
+	EventTeacher
+	EventHealer
+	EventGambler
+	EventSecret // the party has opened the secret room
 )
 
 // Run is one adventure through the dungeon: the level the party is on,
@@ -50,10 +61,27 @@ type Run struct {
 	// nobody wears.
 	gear []Equipment
 	bag  []ItemID
+	// found are the things found that the player has not been told of yet,
+	// see TakeFound.
+	found []Found
+	// coins are the party's; foundCoins, those not told of yet.
+	coins, foundCoins int
+	// hasMap is whether the party has used chalk on this level; chalkMisses,
+	// how many times in a row it has found none.
+	hasMap      bool
+	chalkMisses int
+	// hideoutMisses is how many levels in a row the party found no secret room on.
+	hideoutMisses int
 
 	// stats are how tough each hero is and how hurt, by hero: wounds stay
-	// from battle to battle, and the stairs down heal them.
+	// from battle to battle, and the stairs down heal them. What their gear
+	// adds is not in it, but for HP, which is out of all they have: see Stats.
 	stats []Stats
+	// skills are what each hero has learnt, by hero.
+	skills []skillBook
+	// hidden is how many wounds a hero has past their last HP, by hero: taking
+	// off a thing that gives HP kills no one, see rewear.
+	hidden []int
 
 	// packs are the foes on this level not yet beaten; facing is the index
 	// of the one the party faces, or -1; fighting is set once the heroes
@@ -61,11 +89,46 @@ type Run struct {
 	packs    []Pack
 	facing   int
 	fighting bool
+	// joined are the other packs that have joined the battle, by index.
+	joined map[int]bool
 
-	seen    map[ds.HexCoord]bool // every cell the party has seen on this level
-	visible map[ds.HexCoord]bool // the cells the party sees now
-	won     bool
-	lost    bool // every hero fell
+	chests []Chest // the chests on this level
+	foes   int     // how many foes there were on it
+	// keyFound is whether the party has found the key of this level.
+	keyFound bool
+	// goods are what the merchant on this level sells; taught is whether the
+	// teacher on it has given their point.
+	goods  []Ware
+	taught bool
+	// noGambler is set once the party has sworn off dice.
+	noGambler bool
+	// smithed is how many improvements the smith on this level has made.
+	smithed int
+	// games is how many times the party has played dice on this level.
+	games int
+	// winnings are the coins won at them, less those lost.
+	winnings int
+
+	// Strangers is how many heroes may still be met in the dungeon and join
+	// the party. One stands on stranger if hasStranger is set.
+	Strangers   int
+	stranger    ds.HexCoord
+	hasStranger bool
+	// The one who sells secrets stands on whisperer if hasWhisperer is set;
+	// secrets are those bought on this level.
+	whisperer    ds.HexCoord
+	hasWhisperer bool
+	secrets      map[Secret]bool
+	// talking is set while the party is on its way to talk to whoever stands
+	// on talkTo, or to open the door there.
+	talking bool
+	talkTo  ds.HexCoord
+
+	seen      map[ds.HexCoord]bool // every cell the party has seen on this level
+	seenFloor int                  // how many of the seen are floor, but for the vaults'
+	visible   map[ds.HexCoord]bool // the cells the party sees now
+	won       bool
+	lost      bool // every hero fell
 }
 
 // Stats are how tough a hero is, and how hurt: HP left of MaxHP.
@@ -87,6 +150,8 @@ func NewRun(seed int64, heroes int) *Run {
 	r := &Run{Seed: seed, size: min(max(heroes, 1), PartySize)}
 	r.gear = make([]Equipment, r.size)
 	r.stats = make([]Stats, r.size)
+	r.skills = make([]skillBook, r.size)
+	r.hidden = make([]int, r.size)
 	for i := range r.stats {
 		r.stats[i] = Stats{HP: defaultHP, MaxHP: defaultHP, ATK: defaultATK, MP: defaultMP}
 	}
@@ -104,12 +169,20 @@ func (r *Run) Won() bool { return r.won }
 // Lost reports whether every hero fell: the adventure is over.
 func (r *Run) Lost() bool { return r.lost }
 
-// Stats returns how tough hero i is, and how hurt.
-func (r *Run) Stats(i int) Stats { return r.stats[i] }
+// Stats returns how tough hero i is in what they wear, and how hurt.
+func (r *Run) Stats(i int) Stats {
+	st := r.stats[i]
+	st.MaxHP = r.maxHP(i)
+	st.ATK += r.gear[i].ATK()
 
-// SetStats makes hero i as tough as hp, atk and mp say, unhurt.
+	return st
+}
+
+// SetStats makes hero i as tough as hp, atk and mp say, without what they
+// wear, and unhurt.
 func (r *Run) SetStats(i, hp, atk, mp int) {
-	r.stats[i] = Stats{HP: hp, MaxHP: hp, ATK: atk, MP: mp}
+	r.hidden[i] = 0
+	r.stats[i] = Stats{HP: hp + r.gear[i].HP(), MaxHP: hp, ATK: atk, MP: mp}
 }
 
 // Heroes returns how many heroes there are in the party.
@@ -164,14 +237,25 @@ func (r *Run) Seen(c ds.HexCoord) bool { return r.seen[c] }
 func (r *Run) Visible(c ds.HexCoord) bool { return r.visible[c] }
 
 // CanWalkTo reports whether the party may be sent to c: a floor cell it
-// has seen, with no foe on it.
+// has seen, with no foe and nobody to talk to on it.
 func (r *Run) CanWalkTo(c ds.HexCoord) bool {
-	return r.Level.IsFloor(c) && r.seen[c] && !r.enemyAt(c)
+	return r.Level.IsFloor(c) && r.seen[c] && !r.enemyAt(c) && !r.SomeoneAt(c)
 }
 
 // PlanPath returns the walk the hero sent to c itself would take, over the
-// floor the party has seen; nil if there is no way there.
+// floor the party has seen; nil if there is no way there. To someone to
+// talk to, a locked door or a wall with something about it, it is the walk up to them.
 func (r *Run) PlanPath(c ds.HexCoord) []ds.HexCoord {
+	if r.goneUpTo(c) {
+		if r.near(c) {
+			return nil
+		}
+		next, ok := r.beside(c)
+		if !ok {
+			return nil
+		}
+		c = next
+	}
 	paths, lead := r.plan(c)
 	if lead < 0 {
 		return nil
@@ -182,14 +266,32 @@ func (r *Run) PlanPath(c ds.HexCoord) []ds.HexCoord {
 
 // WalkTo sends the party to c, over the floor it has seen. It reports
 // whether there is a way there; there is none while the party faces foes.
+// Sent to the stranger or the whisperer, a hero goes up to them, and EventMet
+// or EventWhisper follows; sent to a locked door, EventUnlocked or EventLocked; to a
+// HiddenWay, EventSecret.
 func (r *Run) WalkTo(c ds.HexCoord) bool {
 	if r.won || r.lost || r.facing >= 0 {
 		return false
+	}
+	at, talk := c, r.goneUpTo(c)
+	if talk {
+		if r.near(c) {
+			r.Stop()
+			r.talking, r.talkTo = true, at
+
+			return true
+		}
+		next, ok := r.beside(c)
+		if !ok {
+			return false
+		}
+		c = next
 	}
 	paths, lead := r.plan(c)
 	if lead < 0 {
 		return false
 	}
+	r.talking, r.talkTo = talk, at
 	for i := range r.heroes {
 		r.heroes[i].path = paths[i]
 	}
@@ -197,9 +299,41 @@ func (r *Run) WalkTo(c ds.HexCoord) bool {
 	return true
 }
 
+// WalkToStairs sends the party up to the stairs down, once it has seen them,
+// but not down them: a hero stops beside. It reports whether they set out.
+func (r *Run) WalkToStairs() bool {
+	if !r.seen[r.Level.Exit] {
+		return false
+	}
+	c, ok := r.beside(r.Level.Exit)
+
+	return ok && r.WalkTo(c)
+}
+
+// JumpToStairs puts the party right by the stairs down, once the level is
+// cleared: there is nothing left to meet on the way. It reports whether it
+// did.
+func (r *Run) JumpToStairs() bool {
+	if r.won || r.lost || r.facing >= 0 || !r.Cleared() {
+		return false
+	}
+	cells := nearest(r.Level.Exit, len(r.heroes), r.CanWalkTo, func(c ds.HexCoord) bool { return c != r.Level.Exit && !r.buttonAt(c) })
+	if len(cells) < len(r.heroes) {
+		return false
+	}
+	r.talking = false
+	for i, c := range cells {
+		r.heroes[i] = walker{cell: c}
+	}
+	r.look()
+
+	return true
+}
+
 // Stop has every hero stop at their next cell. Two who would stop on one
 // cell are parted: the later goes on to the nearest free one.
 func (r *Run) Stop() {
+	r.talking = false
 	for i := range r.heroes {
 		w := &r.heroes[i]
 		if len(w.path) > 1 {
@@ -218,7 +352,7 @@ func (r *Run) Stop() {
 			taken[end] = true
 			continue
 		}
-		free := nearest(end, 1, r.CanWalkTo, func(c ds.HexCoord) bool { return !taken[c] && c != r.Level.Exit })
+		free := nearest(end, 1, r.CanWalkTo, func(c ds.HexCoord) bool { return !taken[c] && !r.Level.IsStairs(c) && !r.buttonAt(c) })
 		if len(free) == 0 {
 			continue
 		}
@@ -229,9 +363,10 @@ func (r *Run) Stop() {
 
 // Update walks the heroes dt seconds further. A hero who stops on the
 // stairs takes the party down a level, or out of the dungeon from the
-// last one. The party stops when it sees a pack of foes, and once the
-// heroes stand still a battle with it begins: nothing moves on its own
-// then, until EndBattle.
+// last one. The party stops when it first sees a pack of foes, to choose a
+// way, and when a hero comes within the aggression radius of one: then,
+// once the heroes stand still, a battle with it begins, and nothing moves
+// on its own until EndBattle.
 func (r *Run) Update(dt float64) Event {
 	if r.won || r.lost || r.fighting {
 		return EventNone
@@ -250,13 +385,18 @@ func (r *Run) Update(dt float64) Event {
 		}
 		if len(w.path) == 0 {
 			w.step = 0
-			down = down || (arrived && w.cell == r.Level.Exit)
+			down = down || (arrived && r.Level.IsStairs(w.cell))
 		}
 		moved = moved || arrived
 	}
+	// Not only as a hero steps on one: a battle may leave them standing on it.
+	r.openChests()
 	if moved {
 		r.look()
-		r.spot()
+		if r.notice() {
+			r.Stop()
+		}
+		r.provoke()
 	}
 	if r.facing >= 0 {
 		if r.Walking() {
@@ -265,6 +405,15 @@ func (r *Run) Update(dt float64) Event {
 		r.fighting = true
 
 		return EventEncounter
+	}
+	if r.pressButton() {
+		return EventSecret
+	}
+	if r.talking && !r.Walking() {
+		r.talking = false
+		if r.near(r.talkTo) {
+			return r.meet(r.talkTo)
+		}
 	}
 	if !down {
 		return EventNone
@@ -279,7 +428,7 @@ func (r *Run) Update(dt float64) Event {
 
 		return EventWon
 	}
-	r.enter(r.Level.Depth + 1)
+	r.enter(r.Level.Depth + r.levelsDown())
 
 	return EventDescended
 }
@@ -297,6 +446,7 @@ func (r *Run) Stash(id ItemID) { r.bag = append(r.bag, id) }
 // Give has hero i put item id on, what it takes off going to the bag. It
 // reports false if the item is worn nowhere.
 func (r *Run) Give(i int, id ItemID) bool {
+	defer r.rewear(i, r.maxHP(i))
 	off, ok := r.gear[i].Equip(id)
 	r.bag = append(r.bag, off...)
 
@@ -310,6 +460,7 @@ func (r *Run) Wear(i, n int, s Slot) bool {
 	if n < 0 || n >= len(r.bag) {
 		return false
 	}
+	defer r.rewear(i, r.maxHP(i))
 	off, ok := r.gear[i].EquipIn(r.bag[n], s)
 	if !ok {
 		return false
@@ -337,6 +488,7 @@ func (r *Run) WearAny(i, n int) bool {
 // TakeOff has hero i take off what they wear in slot s, into the bag. It
 // reports whether they wore anything there.
 func (r *Run) TakeOff(i int, s Slot) bool {
+	defer r.rewear(i, r.maxHP(i))
 	id := r.gear[i].Unequip(s)
 	if id == "" {
 		return false
@@ -345,6 +497,22 @@ func (r *Run) TakeOff(i int, s Slot) bool {
 
 	return true
 }
+
+// Use uses up the bag's n-th thing and reports whether it could: only chalk
+// is used from the bag, once on a level. The party draws a map of the level
+// from then on.
+func (r *Run) Use(n int) bool {
+	if n < 0 || n >= len(r.bag) || r.bag[n] != ItemChalk || r.hasMap {
+		return false
+	}
+	r.bag = slices.Delete(r.bag, n, n+1)
+	r.hasMap = true
+
+	return true
+}
+
+// HasMap reports whether the party draws a map of this level.
+func (r *Run) HasMap() bool { return r.hasMap }
 
 // Packs returns the foes on this level not yet beaten.
 func (r *Run) Packs() []Pack { return r.packs }
@@ -359,20 +527,65 @@ func (r *Run) Facing() (p Pack, ok bool) {
 	return r.packs[r.facing], true
 }
 
+// goneUpTo reports whether the party sent to c stops beside it: someone to
+// talk to stands there, or it is a locked door or a HiddenWay.
+func (r *Run) goneUpTo(c ds.HexCoord) bool {
+	return r.SomeoneAt(c) || r.Level.LockedDoor(c) || r.HiddenWay(c)
+}
+
+// meet returns what comes of a hero having gone up to c; a door there is
+// opened if the party has a key.
+func (r *Run) meet(c ds.HexCoord) Event {
+	if k, ok := r.keeperAt(c); ok {
+		return keeperEvents[k]
+	}
+	switch {
+	case r.whispererAt(c):
+		return EventWhisper
+	case r.strangerAt(c):
+		return EventMet
+	case r.HiddenWay(c):
+		r.openHideout()
+		return EventSecret
+	case r.unlock(c):
+		return EventUnlocked
+	case r.Level.LockedDoor(c):
+		return EventLocked
+	}
+
+	return EventNone
+}
+
+// maxHP returns hero i's full HP in what they wear.
+func (r *Run) maxHP(i int) int { return r.stats[i].MaxHP + r.gear[i].HP() }
+
+// rewear fits hero i's HP to what they have changed into, was being their
+// full HP before. Their wounds stay as they are, so that changing back and
+// forth neither heals nor hurts; a hero has 1 HP at least.
+func (r *Run) rewear(i, was int) {
+	st := &r.stats[i]
+	if st.HP <= 0 {
+		return
+	}
+	hp := st.HP - r.hidden[i] + r.maxHP(i) - was
+	st.HP = max(hp, 1)
+	r.hidden[i] = st.HP - hp
+}
+
 // plan works out the party's walks to c: paths, by hero, and which hero
 // goes to c itself, lead; lead is -1 if the party cannot go there.
 //
 // The cells the party goes to are c and those nearest round it. They are
 // handed out one by one, c first, each to the nearest hero without one,
 // so the party arrives without anyone crossing the whole group. The
-// stairs are only gone to when sent there: a hero standing round c does
-// not take the party down by chance.
+// stairs, and the button of a secret room, are only gone to when sent there: a
+// hero standing round c does not take the party down by chance.
 func (r *Run) plan(c ds.HexCoord) (paths [][]ds.HexCoord, lead int) {
 	if !r.CanWalkTo(c) {
 		return nil, -1
 	}
 	dests := nearest(c, len(r.heroes), r.CanWalkTo, func(d ds.HexCoord) bool {
-		return d == c || d != r.Level.Exit
+		return d == c || !r.Level.IsStairs(d) && !r.buttonAt(d)
 	})
 
 	steps := make([]map[ds.HexCoord]int, len(r.heroes))
@@ -417,6 +630,16 @@ func (r *Run) plan(c ds.HexCoord) (paths [][]ds.HexCoord, lead int) {
 // enter puts the party at the way in of level depth: the first hero on
 // it, the others on the floor nearest round.
 func (r *Run) enter(depth int) {
+	if r.Level != nil {
+		if h := r.Level.Hideout; h != nil && h.Open {
+			r.hideoutMisses = 0
+		} else {
+			r.hideoutMisses++
+		}
+	}
+	r.keyFound, r.taught = false, false
+	r.games, r.winnings, r.smithed = 0, 0, 0
+	r.hasMap = false
 	r.Level = Generate(r.Seed, depth)
 	cells := nearest(r.Level.Start, r.size, r.Level.IsFloor, func(c ds.HexCoord) bool {
 		return c != r.Level.Exit
@@ -425,19 +648,25 @@ func (r *Run) enter(depth int) {
 	for i, c := range cells {
 		r.heroes[i] = walker{cell: c}
 	}
-	// The way down heals the living, and raises the fallen at half their HP.
+	// The way down heals the party.
 	for i := range r.stats {
-		st := &r.stats[i]
-		if st.HP > 0 {
-			st.HP = st.MaxHP
-		} else {
-			st.HP = max(1, st.MaxHP/2) //nolint:mnd
-		}
+		r.hidden[i] = 0
+		r.stats[i].HP = r.maxHP(i)
 	}
 	r.packs = Packs(r.Level)
+	r.chests = chestsOf(r.Level, r.packs, r.size == 1)
+	r.replaceGambler()
+	r.stockGoods()
+	r.placeStranger()
+	r.placeWhisperer()
+	r.placeHideout()
+	r.foes, _ = r.FoesLeft()
+	r.secrets = make(map[Secret]bool)
 	r.facing = -1
 	r.fighting = false
+	r.joined = nil
 	r.seen = make(map[ds.HexCoord]bool)
+	r.seenFloor = 0
 	r.look()
 }
 
@@ -451,27 +680,55 @@ func (r *Run) look() {
 		}
 		for c := range Visible(r.Level, r.heroes[i].cell, SightRadius) {
 			r.visible[c] = true
+			if !r.seen[c] && r.Level.IsFloor(c) && !r.Level.inVault(c) {
+				r.seenFloor++
+			}
 			r.seen[c] = true
 		}
 	}
+	r.noticeSign()
 }
 
-// spot has the party face the first pack it sees a foe of, stopping it
-// where it is.
-func (r *Run) spot() {
+// notice marks the packs the party sees as noticed, and reports whether it
+// has not seen one of them before.
+func (r *Run) notice() bool {
+	fresh := false
+	for i := range r.packs {
+		p := &r.packs[i]
+		if !p.noticed && slices.ContainsFunc(p.Enemies, func(e Enemy) bool { return r.visible[e.Cell] }) {
+			p.noticed, fresh = true, true
+		}
+	}
+
+	return fresh
+}
+
+// provoke has the party face the first pack a hero has come too near to,
+// stopping it where it is.
+func (r *Run) provoke() {
 	if r.facing >= 0 {
 		return
 	}
 	for i, p := range r.packs {
-		for _, e := range p.Enemies {
-			if r.visible[e.Cell] {
-				r.facing = i
-				r.Stop()
+		if slices.ContainsFunc(p.Enemies, r.provokes) {
+			r.facing = i
+			r.Stop()
 
-				return
-			}
+			return
 		}
 	}
+}
+
+// provokes reports whether a hero still standing is within the aggression
+// radius of e, with no wall between them.
+func (r *Run) provokes(e Enemy) bool {
+	for i, w := range r.heroes {
+		if r.stats[i].HP > 0 && e.attacks(r.Level, w.cell) {
+			return true
+		}
+	}
+
+	return false
 }
 
 // enemyAt reports whether a foe not yet beaten stands on c.
@@ -568,15 +825,24 @@ func stepsFrom(from ds.HexCoord, walkable func(ds.HexCoord) bool) map[ds.HexCoor
 
 // Visible returns the cells of l seen from from: the floor up to radius
 // cells away that no wall stands in the way of, and the walls that bound
-// it. A wall is seen by the floor next to it: a line to the wall itself
+// it. The floor a hero looks across is seen too, so nothing is seen that
+// stands apart from the rest. A wall is seen by the floor next to it: a line to the wall itself
 // would graze the walls beside it, and a corridor would show no walls.
 func Visible(l *Level, from ds.HexCoord, radius int) map[ds.HexCoord]bool {
 	vis := map[ds.HexCoord]bool{from: true}
 	for dq := -radius; dq <= radius; dq++ {
 		for dr := max(-radius, -dq-radius); dr <= min(radius, -dq+radius); dr++ {
 			c := ds.HexCoord{Q: from.Q + dq, R: from.R + dr}
-			if l.IsFloor(c) && (clearLine(l, from, c, 1) || clearLine(l, from, c, -1)) {
-				vis[c] = true
+			if !l.IsFloor(c) {
+				continue
+			}
+			for _, nudge := range [2]float64{1, -1} {
+				if !clearLine(l, from, c, nudge) {
+					continue
+				}
+				for _, on := range Line(from, c, nudge) {
+					vis[on] = true
+				}
 			}
 		}
 	}

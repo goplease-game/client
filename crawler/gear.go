@@ -22,8 +22,8 @@ const (
 	SlotHands
 	SlotFeet
 	SlotNeck
-	SlotRing1
-	SlotRing2
+	SlotRing
+	SlotConsumable
 	SlotMainHand
 	SlotOffHand
 
@@ -34,22 +34,22 @@ const (
 var Slots = [slotCount]Slot{
 	SlotMainHand, SlotOffHand,
 	SlotHead, SlotBody, SlotLegs, SlotHands, SlotFeet,
-	SlotNeck, SlotRing1, SlotRing2,
+	SlotNeck, SlotRing, SlotConsumable,
 }
 
 // Name names the slot for the player.
 func (s Slot) Name() string {
 	return [slotCount]string{
-		SlotHead:     "Helmet",
-		SlotBody:     "Armor",
-		SlotLegs:     "Pants",
-		SlotHands:    "Gloves",
-		SlotFeet:     "Boots",
-		SlotNeck:     "Necklace",
-		SlotRing1:    "Ring",
-		SlotRing2:    "Ring",
-		SlotMainHand: "Main hand",
-		SlotOffHand:  "Off hand",
+		SlotHead:       "Head",
+		SlotBody:       "Torso",
+		SlotLegs:       "Pants",
+		SlotHands:      "Gloves",
+		SlotFeet:       "Boots",
+		SlotNeck:       "Necklace",
+		SlotRing:       "Ring",
+		SlotConsumable: "Consumable",
+		SlotMainHand:   "Main Hand",
+		SlotOffHand:    "Offhand",
 	}[s]
 }
 
@@ -60,13 +60,17 @@ type Kind int
 const (
 	KindWeapon Kind = iota // in a hand, or both if it is two-handed
 	KindShield             // in the off hand
+	KindPoison             // a bottle to dip a blade in, in the off hand
 	KindHelmet
 	KindArmor
 	KindPants
 	KindGloves
 	KindBoots
 	KindNecklace
-	KindRing // on either ring slot
+	KindRing
+	KindConsumable // used up in a battle, as a potion is
+	KindTool       // not worn: used up right from the bag
+	KindKey        // not worn: used up on a locked door
 )
 
 // ItemID names an item of the catalog.
@@ -80,9 +84,15 @@ const (
 	ItemLongbow     ItemID = "high-shot"
 	ItemCrossbow    ItemID = "crossbow"
 	ItemCrystalWand ItemID = "crystal-wand"
+
+	ItemHealingPotion ItemID = "healing-potion"
+	// ItemChalk draws the mini-map, see Run.Use.
+	ItemChalk ItemID = "chalk"
+	// ItemKey opens one locked door.
+	ItemKey ItemID = "skeleton-key"
 )
 
-// Item is a thing a hero can wear.
+// Item is a thing a hero can wear or use.
 type Item struct {
 	ID          ItemID
 	Name        string
@@ -95,10 +105,23 @@ type Item struct {
 	Ranged, Magic bool
 	// ATK is how much the item adds to the ATK of the hero who wears it.
 	ATK int
+	// HP is how much it adds to their full HP.
+	HP int
+	// Level is the level of the dungeon a thing found there is made for; 0
+	// for a thing of the catalog.
+	Level int
+	// Improved is how many times the smith has improved it.
+	Improved int
 	// Skills are what the item gives the hero who wears it.
 	Skills []SkillID
+	// Heal is how much HP a consumable gives back when used in a battle, in
+	// percent of the hero's full HP.
+	Heal int
 	// Icon is the item's picture, a path under the game's data.
 	Icon string
+	// Tint is the color the picture is drawn in, as "d43a3a"; "" leaves it
+	// as it is.
+	Tint string
 }
 
 // Describe says what sort of thing the item is, as "Two-handed weapon".
@@ -112,6 +135,8 @@ func (it *Item) Describe() string {
 		return "One-handed weapon"
 	case KindShield:
 		return "Shield"
+	case KindPoison:
+		return "Offhand"
 	case KindHelmet:
 		return "Helmet"
 	case KindArmor:
@@ -126,6 +151,12 @@ func (it *Item) Describe() string {
 		return "Necklace"
 	case KindRing:
 		return "Ring"
+	case KindConsumable:
+		return "Consumable"
+	case KindTool:
+		return "Used from the bag"
+	case KindKey:
+		return "Used on a locked door"
 	}
 
 	return ""
@@ -147,7 +178,7 @@ func (it *Item) slots() []Slot {
 		}
 
 		return []Slot{SlotMainHand, SlotOffHand}
-	case KindShield:
+	case KindShield, KindPoison:
 		return []Slot{SlotOffHand}
 	case KindHelmet:
 		return []Slot{SlotHead}
@@ -162,57 +193,13 @@ func (it *Item) slots() []Slot {
 	case KindNecklace:
 		return []Slot{SlotNeck}
 	case KindRing:
-		return []Slot{SlotRing1, SlotRing2}
+		return []Slot{SlotRing}
+	case KindConsumable:
+		return []Slot{SlotConsumable}
+	case KindTool, KindKey: // nowhere
 	}
 
 	return nil
-}
-
-// SkillID names a skill.
-type SkillID string
-
-// The skills there are.
-const (
-	SkillSwordStrike SkillID = "sword-strike"
-	SkillStab        SkillID = "stab"
-	SkillCleave      SkillID = "cleave"
-	SkillArrowShot   SkillID = "arrow-shot"
-	SkillBoltShot    SkillID = "bolt-shot"
-	SkillMagicBolt   SkillID = "magic-bolt"
-)
-
-// Skill is something a hero can do in a fight, given by what they wear.
-type Skill struct {
-	ID          SkillID
-	Name        string
-	Description string
-	// Icon is the skill's picture, a path under the game's data.
-	Icon string
-	// Ability is the arena ability the skill is in a fight.
-	Ability ability.ID
-}
-
-// The base weapons' skills are their plain attacks; their pictures are the
-// arena's basic attacks for now.
-const (
-	meleeIcon = "abilities/basic_melee_attack.png"
-	rangeIcon = "abilities/basic_range_attack.png"
-	magicIcon = "abilities/basic_magic_attack.png"
-)
-
-var skills = map[SkillID]*Skill{
-	SkillSwordStrike: {ID: SkillSwordStrike, Name: "Sword Strike", Icon: meleeIcon, Ability: ability.BasicMeleeAttack,
-		Description: "Strikes an adjacent enemy with the blade."},
-	SkillStab: {ID: SkillStab, Name: "Stab", Icon: meleeIcon, Ability: ability.BasicMeleeAttack,
-		Description: "A quick thrust at an adjacent enemy."},
-	SkillCleave: {ID: SkillCleave, Name: "Cleave", Icon: meleeIcon, Ability: ability.BasicMeleeAttack,
-		Description: "A heavy swing at an adjacent enemy."},
-	SkillArrowShot: {ID: SkillArrowShot, Name: "Arrow Shot", Icon: rangeIcon, Ability: ability.BasicRangeAttack,
-		Description: "Shoots an arrow at an enemy in sight."},
-	SkillBoltShot: {ID: SkillBoltShot, Name: "Bolt Shot", Icon: rangeIcon, Ability: ability.BasicRangeAttack,
-		Description: "Shoots a crossbow bolt at an enemy in sight."},
-	SkillMagicBolt: {ID: SkillMagicBolt, Name: "Magic Bolt", Icon: magicIcon, Ability: ability.BasicMagicAttack,
-		Description: "Hurls a bolt of magic at an enemy in sight."},
 }
 
 var items = map[ItemID]*Item{
@@ -222,7 +209,7 @@ var items = map[ItemID]*Item{
 	ItemStiletto: {ID: ItemStiletto, Name: "Stiletto", Kind: KindWeapon, ATK: 2,
 		Description: "A thin blade for the gaps in armor.",
 		Skills:      []SkillID{SkillStab}, Icon: "gear/weapons/stiletto.png"},
-	ItemBattleAxe: {ID: ItemBattleAxe, Name: "Battle Axe", Kind: KindWeapon, TwoHanded: true, ATK: 2,
+	ItemBattleAxe: {ID: ItemBattleAxe, Name: "Battle Axe", Kind: KindWeapon, TwoHanded: true, ATK: 3,
 		Description: "Takes both hands, and an enemy's breath away.",
 		Skills:      []SkillID{SkillCleave}, Icon: "gear/weapons/battle-axe.png"},
 	ItemLongbow: {ID: ItemLongbow, Name: "Longbow", Kind: KindWeapon, TwoHanded: true, Ranged: true, ATK: 1,
@@ -234,16 +221,32 @@ var items = map[ItemID]*Item{
 	ItemCrystalWand: {ID: ItemCrystalWand, Name: "Crystal Wand", Kind: KindWeapon, Ranged: true, Magic: true, ATK: 1,
 		Description: "Hums with a little stored magic.",
 		Skills:      []SkillID{SkillMagicBolt}, Icon: "gear/weapons/crystal-wand.png"},
+	ItemHealingPotion: {ID: ItemHealingPotion, Name: "Healing Potion", Kind: KindConsumable, Heal: 30,
+		Description: "Restores 30% of full HP. Drunk in battle, for free, on the hero's turn.",
+		Icon:        "flask.png", Tint: "d43a3a"},
+	ItemChalk: {ID: ItemChalk, Name: "Chalk", Kind: KindTool,
+		Description: "Click to draw a map of this level as you go. Lasts until the next stairs down.",
+		Icon:        "chalk.png"},
+	ItemKey: {ID: ItemKey, Name: "Skeleton Key", Kind: KindKey,
+		Description: "Opens one locked door, and stays in the lock.",
+		Icon:        "skeleton-key.png", Tint: "f2cd50"},
 }
 
 // BaseWeapons lists the plain weapons, the ones heroes start out with.
 var BaseWeapons = []ItemID{ItemGladius, ItemStiletto, ItemBattleAxe, ItemLongbow, ItemCrossbow, ItemCrystalWand}
 
-// ItemByID returns the item id names; nil if there is none.
-func ItemByID(id ItemID) *Item { return items[id] }
+// ItemByID returns the item id names, of the catalog or found in the
+// dungeon; nil if there is none.
+func ItemByID(id ItemID) *Item {
+	if it := items[id]; it != nil || id == "" {
+		return it
+	}
+	if _, n := splitImproved(id); n > 0 {
+		return improvedByID(id)
+	}
 
-// SkillByID returns the skill id names; nil if there is none.
-func SkillByID(id SkillID) *Skill { return skills[id] }
+	return lootByID(id)
+}
 
 // Equipment is what a hero wears, by slot. A two-handed weapon is kept in
 // the main hand; the off hand stays empty, held by it.
@@ -356,21 +359,18 @@ func (e *Equipment) Skills() []SkillID {
 
 // Fighting returns how the hero wearing e fights in the arena: their
 // basic attack is that of the first skill that is one, a fist's if none
-// is; the skills that are other abilities fill the active slots, in turn.
-func (e *Equipment) Fighting() (party.AttackType, party.AttackStyle, map[party.Slot]ability.ID) {
-	at, style := party.Melee, party.Physical
+// is; abilities are what their other skills are.
+func (e *Equipment) Fighting() (at party.AttackType, style party.AttackStyle, abilities []ability.ID) {
+	at, style = party.Melee, party.Physical
 	basic := false
-	abilities := map[party.Slot]ability.ID{}
-	actives := []party.Slot{party.Active1, party.Active2, party.Active3}
 	for _, id := range e.Skills() {
 		ab := ability.ByID(SkillByID(id).Ability)
 		switch {
-		case ab.IsBasicAttack() && !basic:
+		case !ab.IsBasicAttack():
+			abilities = append(abilities, ab.ID)
+		case !basic:
 			basic = true
 			at, style = attackOf(ab.ID)
-		case !ab.IsBasicAttack() && ab.ID != ability.Unknown && len(actives) > 0:
-			abilities[actives[0]] = ab.ID
-			actives = actives[1:]
 		}
 	}
 
@@ -400,4 +400,30 @@ func (e *Equipment) ATK() int {
 	}
 
 	return atk
+}
+
+// HP returns how much what e holds adds to the wearer's full HP.
+func (e *Equipment) HP() int {
+	hp := 0
+	for _, s := range Slots {
+		if it := ItemByID(e.In(s)); it != nil {
+			hp += it.HP
+		}
+	}
+
+	return hp
+}
+
+// freeSlot returns the slot item id is for, if it can be put on there with
+// nothing taken off: a weapon's is the main hand, the off hand being left for
+// a shield or the player's own choice.
+func (e *Equipment) freeSlot(id ItemID) (s Slot, ok bool) {
+	it := ItemByID(id)
+	if it == nil || len(it.slots()) == 0 {
+		return 0, false
+	}
+	s = it.slots()[0]
+	free := e.slots[s] == "" && e.HeldBy(s) == "" && (!it.TwoHanded || e.slots[SlotOffHand] == "")
+
+	return s, free
 }

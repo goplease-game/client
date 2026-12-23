@@ -59,9 +59,11 @@ func Line(a, b ds.HexCoord, nudge float64) []ds.HexCoord {
 		return []ds.HexCoord{a}
 	}
 
+	// R is shifted twice as far as Q: shifted alike, a line along q = r would
+	// only slide along itself.
 	const eps = 1e-6
-	aq, ar := float64(a.Q)+eps*nudge, float64(a.R)+eps*nudge
-	bq, br := float64(b.Q)+eps*nudge, float64(b.R)+eps*nudge
+	aq, ar := float64(a.Q)+eps*nudge, float64(a.R)+2*eps*nudge
+	bq, br := float64(b.Q)+eps*nudge, float64(b.R)+2*eps*nudge
 
 	cells := make([]ds.HexCoord, 0, n+1)
 	for i := range n + 1 {

@@ -92,6 +92,10 @@ type Scenario struct {
 	// OpenBoard is set when the board is a whole dungeon level, see
 	// ds.GameSnapshot.OpenBoard.
 	OpenBoard bool
+	// Joining and InSight are those of server.Arena, for a battle of the
+	// adventure.
+	Joining func() []*server.Unit
+	InSight func() bool
 }
 
 // NewSimpleScenario initializes and returns a Scenario with two players and
@@ -134,6 +138,8 @@ func (s *Scenario) Arena() *server.Arena {
 		LoseOnFirstDeath:       s.LoseOnFirstDeath,
 		DisablePhantomAP:       s.DisablePhantomAP,
 		WinAfterRounds:         s.SurviveRounds,
+		Joining:                s.Joining,
+		InSight:                s.InSight,
 	}
 	if s.Endless {
 		ar.EnableEndless()

@@ -5,7 +5,6 @@ import (
 	"fmt"
 	stdImg "image"
 	"image/color"
-	"path"
 	"strconv"
 	"strings"
 
@@ -82,6 +81,10 @@ func (s *Screen) showAbilityPanel(unit *ds.Unit) {
 	s.abilityPanelRef.AddChild(abilitiesContainer)
 	s.abilityCardsRef = abilitiesContainer
 
+	if btn := s.buildItemButton(unit); btn != nil {
+		s.abilityPanelRef.AddChild(btn)
+	}
+
 	s.footerRef.AddChild(s.abilityPanelRef)
 	s.abilityPanelIn = true
 }
@@ -108,11 +111,11 @@ func (s *Screen) buildAbilityCard(ab ability.Ability, slot int) (*widget.Contain
 	disabled := !onCooldown && u != nil && !ab.IsPassive && (!s.unitCanAct(u) || disruptedFor(u, ab))
 	blocked := onCooldown || disabled
 
-	iconGraphic := s.buildAbilityIcon(ab)
+	iconGraphic := buildAbilityIcon(ab)
 	card := s.buildAbilityCardContainer(ab, bgColor, blocked, iconGraphic)
 	card.AddChild(iconGraphic)
 	if key := abilityKeyForSlot(slot); key != nil {
-		card.AddChild(s.buildKeyHint(key))
+		card.AddChild(buildKeyHint(key))
 	}
 	if u != nil {
 		if dmg := abilityDamage(ab, u.CurrentAtk); dmg != "" {
@@ -307,7 +310,7 @@ func (s *Screen) buildAbilityCardContainer(ab ability.Ability, bgColor color.Col
 	return card
 }
 
-func (s *Screen) buildAbilityIcon(ab ability.Ability) *widget.Graphic {
+func buildAbilityIcon(ab ability.Ability) *widget.Graphic {
 	return widget.NewGraphic(
 		widget.GraphicOpts.Image(abilityImage(string(ab.ID))),
 		widget.GraphicOpts.WidgetOpts(
@@ -401,7 +404,7 @@ func abilityDamage(ab ability.Ability, atk int) string {
 
 // buildKeyHint returns the hotkey hint of an ability card, in its
 // bottom-right corner.
-func (s *Screen) buildKeyHint(key *ebiten.Key) *widget.Container {
+func buildKeyHint(key *ebiten.Key) *widget.Container {
 	return buildCardBadge(game.KeyName(key), widget.AnchorLayoutPositionEnd, widget.AnchorLayoutPositionEnd)
 }
 
@@ -458,7 +461,7 @@ func (s *Screen) activateAbilitySlot(ab ability.Ability, card *widget.Container,
 	s.onAbilityCardClicked(ab, card, bgColor)
 
 	if s.selectedAbility != nil && s.selectedAbility.ID == ab.ID {
-		iconGraphic.Image = asset.TintedImage(abilityImagePath(string(ab.ID)), activeAbilityFgColor, abilityCardSize)
+		iconGraphic.Image = asset.TintedImage(ui.AbilityImagePath(string(ab.ID)), activeAbilityFgColor, abilityCardSize)
 		s.selectedAbilityIcon = iconGraphic
 	}
 }
@@ -483,11 +486,7 @@ func abilityImage(abilityID string, sizeOpt ...int) *ebiten.Image {
 	if len(sizeOpt) > 0 {
 		size = sizeOpt[0]
 	}
-	return asset.Image(abilityImagePath(abilityID), size)
-}
-
-func abilityImagePath(abilityID string) string {
-	return path.Join("abilities", abilityID+".png")
+	return ui.AbilityImage(abilityID, size)
 }
 
 // buildAbilityToolTip constructs the tooltip content for an ability card,
@@ -523,7 +522,11 @@ func AbilityToolTip(ab ability.Ability, atk int, hint string) *widget.ToolTip {
 }
 
 func abilityToolTipContent(ab ability.Ability, atk int) *widget.Container {
-	c := buildToolTipBase(abilityImage(string(ab.ID), 28), ab.Name)
+	level := ""
+	if ab.Level > 0 {
+		level = fmt.Sprintf("Lv.%d", ab.Level)
+	}
+	c := buildToolTipBase(abilityImage(string(ab.ID), 28), ab.Name, level)
 
 	c.AddChild(widget.NewText(
 		widget.TextOpts.Text(ab.Description, &toolTipTextTF, ttTextColor),

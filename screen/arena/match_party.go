@@ -119,7 +119,7 @@ func matchPartyUnit(u party.MatchUnit) *widget.Container {
 // matchUnitToolTip tells about a unit as it entered the match and whether
 // it lived to the end.
 func matchUnitToolTip(u party.MatchUnit) *widget.ToolTip {
-	c := buildToolTipBase(ui.PortraitImage(u.Portrait, 28), u.Name) //nolint:mnd
+	c := buildToolTipBase(ui.PortraitImage(u.Portrait, 28), u.Name, "") //nolint:mnd
 
 	if u.Description != "" {
 		c.AddChild(widget.NewText(

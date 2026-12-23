@@ -5,6 +5,7 @@ import (
 	stdImg "image"
 	"math"
 	"strconv"
+	"strings"
 
 	"github.com/ebitenui/ebitenui/image"
 	"github.com/ebitenui/ebitenui/widget"
@@ -358,7 +359,7 @@ func buildStatusTooltip(u *ds.Unit) *widget.Container {
 			durText = fmt.Sprintf("\n[color=%s]Duration: %d turns[/color]", statusDurationColor, us.Duration)
 		}
 
-		fullText := fmt.Sprintf("[color=%s]%s[/color]: %s%s", nameColor, us.Status.Name, us.Status.Description, durText)
+		fullText := fmt.Sprintf("[color=%s]%s[/color]: %s%s", nameColor, us.Status.Name, statusDescription(us), durText)
 		descTF := ui.TextFace(16)
 		row.AddChild(widget.NewText(
 			widget.TextOpts.Text(fullText, &descTF, ttTextColor),
@@ -370,6 +371,17 @@ func buildStatusTooltip(u *ds.Unit) *widget.Container {
 	}
 
 	return c
+}
+
+// statusDescription describes sv as strong as it is: what is written is for a
+// status of the usual strength.
+func statusDescription(sv status.Value) string {
+	if sv.Value == sv.Status.InitialValue {
+		return sv.Status.Description
+	}
+
+	return strings.ReplaceAll(sv.Status.Description,
+		fmt.Sprintf("+%d", sv.Status.InitialValue), fmt.Sprintf("+%d", sv.Value))
 }
 
 // statusIcons adds status icons to the HUD layer, laid out horizontally

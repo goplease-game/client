@@ -245,7 +245,7 @@ func (l *menuLabel) apply() {
 // AccentMenuButton is a MenuButton in the primary button's colours, for an
 // entry the player should notice among the others.
 func AccentMenuButton(text string, size float64, clickHandler widget.ButtonClickedHandlerFunc) *widget.Button {
-	b, _ := menuButton(text, size, menuPadY, primaryButtonImage(), &widget.ButtonTextColor{
+	b, _ := menuButton(text, size, menuPadY, PrimaryButtonImage(), &widget.ButtonTextColor{
 		Idle:    PrimaryButtonTextColor,
 		Hover:   PrimaryButtonTextColor,
 		Pressed: PrimaryButtonTextColor,

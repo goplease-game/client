@@ -1,12 +1,15 @@
 package arena
 
 import (
+	"cmp"
 	"image"
 	"image/color"
 	"math"
+	"slices"
 
 	"github.com/ebitenui/ebitenui/widget"
 	"github.com/goplease-game/client/ds"
+	"github.com/goplease-game/client/sfx"
 	"github.com/goplease-game/client/ui"
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/vector"
@@ -170,6 +173,51 @@ func (s *Screen) camOrigin() (x, y float64, ok bool) {
 	x, y = s.cam.origin(rect)
 
 	return x, y, true
+}
+
+// handleEscaped has the adventure go on after a battle the party got away
+// from.
+func (s *Screen) handleEscaped() {
+	s.matchOver, s.Escaped = true, true
+	s.stopTurnTimer()
+	if s.OnMatchOver != nil {
+		s.OnMatchOver()
+	}
+	if s.leavingTo != nil {
+		s.finishLeaving(s.leavingTo.next)
+		return
+	}
+	s.continueIn = continueDelay
+}
+
+// openCell puts cell c on the board, if it is not on it: a foe out of the
+// battle stood there until now.
+func (s *Screen) openCell(c ds.HexCoord) {
+	if s.board.Cells[c] == nil {
+		s.board.Cells[c] = &ds.BoardCell{Coord: c}
+	}
+	if s.boardCellWidgets[c] != nil {
+		return
+	}
+	cell := s.createCell(c, s.board.Cells[c])
+	s.boardCellWidgets[c] = cell
+	s.boardWidgetRef.AddChild(cell)
+	at, _ := slices.BinarySearchFunc(s.sortedCells, c, func(w *ui.HexCellWidget, c ds.HexCoord) int {
+		return cmp.Or(cmp.Compare(w.Coord.R, c.R), cmp.Compare(w.Coord.Q, c.Q))
+	})
+	s.sortedCells = slices.Insert(s.sortedCells, at, cell)
+	s.cam.set = false // the cell may be the leftmost or the topmost now
+	s.boardContainerRef.RequestRelayout()
+}
+
+// foeJoined shows foe u, which has just joined the battle, where it stood.
+// The bell rings as at the start of one, once for a whole pack.
+func (s *Screen) foeJoined(u *ds.Unit) {
+	s.showUnitOnBoard(u)
+	if now := ebiten.Tick(); s.joinedAt != now {
+		s.joinedAt = now
+		sfx.Play("new_round.ogg")
+	}
 }
 
 // updateContinue goes on with the adventure once a battle won has

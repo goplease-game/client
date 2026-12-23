@@ -191,8 +191,8 @@ var (
 	PrimaryButtonTextColor = RGBFromHex("2b3a4a")
 )
 
-// primaryButtonImage is the background of buttons in the highlight colour.
-func primaryButtonImage() *widget.ButtonImage {
+// PrimaryButtonImage is the background of buttons in the highlight colour.
+func PrimaryButtonImage() *widget.ButtonImage {
 	return &widget.ButtonImage{
 		Idle:     image.NewBorderedNineSliceColor(PrimaryButtonBgColor, DarkenRGB(PrimaryButtonBgColor, 20), 2), //nolint:mnd
 		Hover:    image.NewNineSliceColor(LightenRGB(PrimaryButtonBgColor, 15)),                                 //nolint:mnd
@@ -205,7 +205,7 @@ func primaryButtonImage() *widget.ButtonImage {
 // action a screen suggests first, like Play Again.
 func PrimaryButton(text string, size float64, clickHandler widget.ButtonClickedHandlerFunc) *widget.Button {
 	return styledButton(text, TextFace(size), &widget.Insets{Left: 25, Right: 25, Top: 10, Bottom: 10}, //nolint:mnd // as a SecondaryButton
-		primaryButtonImage(),
+		PrimaryButtonImage(),
 		&widget.ButtonTextColor{
 			Idle:     PrimaryButtonTextColor,
 			Hover:    PrimaryButtonTextColor,
@@ -226,7 +226,7 @@ func PrimaryIconButton(label string, size float64, icon asset.IconName, clickHan
 				VerticalPosition:   widget.AnchorLayoutPositionCenter,
 			}),
 		),
-		widget.ButtonOpts.Image(primaryButtonImage()),
+		widget.ButtonOpts.Image(PrimaryButtonImage()),
 		widget.ButtonOpts.Graphic(&widget.GraphicImage{
 			Idle:     labelWithIcon(label, size, icon, PrimaryButtonTextColor),
 			Disabled: labelWithIcon(label, size, icon, DisabledButtonTextColor),
@@ -273,7 +273,7 @@ func labelWithIcon(label string, size float64, icon asset.IconName, clr color.Co
 // for a window too small for a full-size one.
 func CompactPrimaryButton(text string, size float64, clickHandler widget.ButtonClickedHandlerFunc) *widget.Button {
 	return styledButton(text, TextFace(size), &widget.Insets{Left: 14, Right: 14, Top: 7, Bottom: 7}, //nolint:mnd
-		primaryButtonImage(),
+		PrimaryButtonImage(),
 		&widget.ButtonTextColor{
 			Idle:     PrimaryButtonTextColor,
 			Hover:    PrimaryButtonTextColor,

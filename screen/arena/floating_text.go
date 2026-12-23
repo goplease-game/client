@@ -1,7 +1,6 @@
 package arena
 
 import (
-	"image"
 	"image/color"
 	"math/rand/v2"
 	"strconv"
@@ -16,21 +15,19 @@ import (
 type floatingText struct {
 	text     string
 	color    color.Color
-	pos      image.Point // starting pixel position (unit centre)
+	rise     int // how far above the middle of its cell it starts, in pixels
 	tick     int
 	duration int         // total duration in frames
 	delay    int         // frames to wait before animation starts
-	coord    ds.HexCoord // used to stagger multiple texts on same unit
+	coord    ds.HexCoord // the cell it rises from; texts of one cell are staggered
 }
 
 // showFloatingText displays an animated floating text above the unit at coord.
 func (s *Screen) showFloatingText(coord ds.HexCoord, txt string, col color.Color) {
-	w := s.boardCellWidgets[coord]
-	if w == nil {
+	if s.boardCellWidgets[coord] == nil {
 		return
 	}
 
-	centre := s.cellCentrePx(coord)
 	n := rand.IntN(20) + 10 //nolint:gosec
 
 	// Stagger texts on the same unit — each one waits for the previous to finish.
@@ -44,7 +41,7 @@ func (s *Screen) showFloatingText(coord ds.HexCoord, txt string, col color.Color
 	s.floatingTexts = append(s.floatingTexts, &floatingText{
 		text:     txt,
 		color:    col,
-		pos:      image.Point{X: centre.X, Y: centre.Y - ui.HexRadius - n},
+		rise:     ui.HexRadius + n,
 		tick:     0,
 		duration: int(1.2 * 60),
 		delay:    delay,
@@ -105,8 +102,10 @@ func (s *Screen) drawFloatingTexts(screen *ebiten.Image) {
 
 		offsetY := -40.0 * t
 
+		// The camera over an open board may move while the text rises.
+		centre := s.cellCentrePx(ft.coord)
 		op := &text.DrawOptions{}
-		op.GeoM.Translate(float64(ft.pos.X), float64(ft.pos.Y)+offsetY)
+		op.GeoM.Translate(float64(centre.X), float64(centre.Y-ft.rise)+offsetY)
 		op.ColorScale.ScaleWithColor(ft.color)
 		op.ColorScale.ScaleAlpha(alpha)
 

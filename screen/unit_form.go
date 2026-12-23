@@ -68,7 +68,7 @@ type UnitScreen struct {
 	stats     *widget.Container
 	slots     *widget.Container
 	catalog   *widget.Container
-	list      *scrollArea       // scrolls the catalog
+	list      *ui.ScrollArea       // scrolls the catalog
 	tabs      *widget.Container // the tag filter above the catalog
 	// filter is the tag the catalog shows, "" for all abilities.
 	filter ability.Tag
@@ -167,7 +167,7 @@ func (s *UnitScreen) Update(_ *game.Game) (game.Screen, error) {
 	s.jobs.apply()
 	s.ui.Update()
 
-	if s.fillHeight() || s.list.fit() {
+	if s.fillHeight() || s.list.Fit() {
 		s.ui.Container.RequestRelayout()
 	}
 
@@ -212,10 +212,10 @@ func (s *UnitScreen) fillHeight() bool {
 	// one, so measure the panel without them: the list may have the rest.
 	_, bodyH := s.body.PreferredSize()
 	h := max(s.screenH-unitScreenMargin*2-(panelH-bodyH), unitListMinHeight)
-	if h == s.list.maxHeight {
+	if h == s.list.MaxHeight() {
 		return false
 	}
-	s.list.setMaxHeight(h)
+	s.list.SetMaxHeight(h)
 
 	return true
 }
@@ -265,12 +265,12 @@ func (s *UnitScreen) buildColumn() *widget.Container {
 // abilitiesColumn is the list to fill the picked slot from.
 func (s *UnitScreen) abilitiesColumn() *widget.Container {
 	s.catalog = column(6) //nolint:mnd
-	s.list = newScrollArea(s.catalog, unitCatalogWidth)
-	s.list.setMaxHeight(unitListMinHeight)
+	s.list = ui.NewScrollArea(s.catalog, unitCatalogWidth)
+	s.list.SetMaxHeight(unitListMinHeight)
 	s.tabs = row(3) //nolint:mnd
 
 	// No gap under the tabs: the selected one is the top of the list.
-	c := column(0, s.tabs, s.list.root)
+	c := column(0, s.tabs, s.list.Root)
 	c.GetWidget().MinWidth = unitFormRightWidth
 
 	return c
@@ -543,7 +543,7 @@ func (s *UnitScreen) renderCatalog() {
 		}
 		s.catalog.AddChild(rosterText(msg, 14, leaderboardMutedColor)) //nolint:mnd
 	}
-	s.list.toTop()
+	s.list.ToTop()
 }
 
 // assign puts id into the picked slot, moving it if the unit already has

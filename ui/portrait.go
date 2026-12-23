@@ -5,6 +5,7 @@ import (
 	"slices"
 
 	"github.com/goplease-game/client/asset"
+	"github.com/goplease-game/game-server/ability"
 	"github.com/goplease-game/game-server/party"
 	"github.com/hajimehoshi/ebiten/v2"
 )
@@ -55,5 +56,15 @@ func PortraitImage(portrait string, size int) *ebiten.Image {
 
 // AbilityImage loads an ability icon at the given size.
 func AbilityImage(id string, size int) *ebiten.Image {
-	return asset.Image(path.Join("abilities", id+".png"), size)
+	return asset.Image(AbilityImagePath(id), size)
+}
+
+// AbilityImagePath returns the path of an ability's icon. An ability of the
+// adventure, at any level, has the icon of the one it is made from.
+func AbilityImagePath(id string) string {
+	if ab := ability.ByID(ability.ID(id)); ab.ID != ability.Unknown {
+		id = string(ab.Picture())
+	}
+
+	return path.Join("abilities", id+".png")
 }

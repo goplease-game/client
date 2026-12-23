@@ -29,7 +29,14 @@ type Level struct {
 
 	// Floor holds every cell the hero can stand on; any other cell is wall.
 	Floor map[ds.HexCoord]bool
+	// Rocks holds the wall cells that stand in rooms: pillars, walls and
+	// islands, floor all round each.
+	Rocks map[ds.HexCoord]bool
 	Rooms []Room
+	// Vaults are the small rooms behind locked doors. They are not among Rooms.
+	Vaults []Vault
+	// Hideout is the secret room; nil if there is none. A Run puts it there.
+	Hideout *Hideout
 
 	Start ds.HexCoord
 	Exit  ds.HexCoord
@@ -85,4 +92,21 @@ func (l *Level) RoomAt(c ds.HexCoord) int {
 // IsLast reports whether this is the last level: its stairs lead out.
 func (l *Level) IsLast() bool {
 	return l.Depth >= MaxDepth
+}
+
+// walls returns the cells round the floor that are not floor themselves. A
+// line from floor to floor that leaves the floor crosses one of them.
+func (l *Level) walls() []ds.HexCoord {
+	found := map[ds.HexCoord]bool{}
+	var walls []ds.HexCoord
+	for c := range l.Floor {
+		for _, n := range c.Neighbors() {
+			if !l.IsFloor(n) && !found[n] {
+				found[n] = true
+				walls = append(walls, n)
+			}
+		}
+	}
+
+	return walls
 }

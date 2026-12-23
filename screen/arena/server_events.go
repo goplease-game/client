@@ -26,6 +26,8 @@ func (s *Screen) handleServerMessage(msg ws.InMessage) {
 		s.handleServerError(msg.Data)
 	case ws.YouWin, ws.YouLose, ws.OpponentSurrendered, ws.OppDisconnectedAction:
 		s.handleGameOver(msg)
+	case ws.EscapedAction:
+		s.handleEscaped()
 	case ws.PlaceUnitAction:
 		s.handlePlaceUnit()
 	case ws.EndTurnAction:
@@ -166,6 +168,7 @@ func (s *Screen) handlePlayUnit(data json.RawMessage) {
 
 	unit.CurrentAP = unit.BaseAP
 	unit.PhantomAPUsedThisTurn = 0
+	unit.ItemUsedThisTurn = false
 
 
 	s.activeUnitID = payload.UnitID
@@ -209,6 +212,9 @@ func (s *Screen) handleOpponentUnitPlaced(data json.RawMessage) {
 		log.Fatal("handleOpponentUnitPlaced unmarshal:", err)
 	}
 
+	if s.cam != nil {
+		s.openCell(payload.Coord)
+	}
 	cellWidget := s.boardCellWidgets[payload.Coord]
 	if cellWidget == nil {
 		return
@@ -223,6 +229,10 @@ func (s *Screen) handleOpponentUnitPlaced(data json.RawMessage) {
 
 	s.board.Cells[payload.Coord].Unit = &u
 	s.addUnitToQueue(&u)
+	if s.cam != nil {
+		s.foeJoined(&u)
+		return
+	}
 	s.playDropFx(&u) // an enemy always drops in from above
 }
 
@@ -395,6 +405,16 @@ func (s *Screen) applyStateImmediate(target *ds.Unit, st ds.ApplyState) {
 			target.SetCooldown(abID, cd)
 		}
 	}
+	if st.SetAbility != nil {
+		target.SetAbility(*st.SetAbility)
+		if target.ID == s.activeUnitID && !target.IsOpponent {
+			s.showAbilityPanel(target)
+		}
+	}
+
+	if st.ItemUsed {
+		s.itemUsed(target, st.NextItem)
+	}
 
 	// --- Status effects ---
 	if st.AddStatus != nil {
@@ -406,6 +426,12 @@ func (s *Screen) applyStateImmediate(target *ds.Unit, st ds.ApplyState) {
 
 	if st.SetStatusDuration != nil {
 		s.updateUnitStatusDuration(target, st.SetStatusDuration)
+	}
+	for t, value := range st.SetStatusValue {
+		if sv, ok := target.Statuses[t]; ok {
+			sv.Value = value
+			target.Statuses[t] = sv
+		}
 	}
 
 	// --- Death ---
@@ -426,6 +452,9 @@ func (s *Screen) applyStateVisuals(target *ds.Unit, st ds.ApplyState) {
 
 	if st.ShowText != nil {
 		s.showFloatingText(target.Pos, *st.ShowText, colornames.Gold)
+	}
+	if st.Lesson != "" && s.OnLesson != nil {
+		s.OnLesson(st.Lesson)
 	}
 
 	// --- Floating text for delta changes ---

@@ -197,6 +197,9 @@ type Screen struct {
 	// nil in any other game. RestartText then names Play Again, for a
 	// battle lost.
 	OnContinueScreen func() game.Screen
+	// Escaped is set once the party has got away from a battle of an
+	// adventure: it goes on with OnContinueScreen too, though nobody has won.
+	Escaped bool
 	RestartText      string
 	// VictoryMusic, if set, is the music file played as a battle of an
 	// adventure is won.
@@ -206,20 +209,29 @@ type Screen struct {
 	// fought in. (x, y) is where on screen the middle of the board's cell
 	// 0:0 is, whether the board has that cell or not.
 	Backdrop func(screen *ebiten.Image, x, y float64)
+	// Overlay, if set, draws over the board and its panels, under the menus.
+	Overlay func(screen *ebiten.Image)
+	// OnLesson, if set, tells the player that a unit has got better at skill.
+	OnLesson func(skill string)
 
 	// CellShown, if set, tells whether cell c of an open board is in sight:
 	// the arena draws nothing on a cell out of it, as nothing is seen in the
 	// dark of a dungeon.
 	CellShown func(c ds.HexCoord) bool
 	// CellWalkable, if set, tells whether the player's units may walk over
-	// cell c of an open board: one the party has never seen they may not.
+	// cell c of an open board: one the party does not see they may not.
 	CellWalkable func(c ds.HexCoord) bool
+	// ItemLook gives the picture, at most size pixels, of the item id a unit
+	// carries. Without it items have no button.
+	ItemLook func(id string, size int) *ebiten.Image
 
 	// cam is where the camera looks over an open board; nil on any other.
 	cam *boardCam
 	// continueIn counts the ticks down to OnContinueScreen after a battle
 	// won; 0 while none is.
 	continueIn int
+	// joinedAt is the tick a foe last joined a battle of an adventure on.
+	joinedAt int64
 	// fadeImg is where drawFading draws what fades out, to fade it as one.
 	fadeImg *ebiten.Image
 
@@ -366,7 +378,8 @@ done:
 	s.handleBoardClick(inputBlocked)
 	s.handleHotkeys(keys, tutorialWasVisible, detailsWasOpen)
 
-	s.showCellCoordinates = game.KeyPressed(keys.ShowCoordinates)
+	// On an open board the coordinates would give away the cells in the dark.
+	s.showCellCoordinates = !s.snapshot.OpenBoard && game.KeyPressed(keys.ShowCoordinates)
 
 	// The target preview repaints the cells around the caster, so it goes
 	// before the pulse: the active unit's cell must not lose a pulse frame.
@@ -434,6 +447,10 @@ func (s *Screen) Draw(screen *ebiten.Image) {
 		}
 	}
 
+	if s.Overlay != nil {
+		s.Overlay(screen)
+	}
+
 	if s.tutorialOverlay != nil && s.tutorialOverlay.IsVisible() {
 		s.drawTutorialBackdrop(screen)
 		s.tutorialOverlay.UI.Draw(screen)
@@ -463,7 +480,7 @@ func (s *Screen) Draw(screen *ebiten.Image) {
 				Text: fmt.Sprintf("Press <ability>[%s]</ability> to toggle this log", game.KeyName(keys.ShowGameLog)),
 			})
 		}
-		if keys.ShowCoordinates != nil {
+		if keys.ShowCoordinates != nil && !s.snapshot.OpenBoard {
 			s.appendLogEntry(logMessage{
 				Text: fmt.Sprintf("Hold <ability>[%s]</ability> to show cell coordinates", game.KeyName(keys.ShowCoordinates)),
 			})

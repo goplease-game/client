@@ -30,6 +30,9 @@ const (
 	minimapCell   = 1.15
 	minimapHeroR  = 3.5
 	minimapExitR  = 3
+	minimapChestR = 3
+	minimapFoeR   = 2.5
+	minimapTalkR  = 3
 	minimapBorder = 1
 )
 
@@ -39,22 +42,74 @@ var (
 	minimapFloorLit = ui.RGBFromHex("7d97a6")
 	minimapFloorDim = ui.RGBFromHex("3c4c58")
 	minimapWall     = ui.RGBFromHex("20252c")
+	minimapChest    = ui.RGBFromHex("f3ead2")
+	minimapFoe      = ui.RGBFromHex("e5533d")
 	minimapView     = color.NRGBA{R: 255, G: 255, B: 255, A: 90}
 )
 
 // minimap is the level as far as the party has seen it, small, at the
 // right edge of the screen: where the heroes are, where they have been, and
-// the stairs once found. Its picture is drawn again only when a hero steps
-// to another cell; the heroes and the view over it move every frame.
+// the stairs, the foes, those to talk to and the closed chests
+// once found, in sight or not. It shows once the party has used chalk on the level, see
+// dungeon.Run.HasMap. Its picture is drawn again only when a hero steps
+// to another cell or a mark goes; the heroes and the view over it move every frame.
 type minimap struct {
 	img    *ebiten.Image
 	level  *dungeon.Level
 	heroes []ds.HexCoord // where the heroes stood when img was drawn
+	marks  []minimapMark // what img marks
 
 	// scale is mini-map pixels per world pixel; (offX, offY) is where on
 	// the map the world's origin falls.
 	scale      float64
 	offX, offY float64
+}
+
+// minimapMark is a dot on the mini-map: something the party has found.
+type minimapMark struct {
+	at    ds.HexCoord
+	r     float32
+	color color.NRGBA
+}
+
+// marksOf returns the marks of what run's party has found on the level: the
+// closed chests, the foes not beaten, those to talk to, the locked doors and the stairs, drawn in this order.
+func marksOf(run *dungeon.Run) []minimapMark {
+	var marks []minimapMark
+	add := func(c ds.HexCoord, r float32, clr color.Color) {
+		if run.Seen(c) {
+			marks = append(marks, minimapMark{c, r, color.NRGBAModel.Convert(clr).(color.NRGBA)}) //nolint:forcetypeassert // NRGBAModel converts to NRGBA
+		}
+	}
+	for _, c := range run.Chests() {
+		if !c.Open {
+			add(c.Cell, minimapChestR, minimapChest)
+		}
+	}
+	for _, p := range run.Packs() {
+		for _, e := range p.Enemies {
+			add(e.Cell, minimapFoeR, minimapFoe)
+		}
+	}
+	if c, ok := run.Stranger(); ok {
+		add(c, minimapTalkR, strangerBg)
+	}
+	if c, ok := run.Whisperer(); ok {
+		add(c, minimapTalkR, whispererBg)
+	}
+	for _, p := range run.Keepers() {
+		add(p.Cell, minimapTalkR, keeperBg)
+	}
+	for _, v := range run.Level.Vaults {
+		if !v.Open {
+			add(v.Door, minimapExitR, doorLit)
+		}
+	}
+	for _, c := range stairsOf(run.Level) {
+		add(c, minimapExitR, exitLit)
+	}
+
+	return marks
 }
 
 // frame fits the world box (minX, minY)–(maxX, maxY) in the middle of the
@@ -91,14 +146,17 @@ func (m *minimap) toMap(x, y float64) (mx, my float64) {
 }
 
 // update draws the mini-map again if the party is on another level, or a
-// hero on another of its cells, heroes, than when it was drawn: it frames
+// hero on another of its cells, heroes, than when it was drawn, or its marks
+// are others, as after a battle won: it frames
 // what of cells the party has seen anew.
 func (m *minimap) update(run *dungeon.Run, heroes, cells []ds.HexCoord, rev *reveal) {
-	if run.Level == m.level && slices.Equal(heroes, m.heroes) {
+	marks := marksOf(run)
+	if run.Level == m.level && slices.Equal(heroes, m.heroes) && slices.Equal(marks, m.marks) {
 		return
 	}
 	m.level = run.Level
 	m.heroes = heroes
+	m.marks = marks
 	if m.img == nil {
 		m.img = ebiten.NewImage(minimapW, minimapH)
 	}
@@ -120,20 +178,20 @@ func (m *minimap) update(run *dungeon.Run, heroes, cells []ds.HexCoord, rev *rev
 		x, y := m.toMap(world(float64(c.Q), float64(c.R)))
 		switch {
 		case !run.Level.IsFloor(c):
-			appendHexR(&walls, x, y, r)
+			appendHexR(&walls, x, y, r, corners{})
 		case run.Visible(c):
-			appendHexR(&lit, x, y, r)
+			appendHexR(&lit, x, y, r, corners{})
 		default:
-			appendHexR(&dim, x, y, r)
+			appendHexR(&dim, x, y, r, corners{})
 		}
 	}
-	fill(m.img, &walls, minimapWall, 1)
-	fill(m.img, &dim, minimapFloorDim, 1)
-	fill(m.img, &lit, minimapFloorLit, 1)
+	fill(m.img, &walls, minimapWall)
+	fill(m.img, &dim, minimapFloorDim)
+	fill(m.img, &lit, minimapFloorLit)
 
-	if exit := run.Level.Exit; run.Seen(exit) {
-		x, y := m.toMap(world(float64(exit.Q), float64(exit.R)))
-		vector.FillCircle(m.img, float32(x), float32(y), minimapExitR, exitLit, true)
+	for _, k := range marks {
+		x, y := m.toMap(world(float64(k.at.Q), float64(k.at.R)))
+		vector.FillCircle(m.img, float32(x), float32(y), k.r, k.color, true)
 	}
 	vector.StrokeRect(m.img, 0, 0, minimapW, minimapH, minimapBorder*2, minimapEdge, false) //nolint:mnd
 }

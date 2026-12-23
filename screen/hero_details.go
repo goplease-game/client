@@ -112,7 +112,7 @@ func abilityLine(atk int, id ability.ID, catalog []contentclient.Ability, cooldo
 		name = string(id)
 	}
 
-	text := column(2, rosterText(name, 15, leaderboardTextColor)) //nolint:mnd
+	text := column(2, abilityTitle(name, ab.Level, textW)) //nolint:mnd
 	if description != "" {
 		text.AddChild(rosterText(description, 13, leaderboardMutedColor, widget.TextOpts.MaxWidth(float64(textW)))) //nolint:mnd
 	}
@@ -121,6 +121,26 @@ func abilityLine(atk int, id ability.ID, catalog []contentclient.Ability, cooldo
 	}
 
 	return row(rosterRowGap, abilityTile(ab, heroDetailsTile, heroDetailsIcon), text)
+}
+
+// abilityTitle is the name of an ability and, at the right end of a line w
+// wide, its level; an ability without levels, 0, has the name alone.
+func abilityTitle(name string, level, w int) widget.PreferredSizeLocateableWidget {
+	title := rosterText(name, 15, leaderboardTextColor) //nolint:mnd
+	if level < 1 {
+		return title
+	}
+	line := widget.NewContainer(
+		widget.ContainerOpts.Layout(widget.NewGridLayout(
+			widget.GridLayoutOpts.Columns(2), //nolint:mnd
+			widget.GridLayoutOpts.Stretch([]bool{true, false}, []bool{false}),
+			widget.GridLayoutOpts.Spacing(rosterRowGap, 0),
+		)),
+		widget.ContainerOpts.WidgetOpts(widget.WidgetOpts.MinSize(w, 0)),
+	)
+	line.AddChild(title, rosterText(fmt.Sprintf("Lv.%d", level), 15, colornames.Gold)) //nolint:mnd
+
+	return line
 }
 
 // abilityTile is the ability's icon on the background its arena card has:

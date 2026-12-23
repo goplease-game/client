@@ -53,7 +53,7 @@ var (
 type ChallengesScreen struct {
 	ui         *ebitenui.UI
 	bg         backdrop.Backdrop
-	scroll     *scrollArea // the list, scrolled when it outgrows the window
+	scroll     *ui.ScrollArea // the list, scrolled when it outgrows the window
 	nextScreen game.Screen
 	prevScreen *MainScreen
 }
@@ -113,8 +113,8 @@ func NewChallengesScreen(ctx *game.Context, prevScreen *MainScreen) *ChallengesS
 		}
 		list.AddChild(s.challengeRow(ctx, c))
 	}
-	s.scroll = newEdgeScrollArea(list, challengesWidth)
-	panel.AddContent(s.scroll.root)
+	s.scroll = ui.NewEdgeScrollArea(list, challengesWidth)
+	panel.AddContent(s.scroll.Root)
 
 	panel.AddControl(ui.SecondaryButton("Back", 14, func(_ *widget.ButtonClickedEventArgs) {
 		s.nextScreen = s.prevScreen
@@ -147,7 +147,7 @@ func challengeSeparator() *widget.Container {
 func (s *ChallengesScreen) Update(_ *game.Game) (game.Screen, error) {
 	s.bg.Update()
 	s.ui.Update()
-	if s.scroll.fit() {
+	if s.scroll.Fit() {
 		s.ui.Container.RequestRelayout()
 	}
 
@@ -174,7 +174,7 @@ func (s *ChallengesScreen) Draw(screen *ebiten.Image) {
 // lets the list take the height the rest of the panel leaves.
 func (s *ChallengesScreen) Resize(width, height int) {
 	s.bg.Resize(width, height)
-	s.scroll.setMaxHeight(height - challengesPanelChrome)
+	s.scroll.SetMaxHeight(height - challengesPanelChrome)
 	s.ui.Container.RequestRelayout()
 }
 

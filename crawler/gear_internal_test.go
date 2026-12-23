@@ -78,6 +78,7 @@ func TestSkillsComeFromGear(t *testing.T) {
 
 func TestBagAndGear(t *testing.T) {
 	r := NewRun(1, 1)
+	r.chests = nil // one on the way would add to the bag
 	r.Give(0, ItemGladius)
 	r.Stash(ItemBattleAxe)
 	r.Stash(ItemStiletto)
@@ -133,11 +134,64 @@ func TestWeaponsAddTheirATK(t *testing.T) {
 		t.Fatal("bare hands add ATK")
 	}
 	e.Equip(ItemBattleAxe)
-	if e.ATK() != 2 { //nolint:mnd
-		t.Fatalf("a battle axe, held in both hands, adds %d ATK, want 2", e.ATK())
+	if e.ATK() != 3 { //nolint:mnd
+		t.Fatalf("a battle axe, held in both hands, adds %d ATK, want 3", e.ATK())
 	}
 	e.Equip(ItemLongbow)
 	if e.ATK() != 1 {
 		t.Fatalf("a longbow adds %d ATK, want 1", e.ATK())
+	}
+}
+
+func TestPotionIsDrunkOnce(t *testing.T) {
+	r := NewRun(1, 1)
+	r.SetStats(0, 20, 2, 3)
+	if !r.Give(0, ItemHealingPotion) || r.Gear(0).In(SlotConsumable) != ItemHealingPotion {
+		t.Fatal("the potion is not worn in the consumable slot")
+	}
+
+	fight := func(used bool) {
+		r.packs = append(r.packs, Pack{})
+		r.facing, r.fighting = len(r.packs)-1, true
+		r.EndBattle(true, []HeroOutcome{{HP: 5, Cell: r.Hero(0), UsedItem: used}})
+	}
+	fight(false)
+	if r.Gear(0).In(SlotConsumable) == "" {
+		t.Fatal("a potion not drunk is gone after the battle")
+	}
+	fight(true)
+	if r.Gear(0).In(SlotConsumable) != "" || slices.Contains(r.Bag(), ItemHealingPotion) {
+		t.Fatal("a potion drunk is still there")
+	}
+}
+
+// Two heroes with a potion each share the two in the bag; what they drank is gone
+// after the battle, and who has put another on wears it.
+func TestPotionsAreTakenFromTheBagInBattle(t *testing.T) {
+	r := NewRun(1, 2)
+	for i := range 2 {
+		r.SetStats(i, 20, 2, 3)
+		r.Give(i, ItemHealingPotion)
+	}
+	r.bag = []ItemID{ItemHealingPotion, ItemGladius, ItemHealingPotion}
+
+	s := r.Supply()
+	if !s.Take(1, ItemHealingPotion) || !s.Take(1, ItemHealingPotion) || s.Take(0, ItemHealingPotion) {
+		t.Fatal("the bag does not give the two potions it has")
+	}
+	if len(r.bag) != 3 {
+		t.Fatal("the bag has changed before the end of the battle")
+	}
+	r.packs = append(r.packs, Pack{})
+	r.facing, r.fighting = len(r.packs)-1, true
+	r.settle([]HeroOutcome{
+		{HP: 5, Cell: r.Hero(0), UsedItem: true, Refills: s.Taken(0)},
+		{HP: 5, Cell: r.Hero(1), Refills: s.Taken(1)},
+	}, [][]FoeOutcome{})
+	if r.Gear(0).In(SlotConsumable) != "" || r.Gear(1).In(SlotConsumable) != ItemHealingPotion {
+		t.Fatalf("the heroes wear %q and %q", r.Gear(0).In(SlotConsumable), r.Gear(1).In(SlotConsumable))
+	}
+	if slices.Contains(r.bag, ItemHealingPotion) || !slices.Contains(r.bag, ItemGladius) {
+		t.Fatalf("the bag has %v", r.bag)
 	}
 }

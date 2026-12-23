@@ -1,0 +1,284 @@
+package crawler
+
+import (
+	"fmt"
+	"image"
+	"image/color"
+	"math"
+	"math/rand/v2"
+	"slices"
+
+	"github.com/goplease-game/client/asset"
+	dungeon "github.com/goplease-game/client/crawler"
+	"github.com/goplease-game/client/sfx"
+	"github.com/goplease-game/client/ui"
+	"github.com/hajimehoshi/ebiten/v2"
+	"github.com/hajimehoshi/ebiten/v2/text/v2"
+	"github.com/hajimehoshi/ebiten/v2/vector"
+)
+
+const (
+	chestSize = 40 // the picture of a chest on its cell
+
+	// A thing found fades in over lootFadeIn seconds, is gone lootTime seconds
+	// after it began to, and fades out over the last lootFadeOut of them. Of
+	// several, each comes lootStagger seconds after the one before.
+	lootFadeIn  = 0.35
+	lootFadeOut = 0.8
+	lootTime    = 4.0
+	// cardTime is lootTime for a thing shown by its card: there is more to read.
+	cardTime    = 8.0
+	lootStagger = 0.4
+	lootIcon    = 32
+	lootText    = 18
+	lootPad     = 8
+	lootGap     = 6
+	// cardBottom is how far the cards of things found end above the bottom of
+	// the screen, over the hint.
+	cardBottom = 40
+)
+
+var (
+	// A chest is as bright as its cell; an open one is duller.
+	chestLit     = ui.RGBFromHex("e0a85a")
+	chestDim     = ui.RGBFromHex("6e5534")
+	chestOpenLit = ui.RGBFromHex("8d7455")
+	chestOpenDim = ui.RGBFromHex("4c4030")
+	coinsColor   = ui.RGBFromHex("f2cd50")
+	lootBg       = color.NRGBA{R: 0x0b, G: 0x0f, B: 0x14, A: 200}
+)
+
+// lootNote tells of a thing or coins found, or of something else
+// that has just happened.
+type lootNote struct {
+	img  *ebiten.Image // lootIcon pixels wide
+	text string
+	// card, unless it is nil, shows in place of img and text: all there is to know
+	// of the thing found.
+	card *ebiten.Image
+	// sound plays once, as the note begins to show; nil for none.
+	sound func()
+	// age is how many seconds ago it began to show; below 0, it is yet to.
+	age float64
+	// line is which line it shows on, from the top, or which place among the
+	// cards, from the left: it stays there as those before it go.
+	line int
+}
+
+// time returns how many seconds the note shows.
+func (n *lootNote) time() float64 {
+	if n.card != nil {
+		return cardTime
+	}
+
+	return lootTime
+}
+
+// alpha returns how opaque the note is now, 0 to 1.
+func (n *lootNote) alpha() float64 {
+	return max(0, min(1, n.age/lootFadeIn, (n.time()-n.age)/lootFadeOut))
+}
+
+// showFound tells the player of the things just found. No two things made for the
+// dungeon are alike, so each shows by its card, as in the bag; of a potion, chalk
+// or a key the name says it all.
+func (s *Screen) showFound() {
+	found, coins := s.run.TakeFound()
+	if coins > 0 {
+		s.addLoot(coinsImage(lootIcon), fmt.Sprintf("+%d", coins), playCoins)
+	}
+	for _, f := range found {
+		it := dungeon.ItemByID(f.ID)
+		if it.Level > 0 {
+			s.addNote(lootNote{text: it.Name, card: cardImage(it, s.whereabouts(f)), sound: playItem})
+			continue
+		}
+		s.addLoot(ItemImage(it, lootIcon), it.Name, playItem)
+	}
+}
+
+// whereabouts tells where a thing found went.
+func (s *Screen) whereabouts(f dungeon.Found) string {
+	if f.Wearer < 0 || f.Wearer >= len(s.heroes) {
+		return "In the bag"
+	}
+
+	return "Worn by " + s.heroes[f.Wearer].Name
+}
+
+// addLoot puts a note in the queue: after the last one, on the topmost free
+// line. sound, unless it is nil, plays as the note begins to show.
+func (s *Screen) addLoot(img *ebiten.Image, str string, sound func()) {
+	s.addNote(lootNote{img: img, text: str, sound: sound})
+}
+
+// addNote is addLoot for note n.
+func (s *Screen) addNote(n lootNote) {
+	for i := range s.loot {
+		n.age = min(n.age, s.loot[i].age-lootStagger)
+	}
+	for slices.ContainsFunc(s.loot, func(o lootNote) bool { return o.line == n.line && (o.card == nil) == (n.card == nil) }) {
+		n.line++
+	}
+	s.loot = append(s.loot, n)
+}
+
+// updateLoot shows the notes of things found in turn and drops those that
+// have run out, dt seconds on.
+func (s *Screen) updateLoot(dt float64) {
+	for i := range s.loot {
+		n := &s.loot[i]
+		n.age += dt
+		if n.age > 0 && n.sound != nil {
+			n.sound()
+			n.sound = nil
+		}
+	}
+	s.loot = slices.DeleteFunc(s.loot, func(n lootNote) bool { return n.age >= n.time() })
+}
+
+// cardImage draws the card of a thing, as over it in the bag, with where it went
+// at the bottom.
+func cardImage(it *dungeon.Item, where string) *ebiten.Image {
+	inner := itemCard(it)
+	inner.AddChild(tipLine(), label(where, 14, tipTitleColor)) //nolint:mnd
+	card := shadowed(inner)
+	card.Validate()
+	w, h := card.PreferredSize()
+	card.SetLocation(image.Rect(0, 0, w, h))
+	img := ebiten.NewImage(w, h)
+	card.Render(img)
+
+	return img
+}
+
+// cardPlaces returns where the cards of the things found go on a screen sw by sh,
+// by their place, and the top of them all: side by side in the middle, those
+// that do not fit in rows above.
+func (s *Screen) cardPlaces(sw, sh float64) (at func(n lootNote) (x, y float64), top float64) {
+	count, w, h := 0, 0.0, 0.0
+	for _, n := range s.loot {
+		if n.card != nil {
+			count = max(count, n.line+1)
+			w = max(w, float64(n.card.Bounds().Dx()))
+			h = max(h, float64(n.card.Bounds().Dy()))
+		}
+	}
+	bottom := sh - cardBottom
+	if count == 0 {
+		return nil, bottom
+	}
+	inRow := min(count, max(1, int(sw/w)))
+	rows := (count + inRow - 1) / inRow
+
+	return func(n lootNote) (x, y float64) {
+		r := n.line / inRow
+		here := min(inRow, count-r*inRow)
+
+		return math.Round((sw-float64(here)*w)/2 + float64(n.line%inRow)*w), //nolint:mnd
+			math.Round(bottom - float64(r)*h - float64(n.card.Bounds().Dy()))
+	}, bottom - float64(rows)*h
+}
+
+// drawLoot draws the things just found over the lower part of the screen: the
+// notes one under another, and the cards under them.
+func (s *Screen) drawLoot(screen *ebiten.Image) {
+	const rowH = lootIcon + 2*lootPad
+	face := ui.TextFaceBold(lootText)
+	sw, sh := float64(screen.Bounds().Dx()), float64(screen.Bounds().Dy())
+	place, top := s.cardPlaces(sw, sh)
+	lines := 0
+	for _, n := range s.loot {
+		if n.card == nil {
+			lines = max(lines, n.line+1)
+		}
+	}
+	top = min(sh*0.58, top-float64(lines)*(rowH+lootGap)) //nolint:mnd
+	for _, n := range s.loot {
+		alpha := n.alpha()
+		if alpha == 0 {
+			continue
+		}
+		if n.card != nil {
+			op := &ebiten.DrawImageOptions{}
+			op.GeoM.Translate(place(n))
+			op.ColorScale.ScaleAlpha(float32(alpha))
+			screen.DrawImage(n.card, op)
+
+			continue
+		}
+		y := top + float64(n.line)*(rowH+lootGap)
+		tw, _ := text.Measure(n.text, face, 0)
+		w := lootPad + lootIcon + lootPad + tw + 2*lootPad //nolint:mnd
+		x := (sw - w) / 2                                  //nolint:mnd
+
+		bg := lootBg
+		bg.A = uint8(float64(bg.A) * alpha)
+		vector.FillRect(screen, float32(x), float32(y), float32(w), rowH, bg, false)
+
+		op := &ebiten.DrawImageOptions{}
+		op.GeoM.Translate(x+lootPad, y+lootPad)
+		op.ColorScale.ScaleAlpha(float32(alpha))
+		screen.DrawImage(n.img, op)
+		drawText(screen, n.text, face, x+lootIcon+2*lootPad, y+rowH/2-lootText*0.7, //nolint:mnd
+			textColor, alpha, text.AlignStart)
+	}
+}
+
+// drawChests draws the chests on the level as far as the party has seen it.
+func (s *Screen) drawChests(screen *ebiten.Image) {
+	for _, c := range s.run.Chests() {
+		a := s.reveal.alpha(c.Cell)
+		if a == 0 {
+			continue
+		}
+		pic, lit, dim := "chest.png", chestLit, chestDim
+		if c.Open {
+			pic, lit, dim = "open-chest.png", chestOpenLit, chestOpenDim
+		}
+		// Drawn white and colored here: the color changes with the light, and
+		// each tinted picture is kept.
+		cx, cy := s.cellScreen(c.Cell)
+		op := &ebiten.DrawImageOptions{}
+		op.GeoM.Translate(cx-chestSize/2, cy-chestSize/2)
+		op.ColorScale.ScaleWithColor(ui.LerpColor(dim, lit, s.reveal.lightness(c.Cell)))
+		op.ColorScale.ScaleAlpha(float32(a))
+		screen.DrawImage(asset.Image(pic, chestSize), op)
+	}
+}
+
+const (
+	// itemSound is the sound of a thing found, put on or taken off.
+	itemSound = "new_item.ogg"
+	// chalkSound is the sound of chalk used.
+	chalkSound = "chalk.ogg"
+)
+
+func playItem() { sfx.Play(itemSound) }
+
+// coinSounds are the sounds of coins got or spent.
+var coinSounds = []string{
+	"coins_1.ogg", "coins_2.ogg", "coins_3.ogg", "coins_4.ogg", "coins_5.ogg", "coins_6.ogg",
+}
+
+// playCoins plays one of coinSounds, picked at random.
+func playCoins() {
+	sfx.Play(coinSounds[rand.IntN(len(coinSounds))]) //nolint:gosec // a sound, not a secret
+}
+
+// coinsImages are the pictures of coins, by size, drawn once each.
+var coinsImages = map[int]*ebiten.Image{}
+
+// coinsImage is the picture of coins, size pixels wide, in gold.
+func coinsImage(size int) *ebiten.Image {
+	if img := coinsImages[size]; img != nil {
+		return img
+	}
+	img := ebiten.NewImage(size, size)
+	op := &ebiten.DrawImageOptions{}
+	op.ColorScale.ScaleWithColor(coinsColor)
+	img.DrawImage(asset.Image("coins.png", size), op)
+	coinsImages[size] = img
+
+	return img
+}

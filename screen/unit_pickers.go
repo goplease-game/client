@@ -20,7 +20,7 @@ const (
 	unitDoubleClick = 400 * time.Millisecond
 
 	// unitCatalogWidth leaves room for the list's slider.
-	unitCatalogWidth   = unitFormRightWidth - scrollSliderWidth - scrollSliderGap
+	unitCatalogWidth   = unitFormRightWidth - ui.ScrollSliderWidth - ui.ScrollSliderGap
 	unitCatalogHeight  = 260
 	unitCatalogTile    = 44
 	unitCatalogIcon    = 36
@@ -189,12 +189,12 @@ func showPortraitPicker(gameUI *ebitenui.UI, w, h int, current string, pick func
 	}
 
 	gridW, _ := grid.PreferredSize()
-	area := newScrollArea(grid, gridW)
-	area.setMaxHeight(h - portraitPickerChrome)
-	area.fitPreferred()
+	area := ui.NewScrollArea(grid, gridW)
+	area.SetMaxHeight(h - portraitPickerChrome)
+	area.FitPreferred()
 
 	panel := ui.NewDialog("Portrait", m.close)
-	panel.AddContent(area.root)
+	panel.AddContent(area.Root)
 
 	m.open(gameUI, w, h, panel.Build(), onClose)
 
