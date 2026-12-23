@@ -7,8 +7,11 @@ import (
 )
 
 const (
-	// SecretPrice is how many coins the whisperer takes for a secret.
-	SecretPrice = 50
+	// The whisperer takes secretPrice coins for a secret, and hideoutPrice for
+	// where the secret room is, and as much again for each level down, the first
+	// included.
+	secretPrice  = 10
+	hideoutPrice = 25
 	// whispererStream picks the random numbers the whisperer is placed with,
 	// apart from the level's own.
 	whispererStream = 0x3B1D
@@ -22,6 +25,9 @@ const (
 	SecretLand   Secret = iota // how much of the level the party has seen
 	SecretFoes                 // how many foes are left
 	SecretChests               // how many chests are still closed
+	// SecretHideout is where the secret room is. The whisperer does not offer it, see
+	// HoldsBack.
+	SecretHideout
 )
 
 // Whisperer returns where on this level the one who sells secrets stands;
@@ -30,16 +36,47 @@ func (r *Run) Whisperer() (c ds.HexCoord, ok bool) {
 	return r.whisperer, r.hasWhisperer
 }
 
+// SecretPrice returns how many coins the whisperer on this level takes for
+// secret s.
+func (r *Run) SecretPrice(s Secret) int {
+	price := secretPrice
+	if s == SecretHideout {
+		price = hideoutPrice
+	}
+
+	return price * (1 + r.Level.Depth)
+}
+
 // Buy buys secret s, which the party knows on this level from then on. It
-// reports false, and changes nothing, if it knows it or has too few coins.
+// reports false, and changes nothing, if it knows it, has too few coins or
+// cannot ask for it yet. With where the secret room is comes a map to see it on.
 func (r *Run) Buy(s Secret) bool {
-	if r.secrets[s] || r.coins < SecretPrice {
+	if r.secrets[s] || r.coins < r.SecretPrice(s) || s == SecretHideout && !r.HoldsBack() {
 		return false
 	}
-	r.coins -= SecretPrice
+	r.pay(r.SecretPrice(s))
 	r.secrets[s] = true
+	r.hasMap = r.hasMap || s == SecretHideout
 
 	return true
+}
+
+// HoldsBack reports whether the party has reason to think that the whisperer has
+// not told all: the level is cleared and all the other secrets are bought, and
+// yet there is a secret room not found.
+func (r *Run) HoldsBack() bool {
+	return r.unfound() != nil && !r.secrets[SecretHideout] && r.Cleared() &&
+		r.secrets[SecretLand] && r.secrets[SecretFoes] && r.secrets[SecretChests]
+}
+
+// ToldHideout returns the cells of the secret room while the party knows where it
+// is and has not found the way in; nil otherwise.
+func (r *Run) ToldHideout() []ds.HexCoord {
+	if h := r.unfound(); h != nil && r.secrets[SecretHideout] {
+		return h.Cells
+	}
+
+	return nil
 }
 
 // Knows reports whether the party has bought secret s on this level.
@@ -119,7 +156,11 @@ func (r *Run) ChestsLeft() (left, all int) {
 // seen all of it, beaten every foe and opened every chest. What the vaults
 // hold is not needed for it, nor is a secret room until it is found: this is for
 // everyone to see, and would give it away. The whisperer's secrets do count it.
+// There is never anything to do in a place to rest.
 func (r *Run) Cleared() bool {
+	if r.Level.Rest {
+		return true
+	}
 	foes, _ := r.FoesLeft()
 	chests, _ := r.ChestsLeft()
 	if h := r.unfound(); h != nil {

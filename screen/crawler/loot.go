@@ -53,6 +53,8 @@ var (
 type lootNote struct {
 	img  *ebiten.Image // lootIcon pixels wide
 	text string
+	// gold is for what does not happen often: the text is gold, in a gold frame.
+	gold bool
 	// card, unless it is nil, shows in place of img and text: all there is to know
 	// of the thing found.
 	card *ebiten.Image
@@ -215,13 +217,20 @@ func (s *Screen) drawLoot(screen *ebiten.Image) {
 		bg := lootBg
 		bg.A = uint8(float64(bg.A) * alpha)
 		vector.FillRect(screen, float32(x), float32(y), float32(w), rowH, bg, false)
+		clr := textColor
+		if n.gold {
+			clr = coinsColor
+			edge, _ := color.NRGBAModel.Convert(clr).(color.NRGBA)
+			edge.A = uint8(float64(edge.A) * alpha)
+			vector.StrokeRect(screen, float32(x), float32(y), float32(w), rowH, 2, edge, false) //nolint:mnd
+		}
 
 		op := &ebiten.DrawImageOptions{}
 		op.GeoM.Translate(x+lootPad, y+lootPad)
 		op.ColorScale.ScaleAlpha(float32(alpha))
 		screen.DrawImage(n.img, op)
 		drawText(screen, n.text, face, x+lootIcon+2*lootPad, y+rowH/2-lootText*0.7, //nolint:mnd
-			textColor, alpha, text.AlignStart)
+			clr, alpha, text.AlignStart)
 	}
 }
 

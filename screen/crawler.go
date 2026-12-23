@@ -4,6 +4,7 @@ import (
 	"math/rand/v2"
 	"time"
 
+	"github.com/ebitenui/ebitenui/widget"
 	game "github.com/goplease-game/client"
 	dungeon "github.com/goplease-game/client/crawler"
 	"github.com/goplease-game/client/ds"
@@ -80,9 +81,9 @@ func newCrawlerBattle(ctx *game.Context, crawl *crawler.Screen, b crawler.Battle
 	sc, units := scenario.Dungeon(cells(field.Cells), cells(field.Walls), heroes, foes, around)
 	as := NewArenaScreen(ctx, playOffline(ctx, sc), nil)
 	ar := as.arena
-	ar.OnContinueScreen = func() game.Screen {
+	// outcome is how the heroes came out of the battle.
+	outcome := func() []dungeon.HeroOutcome {
 		out := make([]dungeon.HeroOutcome, len(b.Heroes))
-		untold := make([][]dungeon.SkillID, len(b.Heroes))
 		for i := range out {
 			out[i] = dungeon.HeroOutcome{Cell: b.Field.Heroes[i]}
 		}
@@ -94,24 +95,41 @@ func newCrawlerBattle(ctx *game.Context, crawl *crawler.Screen, b crawler.Battle
 			out[i].UsedItem = b.Items[i] != nil && u.Item == nil
 			out[i].Refills = b.Supply.Taken(i)
 			out[i].Practice = b.Practice[i]
-			for _, l := range u.Untold() {
-				if l.Better != "" {
-					untold[i] = append(untold[i], dungeon.SkillID(l.Better))
-				}
-			}
 			if u.Pos != nil {
 				out[i].Cell = ds.HexCoord{Q: u.Pos.Q + center.Q, R: u.Pos.R + center.R}
 			}
 		}
 
+		return out
+	}
+	ar.OnContinueScreen = func() game.Screen {
+		untold := make([][]crawler.Better, len(b.Heroes))
+		for n, u := range units.Heroes {
+			for _, l := range u.Untold() {
+				if l.Better != "" {
+					i := fielded[n]
+					untold[i] = append(untold[i], better(l.Better, l.Ability))
+				}
+			}
+		}
 		if ar.Escaped {
-			return crawl.Escape(out, foesLeft(b, units), untold)
+			return crawl.Escape(outcome(), foesLeft(b, units), untold)
 		}
 
-		return crawl.EndBattle(out, untold)
+		return crawl.EndBattle(outcome(), untold)
+	}
+	ar.OnStats = func(own *server.PlayerStats, took time.Duration) {
+		crawl.CountFight(dungeon.Fight{
+			Dealt: own.DamageDealt, Taken: own.DamageReceived, Blocked: own.ShieldDestroyed, Healed: own.HealingReceived, Time: took,
+		})
+	}
+	ar.DefeatResults = func() *widget.Container {
+		crawl.Lose(outcome(), foesLeft(b, units))
+
+		return crawl.Report()
 	}
 	ar.Overlay = crawl.DrawNotes
-	ar.OnLesson = func(skill string) { crawl.TellBetter(dungeon.SkillID(skill)) }
+	ar.OnLesson = func(slot int, skill string, now ability.ID) { crawl.TellBetter(slot-1, better(skill, now)) }
 	ar.RestartText = "New adventure"
 	ar.VictoryMusic = "fanfare-2-rpg.ogg"
 	ar.OnRestartScreen = crawl.NewAdventure
@@ -196,6 +214,11 @@ func joinPacks(crawl *crawler.Screen, units []arena.BoardUnit, packOf []int) {
 			crawl.JoinBattle(packOf[i])
 		}
 	}
+}
+
+// better returns skill as a hero has got better at it: now is what they can do by it.
+func better(skill string, now ability.ID) crawler.Better {
+	return crawler.Better{Skill: dungeon.SkillID(skill), Level: ability.ByID(now).Level}
 }
 
 // learnBy has a unit of the battle learn by practice p.

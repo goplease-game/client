@@ -52,7 +52,7 @@ var greetings = []string{
 	"My little rats told me about you.",
 	"Everyone is looking for something. I look for everyone.",
 	"I know what is in your bag. Do not worry, I keep secrets. For a while.",
-	"Knowledge is power. Power costs fifty coins.",
+	"Knowledge is power. Power costs coins.",
 	"I was never here. Neither were you.",
 	"Ask. But first, show me the coins.",
 	"The goblins are talking about you. Nothing flattering.",
@@ -89,6 +89,19 @@ var offers = []secretOffer{
 	}},
 }
 
+// doubts are what the party may say to the whisperer who has not told of the
+// secret room, and confession is the answer, once paid for.
+var doubts = []string{
+	"You were not quite honest with us",
+	"You left something out, didn't you?",
+	"There is one more secret, isn't there?",
+	"We have been everywhere. Almost",
+	"Your numbers do not add up",
+	"What are you not telling us?",
+}
+
+const confession = "Fine, fine. It is on your map now"
+
 // whisper opens the talk with the whisperer.
 func (s *Screen) whisper() {
 	// Not what they said the last time.
@@ -101,7 +114,26 @@ func (s *Screen) whisper() {
 	coins := row(gearGap)
 	options := column(gearGap)
 	end := s.newParting(whispererFarewell)
+	// Only those who come back with all the other secrets have doubts.
+	doubt := ""
+	if s.run.HoldsBack() {
+		doubt = s.inPerson(oneOf(doubts))
+	}
 	var render func()
+	sell := func(secret dungeon.Secret, ask string) {
+		var buy func()
+		price := s.run.SecretPrice(secret)
+		if s.run.Coins() >= price {
+			buy = func() {
+				if s.run.Buy(secret) {
+					playCoins()
+					end.show(true)
+					render()
+				}
+			}
+		}
+		options.AddChild(talkOption(coinsImage(gearCoins), fmt.Sprintf("%d - %s", price, ask), buy))
+	}
 	render = func() {
 		s.showCoins(coins)
 
@@ -112,17 +144,13 @@ func (s *Screen) whisper() {
 				options.AddChild(talkOption(nil, str, nil))
 				continue
 			}
-			var buy func()
-			if s.run.Coins() >= dungeon.SecretPrice {
-				buy = func() {
-					if s.run.Buy(o.secret) {
-						playCoins()
-						end.show(true)
-						render()
-					}
-				}
-			}
-			options.AddChild(talkOption(coinsImage(gearCoins), fmt.Sprintf("%d - %s", dungeon.SecretPrice, o.ask), buy))
+			sell(o.secret, o.ask)
+		}
+		switch {
+		case s.run.ToldHideout() != nil:
+			options.AddChild(talkOption(nil, confession, nil))
+		case doubt != "":
+			sell(dungeon.SecretHideout, doubt)
 		}
 	}
 	render()
@@ -239,7 +267,7 @@ type secretLine struct {
 func (s *Screen) knownSecrets() []secretLine {
 	var lines []secretLine
 	cleared := s.run.Cleared()
-	if cleared {
+	if cleared && !s.run.Level.Rest {
 		lines = append(lines, secretLine{"Level cleared!", true})
 	}
 	for _, o := range offers {

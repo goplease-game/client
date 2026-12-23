@@ -453,7 +453,7 @@ func drawPortrait(screen *ebiten.Image, cx, cy float64, img *ebiten.Image, bg co
 // drawHUD draws the level the hero is on, the controls hint and, on
 // arrival, the level's name.
 func (s *Screen) drawHUD(screen *ebiten.Image) {
-	drawText(screen, fmt.Sprintf("Level %d: %s", s.run.Depth(), s.banner),
+	drawText(screen, s.placeName(),
 		ui.TextFaceBold(depthSize), hudPadding, hudPadding, textColor, 1, text.AlignStart)
 	drawText(screen, "Click to walk, hold to lead.  Right click: stop.  Tab: gear, next hero.  Esc: menu",
 		ui.TextFace(hintSize), hudPadding, float64(s.h-hudPadding-hintSize-4), hintColor, 1, text.AlignStart) //nolint:mnd
@@ -462,11 +462,22 @@ func (s *Screen) drawHUD(screen *ebiten.Image) {
 		// Fades in quickly, holds, and fades out over its last second.
 		alpha := min(1, s.bannerT, (bannerTime-s.bannerT)*4) //nolint:mnd
 		x, y := float64(s.w)/2, float64(s.h)/4               //nolint:mnd
-		drawText(screen, fmt.Sprintf("LEVEL %d", s.run.Depth()), ui.TextFaceBold(bannerLevelSize),
-			x, y-bannerLevelSize*1.4, textColor, alpha, text.AlignCenter) //nolint:mnd
+		if !s.run.Level.Rest {
+			drawText(screen, fmt.Sprintf("LEVEL %d", s.run.Depth()), ui.TextFaceBold(bannerLevelSize),
+				x, y-bannerLevelSize*1.4, textColor, alpha, text.AlignCenter) //nolint:mnd
+		}
 		drawText(screen, s.banner, bannerFace(s.banner, float64(s.w-4*hudPadding)), //nolint:mnd
 			x, y, bannerColor, alpha, text.AlignCenter)
 	}
+}
+
+// placeName returns where the party is: which level, if on one, and its name.
+func (s *Screen) placeName() string {
+	if s.run.Level.Rest {
+		return s.banner
+	}
+
+	return fmt.Sprintf("Level %d: %s", s.run.Depth(), s.banner)
 }
 
 // bannerFace returns the face a level's name is shown in: bannerSize, or as

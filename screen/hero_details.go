@@ -138,7 +138,7 @@ func abilityTitle(name string, level, w int) widget.PreferredSizeLocateableWidge
 		)),
 		widget.ContainerOpts.WidgetOpts(widget.WidgetOpts.MinSize(w, 0)),
 	)
-	line.AddChild(title, rosterText(fmt.Sprintf("Lv.%d", level), 15, colornames.Gold)) //nolint:mnd
+	line.AddChild(title, rosterText(fmt.Sprintf("Lv.%d", level), 15, colornames.Skyblue)) //nolint:mnd
 
 	return line
 }

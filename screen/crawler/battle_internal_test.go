@@ -72,7 +72,7 @@ func TestFallenHeroIsLost(t *testing.T) {
 		out[i] = dungeon.HeroOutcome{HP: 5 + i, Cell: b.Field.Heroes[i]}
 	}
 	out[1].HP = 0
-	s.EndBattle(out, [][]dungeon.SkillID{{dungeon.SkillStab}, {dungeon.SkillCleave}, nil})
+	s.EndBattle(out, [][]Better{{{dungeon.SkillStab, dungeon.MaxSkillLevel}}, {{dungeon.SkillCleave, 2}}, nil})
 	if s.run.Heroes() != 2 || len(s.heroes) != 2 || s.heroes[0].Name != "Bas" || s.heroes[1].Name != "Silver" {
 		t.Fatalf("%d heroes left, %d on screen", s.run.Heroes(), len(s.heroes))
 	}
@@ -80,7 +80,7 @@ func TestFallenHeroIsLost(t *testing.T) {
 		t.Fatalf("the second card is %+v", cards[1])
 	}
 	// What the fallen had learnt is of no interest any more.
-	if len(s.loot) != 2 || s.loot[0].text != "Stab gets better" || s.loot[1].text != "Grit is lost forever" {
+	if len(s.loot) != 2 || s.loot[0].text != "Bas has mastered Stab" || !s.loot[0].gold || s.loot[1].gold || s.loot[1].text != "Grit is lost forever" {
 		t.Fatalf("the player is told %v", s.loot)
 	}
 	if len(s.party) != 3 {

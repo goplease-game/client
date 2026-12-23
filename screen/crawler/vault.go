@@ -2,25 +2,8 @@ package crawler
 
 import (
 	dungeon "github.com/goplease-game/client/crawler"
-	"github.com/goplease-game/client/ds"
 	"github.com/goplease-game/client/sfx"
 )
-
-// stairsOf returns the stairs down the party can get to on level l: those in
-// the open, and those of the vaults opened and of the secret room found.
-func stairsOf(l *dungeon.Level) []ds.HexCoord {
-	stairs := []ds.HexCoord{l.Exit}
-	for _, v := range l.Vaults {
-		if v.Open {
-			stairs = append(stairs, v.Stairs)
-		}
-	}
-	if c, ok := l.Hideout.Stairs(); ok {
-		stairs = append(stairs, c)
-	}
-
-	return stairs
-}
 
 // overDoor reports whether the cursor is over a locked door the party has
 // found.

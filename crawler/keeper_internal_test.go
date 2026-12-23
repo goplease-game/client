@@ -31,7 +31,7 @@ func TestKeepersDiffer(t *testing.T) {
 func TestMerchantSellsAndBuys(t *testing.T) {
 	r := NewRun(1, 1)
 	goods := slices.Clone(r.Goods())
-	if len(goods) != merchantGoods+1 {
+	if len(goods) != merchantGoods+len(alwaysSold) {
 		t.Fatalf("%d goods", len(goods))
 	}
 	if r.BuyWare(0) || len(r.Bag()) != 0 {
@@ -124,5 +124,33 @@ func TestTeacherGivesOnePoint(t *testing.T) {
 	r.enter(2)
 	if !r.Teach(1, StatATK) || r.Stats(1).ATK != defaultATK+1 {
 		t.Fatal("the next teacher gives nothing")
+	}
+}
+
+// A key bought opens a door as one found does, and the merchant has just one.
+func TestMerchantSellsAKey(t *testing.T) {
+	r, v := atDoor(t, 1)
+	isKey := func(w Ware) bool { return w.ID == ItemKey }
+	n := slices.IndexFunc(r.Goods(), isKey)
+	if n < 0 {
+		t.Fatal("no key for sale")
+	}
+	r.AddCoins(keyWorth)
+	if !r.BuyWare(n) || r.Coins() != 0 || !r.HasKey() || slices.ContainsFunc(r.Goods(), isKey) {
+		t.Fatalf("bought: %d coins left, a key: %v", r.Coins(), r.HasKey())
+	}
+	if ev := goTo(t, r, v.Door); ev != EventUnlocked || !v.Open || r.HasKey() {
+		t.Fatalf("with the key bought: event %v, open %v", ev, v.Open)
+	}
+}
+
+func TestKeysCostMoreDeeperDown(t *testing.T) {
+	r := NewRun(1, 1)
+	for depth, want := range map[int]int{1: 60, 2: 120, 7: 420, MaxDepth: 600} {
+		r.enter(depth)
+		n := slices.IndexFunc(r.Goods(), func(w Ware) bool { return w.ID == ItemKey })
+		if got := r.Goods()[n].Price; got != want {
+			t.Errorf("on level %d a key costs %d, want %d", depth, got, want)
+		}
 	}
 }

@@ -44,7 +44,9 @@ var (
 	minimapWall     = ui.RGBFromHex("20252c")
 	minimapChest    = ui.RGBFromHex("f3ead2")
 	minimapFoe      = ui.RGBFromHex("e5533d")
-	minimapView     = color.NRGBA{R: 255, G: 255, B: 255, A: 90}
+	// minimapSecret is the secret room the party has been told of.
+	minimapSecret = whispererBg
+	minimapView   = color.NRGBA{R: 255, G: 255, B: 255, A: 90}
 )
 
 // minimap is the level as far as the party has seen it, small, at the
@@ -58,6 +60,7 @@ type minimap struct {
 	level  *dungeon.Level
 	heroes []ds.HexCoord // where the heroes stood when img was drawn
 	marks  []minimapMark // what img marks
+	told   bool          // whether img shows the secret room the party was told of
 
 	// scale is mini-map pixels per world pixel; (offX, offY) is where on
 	// the map the world's origin falls.
@@ -105,7 +108,7 @@ func marksOf(run *dungeon.Run) []minimapMark {
 			add(v.Door, minimapExitR, doorLit)
 		}
 	}
-	for _, c := range stairsOf(run.Level) {
+	for _, c := range run.Level.Stairs() {
 		add(c, minimapExitR, exitLit)
 	}
 
@@ -150,13 +153,16 @@ func (m *minimap) toMap(x, y float64) (mx, my float64) {
 // are others, as after a battle won: it frames
 // what of cells the party has seen anew.
 func (m *minimap) update(run *dungeon.Run, heroes, cells []ds.HexCoord, rev *reveal) {
+	secret := run.ToldHideout()
 	marks := marksOf(run)
-	if run.Level == m.level && slices.Equal(heroes, m.heroes) && slices.Equal(marks, m.marks) {
+	if run.Level == m.level && slices.Equal(heroes, m.heroes) && slices.Equal(marks, m.marks) &&
+		m.told == (secret != nil) {
 		return
 	}
 	m.level = run.Level
 	m.heroes = heroes
 	m.marks = marks
+	m.told = secret != nil
 	if m.img == nil {
 		m.img = ebiten.NewImage(minimapW, minimapH)
 	}
@@ -168,7 +174,7 @@ func (m *minimap) update(run *dungeon.Run, heroes, cells []ds.HexCoord, rev *rev
 		}
 	}
 	if len(seen) > 0 {
-		m.frame(cellBounds(seen))
+		m.frame(cellBounds(slices.Concat(seen, secret)))
 	}
 
 	m.img.Fill(minimapBg)
@@ -188,6 +194,12 @@ func (m *minimap) update(run *dungeon.Run, heroes, cells []ds.HexCoord, rev *rev
 	fill(m.img, &walls, minimapWall)
 	fill(m.img, &dim, minimapFloorDim)
 	fill(m.img, &lit, minimapFloorLit)
+	var told vector.Path
+	for _, c := range secret {
+		x, y := m.toMap(world(float64(c.Q), float64(c.R)))
+		appendHexR(&told, x, y, r, corners{})
+	}
+	fill(m.img, &told, minimapSecret)
 
 	for _, k := range marks {
 		x, y := m.toMap(world(float64(k.at.Q), float64(k.at.R)))

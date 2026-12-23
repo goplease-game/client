@@ -21,7 +21,7 @@ func TestLockedDoorHidesItsRoom(t *testing.T) {
 	if marked() {
 		t.Fatal("a door not found is on the map")
 	}
-	if got := stairsOf(l); len(got) != 1 || got[0] != l.Exit {
+	if got := l.Stairs(); len(got) != 1 || got[0] != l.Exit {
 		t.Fatalf("the stairs behind a locked door are shown: %v", got)
 	}
 	s.listCells()

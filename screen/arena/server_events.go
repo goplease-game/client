@@ -27,7 +27,7 @@ func (s *Screen) handleServerMessage(msg ws.InMessage) {
 	case ws.YouWin, ws.YouLose, ws.OpponentSurrendered, ws.OppDisconnectedAction:
 		s.handleGameOver(msg)
 	case ws.EscapedAction:
-		s.handleEscaped()
+		s.handleEscaped(msg.Data)
 	case ws.PlaceUnitAction:
 		s.handlePlaceUnit()
 	case ws.EndTurnAction:
@@ -119,6 +119,7 @@ func (s *Screen) handleGameOver(msg ws.InMessage) {
 		return
 	}
 
+	s.tellStats(&stats)
 	switch msg.Action {
 	case ws.YouWin, ws.OpponentSurrendered, ws.OppDisconnectedAction:
 		if msg.Action == ws.YouWin && s.snapshot.Tutorial.Briefing {
@@ -134,6 +135,14 @@ func (s *Screen) handleGameOver(msg ws.InMessage) {
 		s.showGameOverOverlay(true, explain, &stats, s.player.ID)
 	case ws.YouLose:
 		s.showGameOverOverlay(false, "", &stats, s.player.ID)
+	}
+}
+
+// tellStats gives OnStats what the player's side did in a battle over.
+func (s *Screen) tellStats(stats *server.Stats) {
+	if s.OnStats != nil {
+		own, _ := splitPlayerStats(stats, s.player.ID)
+		s.OnStats(own, stats.Duration())
 	}
 }
 
@@ -453,8 +462,8 @@ func (s *Screen) applyStateVisuals(target *ds.Unit, st ds.ApplyState) {
 	if st.ShowText != nil {
 		s.showFloatingText(target.Pos, *st.ShowText, colornames.Gold)
 	}
-	if st.Lesson != "" && s.OnLesson != nil {
-		s.OnLesson(st.Lesson)
+	if st.Lesson != "" && st.SetAbility != nil && s.OnLesson != nil {
+		s.OnLesson(target.TemplateID, st.Lesson, *st.SetAbility)
 	}
 
 	// --- Floating text for delta changes ---

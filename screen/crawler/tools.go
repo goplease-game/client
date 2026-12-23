@@ -52,7 +52,7 @@ func (s *Screen) toolsRow(tools []dungeon.ItemID) *widget.Container {
 	for _, id := range tools {
 		it := dungeon.ItemByID(id)
 		var use func()
-		if id == dungeon.ItemChalk && !s.run.HasMap() {
+		if id == dungeon.ItemChalk && !s.run.HasMap() && !s.run.Level.Rest {
 			use = s.useChalk
 		}
 		cell := thingButton(ItemImage(it, toolIcon), toolCell, disc(toolBg), disc(toolHover), use, ItemToolTip(it))

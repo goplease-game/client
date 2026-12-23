@@ -13,12 +13,12 @@ import (
 // does not, and none is left over from a line changed since.
 func TestLinesForOneHero(t *testing.T) {
 	many := regexp.MustCompile(`(?i)\b(we|us|our|ourselves)\b`)
-	said := slices.Concat(inviteLines, waitLines, leaveHealthy, whispererFarewell.declined, whispererFarewell.served,
+	said := slices.Concat(inviteLines, waitLines, doubts, leaveHealthy, whispererFarewell.declined, whispererFarewell.served,
 		[]string{healAll, nobodyHurt, teachWhom})
 	for k, f := range farewells {
 		said = slices.Concat(said, f.declined, f.served, keepers[k].lines)
 	}
-	for _, l := range slices.Concat(inviteLines, waitLines) {
+	for _, l := range slices.Concat(inviteLines, waitLines, doubts) {
 		if l == "Grab your things, we are leaving" {
 			continue // the two of them
 		}

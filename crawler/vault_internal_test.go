@@ -181,3 +181,21 @@ func TestVaultsDoNotCountForClearing(t *testing.T) {
 		t.Fatal("the vault is not open")
 	}
 }
+
+// Below the last level there is nothing: a vault there has no way down.
+func TestNoStairsInTheVaultsOfTheLastLevel(t *testing.T) {
+	for depth, want := range map[int]int{MaxDepth - 1: 1 + vaultCount, MaxDepth: 1} {
+		l := Generate(1, depth)
+		for i := range l.Vaults {
+			l.Vaults[i].Open = true
+		}
+		if got := l.Stairs(); len(got) != want || got[0] != l.Exit {
+			t.Errorf("on level %d of %d the stairs are %v", depth, MaxDepth, got)
+		}
+		for _, v := range l.Vaults {
+			if l.IsStairs(v.Stairs) == l.IsLast() {
+				t.Errorf("on level %d there are stairs in a vault: %v", depth, l.IsStairs(v.Stairs))
+			}
+		}
+	}
+}

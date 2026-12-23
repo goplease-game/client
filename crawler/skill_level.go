@@ -161,6 +161,7 @@ func (r *Run) Abilities(i int) []ability.ID {
 type Practice struct {
 	worn []SkillID
 	book skillBook
+	ups  int // how many times they have got better at a skill
 }
 
 // Practice returns the practice hero i begins a battle with.
@@ -178,6 +179,9 @@ func (p *Practice) Use(used ability.ID) []SkillChange {
 	var changes []SkillChange
 	p.book.use(p.worn[n], func(id SkillID, level int, up bool) {
 		c := SkillChange{Skill: id, Level: level, Up: up}
+		if up {
+			p.ups++
+		}
 		// Of two weapons only the first is fought with.
 		ab := SkillByID(id).Ability
 		if n := p.wornFor(ab); n >= 0 && p.worn[n] == id {

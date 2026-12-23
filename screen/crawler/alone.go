@@ -40,9 +40,12 @@ var alone = map[string]string{
 	nobodyHurt:                       "I am not hurt",
 
 	// To the one who sells secrets.
-	"We'll find out ourselves":    "I'll find out myself",
-	"We don't pay for rumors":     "I don't pay for rumors",
-	"Your secret is safe with us": "Your secret is safe with me",
+	"We'll find out ourselves":          "I'll find out myself",
+	"We don't pay for rumors":           "I don't pay for rumors",
+	"Your secret is safe with us":       "Your secret is safe with me",
+	"You were not quite honest with us": "You were not quite honest with me",
+	"We have been everywhere. Almost":   "I have been everywhere. Almost",
+	"What are you not telling us?":      "What are you not telling me?",
 }
 
 // Lines of talks that are not picked from a list.

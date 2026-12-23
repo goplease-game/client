@@ -18,7 +18,9 @@ const (
 	tipWidth    = 300
 	tipIcon     = 32
 	tipSkillGap = 8
-	tipBorder   = 2
+	// tipStatGap is how far at least a thing's name is from what it adds.
+	tipStatGap = 16
+	tipBorder  = 2
 	// tipShadow is how far the card's shadow spreads round it; it falls
 	// tipShadowDrop pixels lower than it rises, as from a light above.
 	tipShadow     = 10
@@ -173,7 +175,8 @@ func cardBox() *widget.Container {
 const tipStatIcon = 18
 
 // itemHeader is the top of an item's card: its picture, name and sort on
-// the left, and on the right what it adds to the wearer's HP and ATK.
+// the left, and on the right what it adds to the wearer's HP and ATK. A long name
+// makes the card wider.
 func itemHeader(it *dungeon.Item) *widget.Container {
 	head := widget.NewContainer(
 		widget.ContainerOpts.Layout(widget.NewAnchorLayout()),
@@ -210,6 +213,9 @@ func itemHeader(it *dungeon.Item) *widget.Container {
 			VerticalPosition:   widget.AnchorLayoutPositionStart,
 		}
 		head.AddChild(stats)
+		titleW, _ := title.PreferredSize()
+		statsW, _ := stats.PreferredSize()
+		head.GetWidget().MinWidth = max(tipWidth, titleW+tipStatGap+statsW)
 	}
 
 	return head

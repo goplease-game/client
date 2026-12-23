@@ -4,14 +4,13 @@ import (
 	"github.com/ebitenui/ebitenui/image"
 	"github.com/ebitenui/ebitenui/widget"
 	"github.com/hajimehoshi/ebiten/v2"
-	"golang.org/x/image/colornames"
 )
 
 // buildToolTipBase creates the common tooltip shell: a bordered vertical
 // container with a header row consisting of an icon and a title.
 // Callers (ability panel, unit panel) append their own content rows to the
 // returned container. note, unless it is empty, is at the right end
-// of the header.
+// of the header, smaller.
 func buildToolTipBase(icon *ebiten.Image, title, note string) *widget.Container {
 	c := widget.NewContainer(
 		widget.ContainerOpts.BackgroundImage(image.NewBorderedNineSliceColor(ttBgColor, ttBorderColor, 2)),
@@ -43,15 +42,20 @@ func buildToolTipBase(icon *ebiten.Image, title, note string) *widget.Container 
 			widget.WidgetOpts.MinSize(24, 24),
 		),
 	))
+	titleGap := 0
+	if note != "" {
+		titleGap = 16
+	}
 	header.AddChild(widget.NewText(
 		widget.TextOpts.Text(title, &toolTipTitleTF, ttTitleColor),
 		widget.TextOpts.Position(widget.TextPositionStart, widget.TextPositionCenter),
+		// On the title, not the note: padded, a text at the end is drawn off it.
+		widget.TextOpts.Padding(&widget.Insets{Right: titleGap}),
 	))
 	if note != "" {
 		header.AddChild(widget.NewText(
-			widget.TextOpts.Text(note, &toolTipTitleTF, colornames.Gold),
+			widget.TextOpts.Text(note, &toolTipTextTF, mpColor),
 			widget.TextOpts.Position(widget.TextPositionEnd, widget.TextPositionCenter),
-			widget.TextOpts.Padding(&widget.Insets{Left: 16}),
 		))
 	}
 

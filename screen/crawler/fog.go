@@ -99,7 +99,7 @@ func (s *Screen) drawGround(screen *ebiten.Image) {
 		stroke(d.dst, &floor.edge, gridWidth, d.grid)
 		fill(d.dst, &rocks, d.wall)
 	}
-	for _, c := range stairsOf(l) {
+	for _, c := range l.Stairs() {
 		if s.reveal.alpha(c) > 0 {
 			pic := gatePic
 			if c != l.Exit {

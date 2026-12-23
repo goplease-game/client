@@ -111,6 +111,7 @@ func generate(rng *rand.Rand, seed int64, depth int) *Level {
 
 	l := &Level{Depth: depth, Seed: seed, Floor: make(map[ds.HexCoord]bool), Rocks: make(map[ds.HexCoord]bool)}
 
+	corners := rand.New(rand.NewPCG(uint64(seed), uint64(depth)<<32|cornerStream)) //nolint:gosec // a game's map, not a secret
 	var boxes []rect
 	for try := 0; try < placeTries && len(l.Rooms) < want; try++ {
 		room, box, ok := randomRoom(rng, depth, cols, rows)
@@ -118,6 +119,7 @@ func generate(rng *rand.Rand, seed int64, depth int) *Level {
 			continue
 		}
 		boxes = append(boxes, box)
+		room.cutCorners(corners, box)
 		l.Rooms = append(l.Rooms, room)
 		for _, c := range room.Cells {
 			l.Floor[c] = true

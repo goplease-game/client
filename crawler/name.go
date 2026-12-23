@@ -78,6 +78,9 @@ var (
 // Name returns what level l is called. The same level is always called the
 // same, and no two levels of a dungeon share a part of their names.
 func (l *Level) Name() string {
+	if l.Rest {
+		return restName
+	}
 	rng := rand.New(rand.NewPCG(uint64(l.Seed), nameStream)) //nolint:gosec // a name, not a secret
 	n := l.Depth - 1
 	part := func(of []string) string { return of[rng.Perm(len(of))[n%len(of)]] }

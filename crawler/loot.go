@@ -39,16 +39,18 @@ const (
 	packSource = 1000
 
 	// basePotionChance is the chance in a hundred that a chest or a beaten pack
-	// has a healing potion, for a party with none; each it has takes
-	// potionChanceStep off.
+	// has a healing potion, for a party with none. It falls evenly with each the
+	// party has, to nothing at sparePotions more than there are heroes.
 	basePotionChance = 30
-	potionChanceStep = 10
+	sparePotions     = 2
 
-	// chalkChance is the chance in a hundred that a chest or a beaten pack
-	// has the chalk; it grows by as much each time there is none, and
+	// baseChalkChance is the chance in a hundred that a chest or a beaten pack on
+	// the first level has the chalk: one less on each level down, but no less than
+	// minChalkChance. It grows by as much each time there is none, and
 	// starts over once there is. A party with chalk in the bag, or
 	// with a map of the level already, finds none.
-	chalkChance = 15
+	baseChalkChance = 15
+	minChalkChance  = 5
 
 	// A chest or a beaten pack has minCoins to maxCoins coins on the first
 	// level, and coinsStep more on each one down.
@@ -333,8 +335,17 @@ func dropsOf(l *Level, p Pack, alone bool) []ItemID {
 }
 
 // potionChance returns the chance in a hundred that a healing potion is found
-// while the party has some: the more it has, the less.
-func potionChance(have int) int { return max(0, basePotionChance-potionChanceStep*have) }
+// while a party of so many heroes has some: the more it has, the less.
+func potionChance(have, heroes int) int {
+	enough := heroes + sparePotions
+	return max(0, basePotionChance*(enough-have)/enough)
+}
+
+// chalkChance returns the chance in a hundred that chalk is found on level depth
+// after misses times in a row without.
+func chalkChance(depth, misses int) int {
+	return max(minChalkChance, baseChalkChance-(depth-1)) * (1 + misses)
+}
 
 // coinsOn returns how many coins are found at once on level depth.
 func coinsOn(rng *rand.Rand, depth int) int {
@@ -373,6 +384,9 @@ func (r *Run) find(ids ...ItemID) {
 	for _, id := range ids {
 		f := Found{ID: id, Wearer: r.wearFound(id)}
 		r.found = append(r.found, f)
+		if ItemByID(id).Level > 0 {
+			r.tally.Things++
+		}
 		if f.Wearer < 0 {
 			r.bag = append(r.bag, id)
 		}
@@ -405,13 +419,14 @@ func (r *Run) treasure(source uint64) {
 	coins := coinsOn(rng, r.Level.Depth)
 	r.coins += coins
 	r.foundCoins += coins
-	if rng.IntN(100) < potionChance(r.potions()) { //nolint:mnd
+	r.tally.CoinsFound += coins
+	if rng.IntN(100) < potionChance(r.potions(), len(r.gear)) { //nolint:mnd
 		r.find(ItemHealingPotion)
 	}
 	if r.hasMap || slices.Contains(r.bag, ItemChalk) {
 		return
 	}
-	if rng.IntN(100) < chalkChance*(1+r.chalkMisses) { //nolint:mnd
+	if rng.IntN(100) < chalkChance(r.Level.Depth, r.chalkMisses) { //nolint:mnd
 		r.chalkMisses = 0
 		r.find(ItemChalk)
 	} else {

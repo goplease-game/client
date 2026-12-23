@@ -273,6 +273,21 @@ func TestAxeIsWorthBothHands(t *testing.T) {
 	}
 }
 
+// A bigger party finds potions until it has more of them.
+func TestPotionsAreFoundByTheSizeOfTheParty(t *testing.T) {
+	for heroes, want := range map[int][]int{
+		1: {30, 20, 10, 0, 0},
+		2: {30, 22, 15, 7, 0, 0},
+		4: {30, 25, 20, 15, 10, 5, 0, 0},
+	} {
+		for have, chance := range want {
+			if got := potionChance(have, heroes); got != chance {
+				t.Errorf("%d heroes with %d potions find one %d%% of the time, want %d%%", heroes, have, got, chance)
+			}
+		}
+	}
+}
+
 func TestFewerPotionsAreFoundTheMoreThereAre(t *testing.T) {
 	const tries = 2000
 	for have, want := range []int{30, 20, 10, 0, 0} {
@@ -482,5 +497,15 @@ func TestFoundThingsTellWhereTheyWent(t *testing.T) {
 	if len(found) != 3 || found[0].Wearer != 0 || found[1].Wearer != 1 || found[2].Wearer != -1 ||
 		!slices.Equal(r.Bag(), []ItemID{hood}) {
 		t.Fatalf("found %+v, the bag has %v", found, r.Bag())
+	}
+}
+
+func TestChalkIsRarerDeeperDown(t *testing.T) {
+	for _, tc := range []struct{ depth, misses, want int }{
+		{1, 0, 15}, {1, 2, 45}, {2, 0, 14}, {5, 0, 11}, {6, 0, 10}, {6, 3, 40}, {7, 0, 9}, {10, 1, 12}, {11, 0, 5}, {20, 2, 15},
+	} {
+		if got := chalkChance(tc.depth, tc.misses); got != tc.want {
+			t.Errorf("on level %d after %d misses the chance is %d%%, want %d%%", tc.depth, tc.misses, got, tc.want)
+		}
 	}
 }

@@ -254,7 +254,10 @@ func TestHideoutStairsLeadTwoLevelsDown(t *testing.T) {
 	for _, c := range r.Level.Hideout.Passage {
 		r.seen[c] = true
 	}
-	if ev := goTo(t, r, c); ev != EventDescended || r.Depth() != 5 {
+	if ev := goTo(t, r, c); ev != EventDescended || !r.Level.Rest {
+		t.Fatalf("event %d, on level %d, past the place to rest", ev, r.Depth())
+	}
+	if ev := walkToExit(t, r); ev != EventDescended || r.Level.Rest || r.Depth() != 5 {
 		t.Fatalf("event %d, on level %d", ev, r.Depth())
 	}
 	rng := rand.New(rand.NewPCG(1, 2))

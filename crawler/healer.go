@@ -35,7 +35,7 @@ func (r *Run) Heal() bool {
 	if !r.Hurt() || r.coins < HealPrice {
 		return false
 	}
-	r.coins -= HealPrice
+	r.pay(HealPrice)
 	for i := range r.stats {
 		r.hidden[i] = 0
 		r.stats[i].HP = r.maxHP(i)
@@ -70,7 +70,8 @@ func (r *Run) Gamble(stake int) (t Throw, ok bool) {
 		return Throw{}, false
 	}
 	r.games++
-	rng := rand.New(rand.NewPCG(uint64(r.Seed)+uint64(r.games), uint64(r.Level.Depth)<<32|diceStream)) //nolint:gosec // a game of dice for coins of a game
+	r.tally.Games++
+	rng := rand.New(rand.NewPCG(uint64(r.Seed)+uint64(r.games), r.Level.stream(diceStream))) //nolint:gosec // a game of dice for coins of a game
 	die := func() int { return 1 + rng.IntN(diceSides) }
 	for t.Ours[0]+t.Ours[1] == t.Theirs[0]+t.Theirs[1] {
 		t = Throw{Ours: [2]int{die(), die()}, Theirs: [2]int{die(), die()}}
@@ -78,9 +79,11 @@ func (r *Run) Gamble(stake int) (t Throw, ok bool) {
 	if t.Won() {
 		r.coins += stake
 		r.winnings += stake
+		r.tally.Winnings += stake
 	} else {
 		r.coins -= stake
 		r.winnings -= stake
+		r.tally.Winnings -= stake
 	}
 
 	return t, true

@@ -6,6 +6,7 @@ import (
 	"github.com/ebitenui/ebitenui/widget"
 	"github.com/goplease-game/game-server/ability"
 	"github.com/hajimehoshi/ebiten/v2"
+	"github.com/hajimehoshi/ebiten/v2/text/v2"
 )
 
 // The level of an ability is at the right end of its tooltip's title line.
@@ -26,6 +27,10 @@ func TestAbilityLevelIsInTheTitle(t *testing.T) {
 	}
 	if r := level.GetWidget().Rect; r.Max.X < w-12 || r.Max.X > w {
 		t.Errorf("the level is at %v of a tooltip %d wide", r, w)
+	}
+	// Its text is as wide as its room: it ends where that does.
+	if tw, _ := text.Measure(level.Label, toolTipTextTF, 0); level.GetWidget().Rect.Dx() > int(tw)+1 {
+		t.Errorf("the level has room %v for %v pixels of text", level.GetWidget().Rect, tw)
 	}
 
 	plain, ok := abilityToolTipContent(ability.ByID(ability.BasicMeleeAttack), -1).Children()[0].(*widget.Container)

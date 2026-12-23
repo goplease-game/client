@@ -268,6 +268,11 @@ func TestRunThroughDungeon(t *testing.T) {
 		if r.Hero(0) != r.Level.Start || r.Heroes() != PartySize || len(r.seen) == 0 {
 			t.Fatalf("depth %d: party not at the next level's start", depth)
 		}
+		if r.Level.Rest {
+			if ev := walkToExit(t, r); ev != EventDescended {
+				t.Fatalf("the rest after depth %d: event %d, want descended", depth, ev)
+			}
+		}
 	}
 	if ev := walkToExit(t, r); ev != EventWon || !r.Won() {
 		t.Fatalf("last level: event %d, want won", ev)

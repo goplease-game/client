@@ -16,6 +16,7 @@ import (
 	"github.com/goplease-game/client/sfx"
 	"github.com/goplease-game/client/ui"
 	"github.com/goplease-game/client/ws"
+	server "github.com/goplease-game/game-server"
 	"github.com/goplease-game/game-server/ability"
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
@@ -201,6 +202,13 @@ type Screen struct {
 	// adventure: it goes on with OnContinueScreen too, though nobody has won.
 	Escaped bool
 	RestartText      string
+	// OnStats, if set, is given what the player's side did in a battle of an
+	// adventure, and how long it took, once it is over: before OnContinueScreen and
+	// DefeatResults.
+	OnStats func(own *server.PlayerStats, took time.Duration)
+	// DefeatResults, if set, returns what a battle lost shows in place of the
+	// scenario's results.
+	DefeatResults func() *widget.Container
 	// VictoryMusic, if set, is the music file played as a battle of an
 	// adventure is won.
 	VictoryMusic string
@@ -211,8 +219,9 @@ type Screen struct {
 	Backdrop func(screen *ebiten.Image, x, y float64)
 	// Overlay, if set, draws over the board and its panels, under the menus.
 	Overlay func(screen *ebiten.Image)
-	// OnLesson, if set, tells the player that a unit has got better at skill.
-	OnLesson func(skill string)
+	// OnLesson, if set, tells the player that the player's unit in slot has got
+	// better at skill: now is the ability it gives at its new level.
+	OnLesson func(slot int, skill string, now ability.ID)
 
 	// CellShown, if set, tells whether cell c of an open board is in sight:
 	// the arena draws nothing on a cell out of it, as nothing is seen in the

@@ -2,6 +2,7 @@ package crawler
 
 import (
 	"slices"
+	"time"
 
 	"github.com/goplease-game/client/ds"
 	"github.com/goplease-game/client/grid"
@@ -72,6 +73,8 @@ type Run struct {
 	chalkMisses int
 	// hideoutMisses is how many levels in a row the party found no secret room on.
 	hideoutMisses int
+	// afterRest is the level the stairs of the place to rest lead to.
+	afterRest int
 
 	// stats are how tough each hero is and how hurt, by hero: wounds stay
 	// from battle to battle, and the stairs down heal them. What their gear
@@ -129,6 +132,12 @@ type Run struct {
 	visible   map[ds.HexCoord]bool // the cells the party sees now
 	won       bool
 	lost      bool // every hero fell
+
+	tally Tally // what the adventure came to on the levels before, and in battles
+	// legs are the parts of the adventure before this level, and before is what it had
+	// come to by then, see Legs.
+	legs   []Leg
+	before Tally
 }
 
 // Stats are how tough a hero is, and how hurt: HP left of MaxHP.
@@ -371,6 +380,9 @@ func (r *Run) Update(dt float64) Event {
 	if r.won || r.lost || r.fighting {
 		return EventNone
 	}
+	spent := time.Duration(dt * float64(time.Second))
+	r.tally.Time += spent
+	r.tally.Exploring += spent
 
 	moved, down := false, false
 	for i := range r.heroes {
@@ -428,7 +440,7 @@ func (r *Run) Update(dt float64) Event {
 
 		return EventWon
 	}
-	r.enter(r.Level.Depth + r.levelsDown())
+	r.descend()
 
 	return EventDescended
 }
@@ -502,7 +514,7 @@ func (r *Run) TakeOff(i int, s Slot) bool {
 // is used from the bag, once on a level. The party draws a map of the level
 // from then on.
 func (r *Run) Use(n int) bool {
-	if n < 0 || n >= len(r.bag) || r.bag[n] != ItemChalk || r.hasMap {
+	if n < 0 || n >= len(r.bag) || r.bag[n] != ItemChalk || r.hasMap || r.Level.Rest {
 		return false
 	}
 	r.bag = slices.Delete(r.bag, n, n+1)
@@ -627,20 +639,28 @@ func (r *Run) plan(c ds.HexCoord) (paths [][]ds.HexCoord, lead int) {
 	return paths, lead
 }
 
-// enter puts the party at the way in of level depth: the first hero on
-// it, the others on the floor nearest round.
-func (r *Run) enter(depth int) {
-	if r.Level != nil {
+// enter puts the party on level depth.
+func (r *Run) enter(depth int) { r.arrive(Generate(r.Seed, depth)) }
+
+// arrive puts the party at the way in of level l: the first hero on it, the
+// others on the floor nearest round.
+func (r *Run) arrive(l *Level) {
+	if r.Level != nil && !r.Level.Rest {
+		r.countLevel(&r.tally)
+		r.tally.Passed++
 		if h := r.Level.Hideout; h != nil && h.Open {
 			r.hideoutMisses = 0
 		} else {
 			r.hideoutMisses++
 		}
 	}
+	if r.Level != nil {
+		r.closeLeg()
+	}
 	r.keyFound, r.taught = false, false
 	r.games, r.winnings, r.smithed = 0, 0, 0
 	r.hasMap = false
-	r.Level = Generate(r.Seed, depth)
+	r.Level = l
 	cells := nearest(r.Level.Start, r.size, r.Level.IsFloor, func(c ds.HexCoord) bool {
 		return c != r.Level.Exit
 	})
@@ -653,13 +673,12 @@ func (r *Run) enter(depth int) {
 		r.hidden[i] = 0
 		r.stats[i].HP = r.maxHP(i)
 	}
-	r.packs = Packs(r.Level)
-	r.chests = chestsOf(r.Level, r.packs, r.size == 1)
-	r.replaceGambler()
+	r.packs, r.chests = nil, nil
+	r.hasStranger, r.hasWhisperer, r.talking = false, false, false
+	if !l.Rest {
+		r.populate()
+	}
 	r.stockGoods()
-	r.placeStranger()
-	r.placeWhisperer()
-	r.placeHideout()
 	r.foes, _ = r.FoesLeft()
 	r.secrets = make(map[Secret]bool)
 	r.facing = -1
@@ -668,6 +687,16 @@ func (r *Run) enter(depth int) {
 	r.seen = make(map[ds.HexCoord]bool)
 	r.seenFloor = 0
 	r.look()
+}
+
+// populate puts on the level all there is to meet and to find.
+func (r *Run) populate() {
+	r.packs = Packs(r.Level)
+	r.chests = chestsOf(r.Level, r.packs, r.size == 1)
+	r.replaceGambler()
+	r.placeStranger()
+	r.placeWhisperer()
+	r.placeHideout()
 }
 
 // look marks what the party sees from where the heroes still standing

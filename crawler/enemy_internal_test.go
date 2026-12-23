@@ -258,7 +258,7 @@ func TestFoesGrowWithDepth(t *testing.T) {
 		hp, atk := f.StatsOn(MaxDepth)
 		t.Logf("%s on level %d: %d HP, %d ATK", f.Name, MaxDepth, hp, atk)
 	}
-	if hp, atk := Foes[0].StatsOn(9); hp != 13 || atk != 3 {
+	if hp, atk := Foes[0].StatsOn(9); hp != 13 || atk != 6 {
 		t.Errorf("a goblin on level 9 has %d HP and %d ATK", hp, atk)
 	}
 }

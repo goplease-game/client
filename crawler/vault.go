@@ -37,7 +37,7 @@ type Vault struct {
 	Door  ds.HexCoord
 	// Passage are the cells dug from the door to the rest of the level.
 	Passage []ds.HexCoord
-	Stairs  ds.HexCoord // a second way down
+	Stairs  ds.HexCoord // a second way down, but on the last level
 	Chest   ds.HexCoord
 	Keeper  Keeper // who stands in the middle
 	Open    bool
@@ -71,15 +71,28 @@ func (l *Level) inVault(c ds.HexCoord) bool {
 	})
 }
 
-// IsStairs reports whether stairs down the party can get to are on c: those
-// in the open, or those of an opened vault or of the secret room, once found.
-func (l *Level) IsStairs(c ds.HexCoord) bool {
-	if s, ok := l.Hideout.Stairs(); ok && c == s {
-		return true
+// Stairs returns the stairs down the party can get to: those in the open, and
+// those of the vaults opened and of the secret room, once found. On the last level
+// there is only the way out: nothing is below it.
+func (l *Level) Stairs() []ds.HexCoord {
+	stairs := []ds.HexCoord{l.Exit}
+	if l.IsLast() {
+		return stairs
+	}
+	for _, v := range l.Vaults {
+		if v.Open {
+			stairs = append(stairs, v.Stairs)
+		}
+	}
+	if c, ok := l.Hideout.Stairs(); ok {
+		stairs = append(stairs, c)
 	}
 
-	return c == l.Exit || slices.ContainsFunc(l.Vaults, func(v Vault) bool { return v.Open && v.Stairs == c })
+	return stairs
 }
+
+// IsStairs reports whether stairs down the party can get to are on c.
+func (l *Level) IsStairs(c ds.HexCoord) bool { return slices.Contains(l.Stairs(), c) }
 
 // digVaults puts vaultCount locked rooms in the solid rock of a cols×rows
 // level, and digs a passage to the door of each. It reports false if there

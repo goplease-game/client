@@ -156,6 +156,7 @@ func (s *Screen) takeAlong() {
 	h := s.strangers[0]
 	s.strangers = s.strangers[1:]
 	s.heroes = append(s.heroes, h)
+	s.tell(h, fateJoined)
 	s.joined(h)
 }
 
@@ -174,6 +175,8 @@ func (s *Screen) swap(i int) {
 	s.strangers[0] = stays
 	s.heroes = append(slices.Delete(s.heroes, i, i+1), h)
 	delete(s.reasons, stays.Name)
+	s.tell(stays, fateStayed)
+	s.tell(h, fateJoined)
 
 	s.joined(h)
 	s.addLoot(ui.PortraitImage(stays.Portrait, lootIcon), stays.Name+" stays here", nil)

@@ -68,12 +68,13 @@ func TestSecretsAreBoughtForTheLevel(t *testing.T) {
 	if r.Buy(SecretLand) || r.Knows(SecretLand) {
 		t.Fatal("a secret sold for nothing")
 	}
-	r.AddCoins(SecretPrice + 10)
+	price := r.SecretPrice(SecretLand)
+	r.AddCoins(price + 10)
 	if !r.Buy(SecretLand) || !r.Knows(SecretLand) || r.Knows(SecretFoes) || r.Coins() != 10 {
 		t.Fatalf("the secret is not bought, %d coins are left", r.Coins())
 	}
-	r.AddCoins(SecretPrice)
-	if r.Buy(SecretLand) || r.Coins() != SecretPrice+10 {
+	r.AddCoins(price)
+	if r.Buy(SecretLand) || r.Coins() != price+10 {
 		t.Fatal("the same secret is sold twice")
 	}
 	r.enter(2)
@@ -162,5 +163,56 @@ func TestJumpToTheStairsOfAClearedLevel(t *testing.T) {
 	}
 	if e := r.Update(1); e != EventNone || r.Depth() != 1 {
 		t.Errorf("event %v, level %d: the party went down by itself", e, r.Depth())
+	}
+}
+
+// Where the secret room is can be asked for only on a level cleared, with all the
+// other secrets bought and such a room there, and for many coins.
+func TestWhispererHoldsTheSecretRoomBack(t *testing.T) {
+	r := withHideout(t, 1, 2, SignCrack, contents{chests: true})
+	hideout := r.SecretPrice(SecretHideout)
+	r.AddCoins(3*r.SecretPrice(SecretLand) + hideout)
+	for _, s := range []Secret{SecretLand, SecretFoes, SecretChests} {
+		if r.HoldsBack() || r.Buy(SecretHideout) {
+			t.Fatal("the secret room is told of before the other secrets")
+		}
+		r.Buy(s)
+	}
+	if r.Coins() != hideout || !r.HoldsBack() {
+		t.Fatalf("with %d coins left the party has no doubts", r.Coins())
+	}
+
+	r.packs = []Pack{{Enemies: []Enemy{{}}}}
+	if r.HoldsBack() {
+		t.Fatal("the party has doubts on a level not cleared")
+	}
+	r.packs = nil
+	r.coins--
+	if r.Buy(SecretHideout) || r.ToldHideout() != nil {
+		t.Fatal("the secret is sold for less")
+	}
+	r.coins++
+	if !r.Buy(SecretHideout) || r.Coins() != 0 || !r.HasMap() || len(r.ToldHideout()) == 0 || r.HoldsBack() {
+		t.Fatalf("sold, it is told of %v, with a map: %v", r.ToldHideout(), r.HasMap())
+	}
+	r.openHideout()
+	if r.ToldHideout() != nil {
+		t.Fatal("the room found is still told of")
+	}
+
+	r = withHideout(t, 1, 2, SignCrack, contents{chests: true})
+	r.Level.Hideout = nil
+	r.secrets = map[Secret]bool{SecretLand: true, SecretFoes: true, SecretChests: true}
+	if r.HoldsBack() {
+		t.Fatal("the party has doubts with no secret room there")
+	}
+}
+
+func TestSecretsCostMoreDeeperDown(t *testing.T) {
+	for depth, want := range map[int][2]int{1: {20, 50}, 7: {80, 200}, 10: {110, 275}} {
+		r := &Run{Level: &Level{Depth: depth}}
+		if got := [2]int{r.SecretPrice(SecretFoes), r.SecretPrice(SecretHideout)}; got != want {
+			t.Errorf("on level %d secrets cost %v, want %v", depth, got, want)
+		}
 	}
 }

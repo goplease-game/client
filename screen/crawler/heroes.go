@@ -61,7 +61,11 @@ func (s *Screen) updateCards() {
 		return
 	}
 	s.cardsShown, s.toolsShown = cards, tools
-	s.fillCards(s.cardsBox, -1, s.openGear)
+	s.fillCards(s.cardsBox, -1, func(hero int) {
+		if !s.drag.moved {
+			s.openGear(hero)
+		}
+	})
 	if len(tools) > 0 {
 		s.cardsBox.AddChild(s.toolsRow(tools))
 	}

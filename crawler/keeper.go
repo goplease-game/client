@@ -36,7 +36,7 @@ var keeperEvents = [keeperCount]Event{
 
 const (
 	// merchantGoods is how many things found in the dungeon the merchant has,
-	// besides a healing potion.
+	// besides alwaysSold.
 	merchantGoods = 5
 	// What a thing is worth is baseWorth, and more for each HP and ATK it
 	// adds and each skill it gives. The merchant buys at a sellShare-th of it.
@@ -72,6 +72,9 @@ const (
 	diceStream = 0xD1CE
 )
 
+// alwaysSold are the things every merchant has one of, besides those that differ.
+var alwaysSold = []ItemID{ItemHealingPotion, ItemKey}
+
 // Ware is a thing the merchant sells.
 type Ware struct {
 	ID    ItemID
@@ -95,9 +98,9 @@ type KeeperPost struct {
 }
 
 // Keepers returns the keepers the party can get to: those of the vaults it has
-// opened and of the secret room, once found.
+// opened, of the secret room, once found, and of a place to rest.
 func (r *Run) Keepers() []KeeperPost {
-	var posts []KeeperPost
+	posts := slices.Clone(r.Level.Posts)
 	for _, v := range r.Level.Vaults {
 		if v.Open {
 			posts = append(posts, KeeperPost{v.Keeper, v.center})
@@ -142,7 +145,7 @@ func (r *Run) BuyWare(n int) bool {
 	if n < 0 || n >= len(r.goods) || r.coins < r.goods[n].Price {
 		return false
 	}
-	r.coins -= r.goods[n].Price
+	r.pay(r.goods[n].Price)
 	r.bag = append(r.bag, r.goods[n].ID)
 	r.goods = slices.Delete(r.goods, n, n+1)
 
@@ -158,6 +161,7 @@ func (r *Run) SellThing(n int) bool {
 	w := Ware{ID: r.bag[n], Price: SellPrice(r.bag[n])}
 	r.bag = slices.Delete(r.bag, n, n+1)
 	r.coins += w.Price
+	r.tally.CoinsEarned += w.Price
 	r.goods = append(r.goods, w)
 
 	return true
@@ -231,7 +235,7 @@ func (r *Run) ImproveWorn(i int, s Slot) bool {
 		return false
 	}
 	defer r.rewear(i, r.maxHP(i))
-	r.coins -= cost
+	r.pay(cost)
 	r.smithed++
 	r.gear[i].slots[s] = better
 
@@ -247,7 +251,7 @@ func (r *Run) ImproveInBag(n int) bool {
 	if !ok || r.coins < cost || r.ImprovementsLeft() <= 0 {
 		return false
 	}
-	r.coins -= cost
+	r.pay(cost)
 	r.smithed++
 	r.bag[n] = better
 
@@ -298,11 +302,17 @@ func (r *Run) keeperAt(c ds.HexCoord) (k Keeper, ok bool) {
 
 // stockGoods gives the merchant new goods, made for this level.
 func (r *Run) stockGoods() {
-	rng := rand.New(rand.NewPCG(uint64(r.Seed), uint64(r.Level.Depth)<<32|goodsStream)) //nolint:gosec // a game's loot, not a secret
-	r.goods = make([]Ware, 0, merchantGoods+1)
+	rng := rand.New(rand.NewPCG(uint64(r.Seed), r.Level.stream(goodsStream))) //nolint:gosec // a game's loot, not a secret
+	r.goods = make([]Ware, 0, merchantGoods+len(alwaysSold))
 	for range merchantGoods {
 		id := rollLoot(rng, r.Level.Depth, r.size == 1)
 		r.goods = append(r.goods, Ware{id, Worth(id)})
 	}
-	r.goods = append(r.goods, Ware{ItemHealingPotion, Worth(ItemHealingPotion)})
+	for _, id := range alwaysSold {
+		price := Worth(id)
+		if id == ItemKey {
+			price *= r.Level.Depth // what is behind the doors gets better, too
+		}
+		r.goods = append(r.goods, Ware{id, price})
+	}
 }

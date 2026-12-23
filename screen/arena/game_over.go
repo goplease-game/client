@@ -129,6 +129,8 @@ func (s *Screen) showGameOverOverlay(win bool, explain string, stats *server.Sta
 	switch {
 	case s.endless != nil:
 		panel.AddContent(s.endlessResults())
+	case !win && s.DefeatResults != nil:
+		panel.AddContent(s.DefeatResults())
 	case s.snapshot.EndScreen != nil:
 		panel.AddContent(s.scenarioResults(win, stats, localPlayerID))
 	case stats != nil:

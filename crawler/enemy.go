@@ -26,9 +26,10 @@ const (
 	aggroStep = 3
 	// A foe is tougher the deeper it is met: each level below the first it is met
 	// on, Foe.From, adds foeHPGrowth percent of its HP, and every foeATKStep of
-	// them 1 to its ATK.
-	foeHPGrowth = 20
-	foeATKStep  = 4
+	// them foeATKGrowth to its ATK, evenly.
+	foeHPGrowth  = 20
+	foeATKGrowth = 2
+	foeATKStep   = 3
 	// enemyStream picks the random numbers enemies are placed with, apart
 	// from the level's own: adding foes does not change the levels.
 	enemyStream = 0xE7E7
@@ -72,13 +73,13 @@ var Foes = []Foe{
 	{FoeGoblin, "Goblin", "Small, quick, and never alone.", "goblin-head", 5, 1, 4, false, 1},
 	{FoeBandit, "Bandit", "Came down for the treasure, stayed for yours.", "bandit", 8, 1, 3, false, 1},
 	{FoeKenku, "Kenku", "Mimics the voices of those it ate.", "kenku-head", 5, 1, 3, true, 2},
-	{FoeOrc, "Orc", "Hits hard, thinks later.", "orc-head", 10, 2, 3, false, 3},
-	{FoeReptile, "Horned Lizard", "Its scales turn a careless blade.", "horned-reptile", 14, 1, 2, false, 4},
-	{FoeTriton, "Triton", "Crawled up from the flooded halls.", "triton-head", 8, 2, 3, true, 5},
-	{FoeOgre, "Ogre", "Big enough to block a corridor.", "ogre", 18, 3, 2, false, 6},
-	{FoeGolem, "Golem", "Stone that walks, and does not tire.", "golem-head", 22, 2, 2, false, 7},
-	{FoeVampire, "Vampire", "Old, patient, and thirsty.", "vampire-dracula", 12, 3, 4, false, 8},
-	{FoeLich, "Lich", "A king once. Now only the crown is left.", "crowned-skull", 14, 3, 2, true, 9},
+	{FoeOrc, "Orc", "Hits hard, thinks later.", "orc-head", 10, 3, 3, false, 3},
+	{FoeReptile, "Horned Lizard", "Its scales turn a careless blade.", "horned-reptile", 14, 2, 2, false, 4},
+	{FoeTriton, "Triton", "Crawled up from the flooded halls.", "triton-head", 8, 3, 3, true, 5},
+	{FoeOgre, "Ogre", "Big enough to block a corridor.", "ogre", 18, 6, 2, false, 6},
+	{FoeGolem, "Golem", "Stone that walks, and does not tire.", "golem-head", 22, 5, 2, false, 7},
+	{FoeVampire, "Vampire", "Old, patient, and thirsty.", "vampire-dracula", 12, 7, 4, false, 8},
+	{FoeLich, "Lich", "A king once. Now only the crown is left.", "crowned-skull", 14, 7, 2, true, 9},
 }
 
 // FoeByID returns the foe called id; ok is false if there is none.
@@ -194,7 +195,7 @@ func foeFor(rng *rand.Rand, depth int) FoeID {
 func (f *Foe) StatsOn(depth int) (hp, atk int) {
 	below := max(0, depth-f.From)
 
-	return f.HP + (f.HP*foeHPGrowth*below+50)/100, f.ATK + below/foeATKStep //nolint:mnd // rounded
+	return f.HP + (f.HP*foeHPGrowth*below+50)/100, f.ATK + below*foeATKGrowth/foeATKStep //nolint:mnd // rounded
 }
 
 // Unit returns the foe, met on level depth, as a unit of the arena in slot.

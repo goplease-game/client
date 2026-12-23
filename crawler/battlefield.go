@@ -171,6 +171,7 @@ func (r *Run) Escape(heroes []HeroOutcome, foes [][]FoeOutcome) (fallen []int) {
 	if !r.fighting {
 		return nil
 	}
+	r.tally.Escapes++
 
 	return r.settle(heroes, foes)
 }
@@ -178,6 +179,7 @@ func (r *Run) Escape(heroes []HeroOutcome, foes [][]FoeOutcome) (fallen []int) {
 // settle has the party go on from a battle, the foes in it being as foes
 // says, by pack; those it does not hold are beaten.
 func (r *Run) settle(heroes []HeroOutcome, foes [][]FoeOutcome) (fallen []int) {
+	r.countBattle(heroes)
 	var beaten, left []Pack
 	for i, p := range r.packs {
 		if !r.InBattle(i) {
@@ -188,6 +190,7 @@ func (r *Run) settle(heroes []HeroOutcome, foes [][]FoeOutcome) (fallen []int) {
 		if i < len(foes) {
 			out = foes[i]
 		}
+		r.countSlain(p, out)
 		if rest := p.survivors(out); len(rest.Enemies) > 0 {
 			left = append(left, rest)
 		} else {

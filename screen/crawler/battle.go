@@ -101,32 +101,33 @@ func (s *Screen) fight() {
 // heroes says, by hero, and returns this screen to go on with. Those who
 // fell are not in the party any more. untold are the skills each hero has got
 // better at and the player was not told of in the battle, by hero.
-func (s *Screen) EndBattle(heroes []dungeon.HeroOutcome, untold [][]dungeon.SkillID) game.Screen {
+func (s *Screen) EndBattle(heroes []dungeon.HeroOutcome, untold [][]Better) game.Screen {
 	return s.goOn(s.run.EndBattle(true, heroes), untold)
 }
 
 // Escape brings the party back from a battle it got away from, as EndBattle
 // does; foes are as Run.Escape takes them.
-func (s *Screen) Escape(heroes []dungeon.HeroOutcome, foes [][]dungeon.FoeOutcome, untold [][]dungeon.SkillID) game.Screen {
+func (s *Screen) Escape(heroes []dungeon.HeroOutcome, foes [][]dungeon.FoeOutcome, untold [][]Better) game.Screen {
 	s.addLoot(asset.Image("walk.png", lootIcon), "You got away", nil)
 
 	return s.goOn(s.run.Escape(heroes, foes), untold)
 }
 
 // goOn has the party go on after a battle, in which the heroes fallen fell.
-func (s *Screen) goOn(fallen []int, untold [][]dungeon.SkillID) game.Screen {
+func (s *Screen) goOn(fallen []int, untold [][]Better) game.Screen {
 	s.next = nil
 	s.field = dungeon.Battlefield{}
-	for i, skills := range untold {
+	for i, better := range untold {
 		if slices.Contains(fallen, i) {
 			continue
 		}
-		for _, id := range skills {
-			s.TellBetter(id)
+		for _, b := range better {
+			s.TellBetter(i, b)
 		}
 	}
 	for _, i := range slices.Backward(fallen) {
 		h := s.heroes[i]
+		s.tell(h, fateFell)
 		s.heroes = slices.Delete(s.heroes, i, i+1)
 		s.addLoot(ui.PortraitImage(h.Portrait, lootIcon), h.Name+" is lost forever", nil)
 	}
@@ -187,13 +188,6 @@ func (s *Screen) DrawBattle(screen *ebiten.Image, x, y float64) {
 // JoinBattle has pack n of Battle.Packs in the battle: it is the arena's to
 // draw now.
 func (s *Screen) JoinBattle(n int) { s.run.JoinBattle(n) }
-
-// TellBetter tells the player that a hero has got better at skill id.
-func (s *Screen) TellBetter(id dungeon.SkillID) {
-	if sk := dungeon.SkillByID(id); sk != nil {
-		s.addLoot(asset.Image(sk.Icon, lootIcon), sk.Name+" gets better", nil)
-	}
-}
 
 // DrawNotes draws what the player is being told over the arena, as
 // outside of battles.

@@ -37,6 +37,10 @@ type Level struct {
 	Vaults []Vault
 	// Hideout is the secret room; nil if there is none. A Run puts it there.
 	Hideout *Hideout
+	// Rest is whether it is no level but the place to rest after level Depth, see
+	// newRest; Posts are those to talk to there.
+	Rest  bool
+	Posts []KeeperPost
 
 	Start ds.HexCoord
 	Exit  ds.HexCoord

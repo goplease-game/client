@@ -31,7 +31,7 @@ func TestSecretsShowUnderTheMiniMap(t *testing.T) {
 	s.run.Level.Exit = s.run.Hero(0)
 	s.camX += 5000
 
-	s.run.AddCoins(3 * dungeon.SecretPrice)
+	s.run.AddCoins(3 * s.run.SecretPrice(dungeon.SecretLand))
 	for n, o := range offers {
 		if !s.run.Buy(o.secret) || len(s.knownSecrets()) != n+1 {
 			t.Fatalf("%q is not told", o.ask)
@@ -52,7 +52,7 @@ func TestSecretsShowUnderTheMiniMap(t *testing.T) {
 // all the level is cleared, known by the secrets or not.
 func TestSecretsAreTickedOff(t *testing.T) {
 	s := NewScreen([]Hero{{Unit: party.Unit{Name: "Bas", HP: 20}, Weapon: dungeon.ItemGladius}}, nil, func() int64 { return 1 })
-	s.run.AddCoins(3 * dungeon.SecretPrice)
+	s.run.AddCoins(3 * s.run.SecretPrice(dungeon.SecretLand))
 	s.run.Buy(dungeon.SecretLand)
 	s.run.Buy(dungeon.SecretChests)
 	for i := range s.run.Chests() {
@@ -66,7 +66,7 @@ func TestSecretsAreTickedOff(t *testing.T) {
 	for _, known := range [2]bool{true, false} {
 		s.start()
 		if known {
-			s.run.AddCoins(dungeon.SecretPrice)
+			s.run.AddCoins(s.run.SecretPrice(dungeon.SecretLand))
 			s.run.Buy(dungeon.SecretLand)
 		}
 		clearOfFoes(s.run)
@@ -115,7 +115,7 @@ func TestStairsButtonMovesDuringTheTalk(t *testing.T) {
 	before := s.stairsBtn.GetWidget().Rect.Min.Y
 
 	s.whisper()
-	s.run.AddCoins(dungeon.SecretPrice)
+	s.run.AddCoins(s.run.SecretPrice(dungeon.SecretLand))
 	if !s.run.Buy(dungeon.SecretLand) {
 		t.Fatal("the secret is not sold")
 	}

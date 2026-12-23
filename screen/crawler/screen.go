@@ -57,6 +57,7 @@ type Hero struct {
 type Screen struct {
 	run    *dungeon.Run
 	heroes []Hero // who the heroes are, by hero
+	turns  []turn // what became of them on the way, see tell
 	party  []Hero // those who set out
 	others []Hero // those who may be met on the way
 	// strangers are those of others not met yet, the next to meet first.
@@ -109,6 +110,7 @@ type Screen struct {
 	cardsBox   *widget.Container
 	cardsShown []heroCardState
 	toolsShown []dungeon.ItemID
+	drag       cardDrag // the card the player holds
 	// stairsBtn, under the mini-map, sends the party back to the stairs down;
 	// it shows while they are found and off the screen.
 	stairsBtn *widget.Button
@@ -214,6 +216,7 @@ func (s *Screen) Update(_ *game.Game) (game.Screen, error) {
 		return s.nextOr(), nil
 	}
 
+	s.handleDrag()
 	s.handleMouse()
 	event := s.run.Update(dt)
 	s.showFound()
@@ -248,7 +251,7 @@ func (s *Screen) Update(_ *game.Game) (game.Screen, error) {
 		s.enterLevel()
 	case dungeon.EventWon:
 		sfx.Play("new_round.ogg")
-		s.showVictory()
+		s.showReport("Victory!")
 	case dungeon.EventNone:
 	}
 
@@ -269,6 +272,7 @@ func (s *Screen) Draw(screen *ebiten.Image) {
 	}
 	s.drawSecrets(screen)
 	s.hud.Draw(screen)
+	s.drawDrag(screen)
 
 	if s.menu != nil {
 		w, h := screen.Bounds().Dx(), screen.Bounds().Dy()
@@ -302,6 +306,7 @@ func (s *Screen) follow(dt float64) {
 // start begins a new adventure on the first level.
 func (s *Screen) start() {
 	s.heroes = slices.Clone(s.party)
+	s.turns = nil
 	s.run = dungeon.NewRun(s.seed(), len(s.heroes))
 	s.strangers = slices.Clone(s.others)
 	rng := rand.New(rand.NewPCG(uint64(s.run.Seed), 0)) //nolint:gosec // who is met in a game, not a secret
@@ -315,6 +320,7 @@ func (s *Screen) start() {
 		s.run.Give(i, dungeon.ItemHealingPotion)
 		s.run.SetStats(i, h.HP, h.ATK, h.MP)
 	}
+	s.drag = cardDrag{}
 	s.pending = nil
 	s.field = dungeon.Battlefield{}
 	s.menu = nil
@@ -360,7 +366,7 @@ func (s *Screen) nextOr() game.Screen {
 func (s *Screen) handleMouse() {
 	mx, my := ebiten.CursorPosition()
 	cell := s.cellAt(float64(mx), float64(my))
-	s.hoverOK = !s.overHUD(mx, my)
+	s.hoverOK = !s.overHUD(mx, my) && !s.drag.held
 
 	if party := s.partyCells(); cell != s.hover || !slices.Equal(party, s.pathFrom) || s.run.Walking() {
 		s.hover = cell
@@ -522,12 +528,15 @@ func (s *Screen) pause() {
 	s.paused = true
 	s.run.Stop()
 
+	at := fmt.Sprintf("Level %d of %d", s.run.Depth(), dungeon.MaxDepth)
+	if s.run.Level.Rest {
+		at = s.placeName()
+	}
 	panel := ui.NewPanel("Paused")
-	panel.AddContent(panelText(fmt.Sprintf(
-		"Level %d of %d. Leaving the dungeon ends the adventure.", s.run.Depth(), dungeon.MaxDepth)))
+	panel.AddContent(panelText(at + ". Leaving the dungeon ends the adventure."))
 	panel.AddControl(
 		ui.SecondaryButton("Leave", 16, func(_ *widget.ButtonClickedEventArgs) { //nolint:mnd
-			s.leave()
+			s.showReport("The adventure is over")
 		}),
 		ui.PrimaryButton("Resume", 16, func(_ *widget.ButtonClickedEventArgs) { //nolint:mnd
 			s.resume()
@@ -542,22 +551,6 @@ func (s *Screen) resume() {
 	s.menu = nil
 	s.gear = nil
 	s.dice = nil
-}
-
-// showVictory opens the window that says the hero got out.
-func (s *Screen) showVictory() {
-	panel := ui.NewPanel("Victory!")
-	panel.AddContent(panelText(fmt.Sprintf(
-		"You found the way through all %d levels of the dungeon.", dungeon.MaxDepth)))
-	panel.AddControl(
-		ui.SecondaryButton("Main menu", 16, func(_ *widget.ButtonClickedEventArgs) { //nolint:mnd
-			s.leave()
-		}),
-		ui.PrimaryButton("New adventure", 16, func(_ *widget.ButtonClickedEventArgs) { //nolint:mnd
-			s.start()
-		}),
-	)
-	s.menu = &ebitenui.UI{Container: panel.Build()}
 }
 
 // portrait returns hero i's portrait.
