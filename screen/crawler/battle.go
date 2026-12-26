@@ -1,85 +1,33 @@
 package crawler
 
 import (
-	"cmp"
+	"image"
 	"math"
 	"slices"
 
 	game "github.com/goplease-game/client"
+	"github.com/goplease-game/client/adventure"
 	"github.com/goplease-game/client/asset"
 	dungeon "github.com/goplease-game/client/crawler"
 	"github.com/goplease-game/client/ds"
 	"github.com/goplease-game/client/screen/arena"
 	"github.com/goplease-game/client/ui"
-	"github.com/goplease-game/game-server/ability"
 	"github.com/goplease-game/game-server/party"
 	"github.com/hajimehoshi/ebiten/v2"
 )
 
 // Battle is the fight the party is in, for the arena to play.
-type Battle struct {
-	Field dungeon.Battlefield
-	// Heroes are the heroes as units of the arena, by hero: as tough as
-	// they are, fighting with what they wear. HP is how many each has left;
-	// a fallen hero, 0, does not fight.
-	Heroes []party.Unit
-	HP     []int
-	// Abilities are what each hero can do, their basic attack first, by hero.
-	Abilities [][]ability.ID
-	// Practice is where each hero learns from what they do in it, by hero.
-	Practice []*dungeon.Practice
-	// Items are the consumables the heroes wear, by hero; nil if none.
-	Items []*dungeon.Item
-	// Supply is where the heroes get another when they have used theirs up.
-	Supply *dungeon.Supply
-	// Packs are all the foes on the level as units of the arena, by pack and foe
-	// of Field.Packs, each in a slot of its own.
-	Packs [][]party.Unit
-	// Lookout tells who sees whom as the battle goes on.
-	Lookout *dungeon.Lookout
-}
+type Battle = adventure.Battle
 
 // battle returns the battle the party is in; ok is false while it is in
 // none.
 func (s *Screen) battle() (b Battle, ok bool) {
-	b.Field, ok = s.run.Battlefield()
-	if !ok {
-		return Battle{}, false
+	units := make([]party.Unit, 0, len(s.heroes))
+	for _, h := range s.heroes {
+		units = append(units, h.Unit)
 	}
-	for i := range s.run.Heroes() {
-		u, abilities := s.heroUnit(i)
-		b.Heroes = append(b.Heroes, u)
-		b.Abilities = append(b.Abilities, abilities)
-		b.Practice = append(b.Practice, s.run.Practice(i))
-		b.HP = append(b.HP, s.run.Stats(i).HP)
-		b.Items = append(b.Items, dungeon.ItemByID(s.run.Gear(i).In(dungeon.SlotConsumable)))
-	}
-	slot := 0
-	b.Packs = make([][]party.Unit, len(b.Field.Packs))
-	for n, p := range b.Field.Packs {
-		for _, e := range p.Enemies {
-			f, _ := dungeon.FoeByID(e.Foe)
-			slot++
-			b.Packs[n] = append(b.Packs[n], f.Unit(slot, cmp.Or(e.Depth, s.run.Depth())))
-		}
-	}
-	b.Lookout = s.run.Lookout()
-	b.Supply = s.run.Supply()
 
-	return b, true
-}
-
-// heroUnit returns hero i as a unit of the arena, fighting with what they
-// wear, and what their gear lets them do, the basic attack first.
-func (s *Screen) heroUnit(i int) (u party.Unit, abilities []ability.ID) {
-	u = s.heroes[i].Unit
-	st := s.run.Stats(i)
-	u.Slot = i + 1
-	u.HP, u.ATK, u.MP = st.MaxHP, st.ATK, st.MP
-	u.AttackType, u.AttackStyle, _ = s.run.Gear(i).Fighting()
-	u.Abilities = nil
-
-	return u, s.run.Abilities(i)
+	return adventure.NewBattle(s.run, units)
 }
 
 // fight begins the battle with the pack the party faces: the camera moves
@@ -89,6 +37,7 @@ func (s *Screen) fight() {
 	if !ok || s.OnBattle == nil {
 		return
 	}
+	s.save() // closed in the middle of it, the game goes on from here
 	s.pending = &b
 	s.field = b.Field
 	s.fought = make([]bool, len(b.HP))
@@ -97,20 +46,16 @@ func (s *Screen) fight() {
 	}
 }
 
-// EndBattle brings the party back from a battle it won, each hero as
-// heroes says, by hero, and returns this screen to go on with. Those who
+// EndBattle brings the party back from the battle over, won or got away from, as o says,
+// and returns this screen to go on with. Those who
 // fell are not in the party any more. untold are the skills each hero has got
 // better at and the player was not told of in the battle, by hero.
-func (s *Screen) EndBattle(heroes []dungeon.HeroOutcome, untold [][]Better) game.Screen {
-	return s.goOn(s.run.EndBattle(true, heroes), untold)
-}
+func (s *Screen) EndBattle(o *dungeon.Outcome, untold [][]Better) game.Screen {
+	if o.End == dungeon.Escaped {
+		s.addLoot(asset.Image("walk.png", lootIcon), "You got away", nil)
+	}
 
-// Escape brings the party back from a battle it got away from, as EndBattle
-// does; foes are as Run.Escape takes them.
-func (s *Screen) Escape(heroes []dungeon.HeroOutcome, foes [][]dungeon.FoeOutcome, untold [][]Better) game.Screen {
-	s.addLoot(asset.Image("walk.png", lootIcon), "You got away", nil)
-
-	return s.goOn(s.run.Escape(heroes, foes), untold)
+	return s.goOn(s.run.Settle(o), untold)
 }
 
 // goOn has the party go on after a battle, in which the heroes fallen fell.
@@ -136,6 +81,7 @@ func (s *Screen) goOn(fallen []int, untold [][]Better) game.Screen {
 		return s.NewAdventure()
 	}
 	s.hoverPath = nil
+	s.save()
 
 	return s
 }
@@ -177,7 +123,7 @@ func (s *Screen) DrawBattle(screen *ebiten.Image, x, y float64) {
 	dt := 1 / float64(ebiten.TPS())
 	s.updateLoot(dt)
 	s.motes.Update()
-	s.reveal.update(s.run, dt)
+	s.updateFog(dt)
 	s.underArena = true
 	s.bg.Draw(screen)
 	s.drawLevel(screen)
@@ -190,8 +136,10 @@ func (s *Screen) DrawBattle(screen *ebiten.Image, x, y float64) {
 func (s *Screen) JoinBattle(n int) { s.run.JoinBattle(n) }
 
 // DrawNotes draws what the player is being told over the arena, as
-// outside of battles.
-func (s *Screen) DrawNotes(screen *ebiten.Image) { s.drawLoot(screen) }
+// outside of battles, in the bottom left corner of board, where the arena has its board.
+func (s *Screen) DrawNotes(screen *ebiten.Image, board image.Rectangle) {
+	s.drawLoot(screen, board.Inset(lootInset))
+}
 
 // MoveInBattle has the heroes stand as the arena shows them, by hero, so
 // the light and the fog go with them; see dungeon.Run.MoveInBattle.

@@ -9,9 +9,9 @@ import (
 
 const (
 	// A stranger is met on level firstMeeting, and on every meetingStep-th
-	// one after it: 2, 6, 10.
+	// one after it: 2, 5, 8.
 	firstMeeting = 2
-	meetingStep  = 4
+	meetingStep  = 3
 	// strangerStream picks the random numbers strangers are placed and fitted
 	// out with, apart from the level's own.
 	strangerStream = 0x57A6
@@ -57,6 +57,7 @@ func (r *Run) enlist(st Stats) (hero int, ok bool) {
 	r.stats = append(r.stats, st)
 	r.skills = append(r.skills, nil)
 	r.hidden = append(r.hidden, 0)
+	r.order = append(r.order, nil)
 	r.size++
 	r.Strangers--
 	r.hasStranger, r.talking = false, false
@@ -112,6 +113,9 @@ func (r *Run) takenCells() map[ds.HexCoord]bool {
 	}
 	if r.hasStranger {
 		taken[r.stranger] = true
+	}
+	for _, p := range r.Level.Posts {
+		taken[p.Cell] = true
 	}
 
 	return taken

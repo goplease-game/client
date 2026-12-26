@@ -50,6 +50,31 @@ func TestChalkIsUsedFromTheScreen(t *testing.T) {
 	if !s.run.HasMap() || len(s.cardsBox.Children()) != 1 {
 		t.Fatal("the chalk is still there")
 	}
+
+	s.mini.update(s.run, s.partyCells(), s.cells, &s.reveal, 0)
+	m := s.mini.rect(s.w, s.h)
+	if !s.overHUD(m.Min.X+1, m.Min.Y+1) {
+		t.Error("the mini-map is not there")
+	}
+	s.toggleMap()
+	if s.mapShown() || s.overHUD(m.Min.X+1, m.Min.Y+1) {
+		t.Error("the mini-map put away still takes clicks")
+	}
+	// What is under it goes with it.
+	s.run.Level.Exit = s.run.Hero(0)
+	s.camX += 5000
+	if s.stairsOffScreen() {
+		t.Error("the button to the stairs stays without the mini-map")
+	}
+	s.toggleMap()
+	if !s.stairsOffScreen() {
+		t.Error("the button to the stairs does not come back")
+	}
+	s.toggleMap()
+	s.toggleMap()
+	if !s.mapShown() {
+		t.Error("the mini-map does not come back")
+	}
 }
 
 func TestToolsAreChalkThenKeys(t *testing.T) {

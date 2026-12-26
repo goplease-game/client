@@ -20,7 +20,8 @@ const (
 	SkillMagicBolt   SkillID = "magic-bolt"
 )
 
-// Skill is something a hero can do in a fight, given by what they wear.
+// Skill is something a hero can do in a fight, given by what they wear or, for one
+// of Personalities, by who they are.
 type Skill struct {
 	ID          SkillID
 	Name        string
@@ -33,9 +34,6 @@ type Skill struct {
 	// Items are the kinds of items that may come with the skill, see
 	// skillsFor.
 	Items []Kind
-	// NeedsAllies marks a skill that does nothing for a hero alone: it is
-	// not found by one.
-	NeedsAllies bool
 }
 
 // The base weapons' skills are their plain attacks; their pictures are the
@@ -76,15 +74,16 @@ var allSkills = []*Skill{
 	abilitySkill(ability.AdventureHaste, KindBoots),
 	abilitySkill(ability.AdventureShadowStep, KindBoots),
 
-	abilitySkill(ability.AdventureUndyingWill, KindNecklace),
-	abilitySkill(ability.AdventureFrenzy, KindNecklace),
-	abilitySkill(ability.AdventureExecutioner, KindNecklace),
-	abilitySkill(ability.AdventureSteadyAim, KindNecklace),
-	forAllies(abilitySkill(ability.AdventureCoverFire, KindNecklace)),
-	forAllies(abilitySkill(ability.AdventureOpportunity, KindNecklace)),
-	forAllies(abilitySkill(ability.AdventureFocusField, KindNecklace)),
-	forAllies(abilitySkill(ability.AdventureBottomlessVial, KindNecklace)),
-	forAllies(abilitySkill(ability.AdventureBodyguard, KindNecklace)),
+	// These come with no thing: they are Personalities.
+	abilitySkill(ability.AdventureUndyingWill),
+	abilitySkill(ability.AdventureFrenzy),
+	abilitySkill(ability.AdventureExecutioner),
+	abilitySkill(ability.AdventureSteadyAim),
+	abilitySkill(ability.AdventureCoverFire),
+	abilitySkill(ability.AdventureOpportunity),
+	abilitySkill(ability.AdventureFocusField),
+	abilitySkill(ability.AdventureBottomlessVial),
+	abilitySkill(ability.AdventureBodyguard),
 }
 
 // abilitySkill is ability id of the adventure as a skill found on items.
@@ -97,12 +96,6 @@ func abilitySkill(id ability.ID, items ...Kind) *Skill {
 	}
 }
 
-// forAllies marks sk as one that needs allies.
-func forAllies(sk *Skill) *Skill {
-	sk.NeedsAllies = true
-	return sk
-}
-
 // SkillByID returns the skill id names; nil if there is none.
 func SkillByID(id SkillID) *Skill {
 	i := slices.IndexFunc(allSkills, func(sk *Skill) bool { return sk.ID == id })
@@ -113,12 +106,11 @@ func SkillByID(id SkillID) *Skill {
 	return allSkills[i]
 }
 
-// skillsFor returns the skills an item of kind k may come with; for a hero
-// alone, only those that do them some good.
-func skillsFor(k Kind, alone bool) []*Skill {
+// skillsFor returns the skills an item of kind k may come with.
+func skillsFor(k Kind) []*Skill {
 	var out []*Skill
 	for _, sk := range allSkills {
-		if slices.Contains(sk.Items, k) && (!alone || !sk.NeedsAllies) {
+		if slices.Contains(sk.Items, k) {
 			out = append(out, sk)
 		}
 	}

@@ -48,7 +48,7 @@ func TestPartyWalksUpToTheWhisperer(t *testing.T) {
 		t.Fatal("no way to the whisperer")
 	}
 	for range 10000 {
-		switch r.Update(1.0 / 60) { //nolint:mnd
+		switch r.Tick() {
 		case EventWhisper:
 			if grid.Distance(r.Hero(0), c) != 1 && grid.Distance(r.Hero(1), c) != 1 {
 				t.Fatal("the talk begins from afar")
@@ -73,11 +73,17 @@ func TestSecretsAreBoughtForTheLevel(t *testing.T) {
 	if !r.Buy(SecretLand) || !r.Knows(SecretLand) || r.Knows(SecretFoes) || r.Coins() != 10 {
 		t.Fatalf("the secret is not bought, %d coins are left", r.Coins())
 	}
+	if got := r.SecretPrice(SecretFoes); got != price+10 {
+		t.Errorf("the next secret costs %d, want %d", got, price+10)
+	}
 	r.AddCoins(price)
 	if r.Buy(SecretLand) || r.Coins() != price+10 {
 		t.Fatal("the same secret is sold twice")
 	}
 	r.enter(2)
+	if got := r.SecretPrice(SecretFoes); got != 30 {
+		t.Errorf("on the next level a secret costs %d, want 30", got)
+	}
 	if r.Knows(SecretLand) {
 		t.Fatal("the secret of one level tells of the next")
 	}
@@ -161,7 +167,7 @@ func TestJumpToTheStairsOfAClearedLevel(t *testing.T) {
 		}
 		taken[c] = true
 	}
-	if e := r.Update(1); e != EventNone || r.Depth() != 1 {
+	if e := ticks(r, TicksPerSecond); e != EventNone || r.Depth() != 1 {
 		t.Errorf("event %v, level %d: the party went down by itself", e, r.Depth())
 	}
 }
@@ -170,8 +176,8 @@ func TestJumpToTheStairsOfAClearedLevel(t *testing.T) {
 // other secrets bought and such a room there, and for many coins.
 func TestWhispererHoldsTheSecretRoomBack(t *testing.T) {
 	r := withHideout(t, 1, 2, SignCrack, contents{chests: true})
-	hideout := r.SecretPrice(SecretHideout)
-	r.AddCoins(3*r.SecretPrice(SecretLand) + hideout)
+	hideout := r.SecretPrice(SecretHideout) + 3*secretMarkup
+	r.AddCoins(3*r.SecretPrice(SecretLand) + 3*secretMarkup + hideout) // dearer by one and by two
 	for _, s := range []Secret{SecretLand, SecretFoes, SecretChests} {
 		if r.HoldsBack() || r.Buy(SecretHideout) {
 			t.Fatal("the secret room is told of before the other secrets")

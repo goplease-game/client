@@ -16,6 +16,8 @@ const (
 	// skillChance is the chance in a hundred that a thing that need not come
 	// with a skill has one.
 	skillChance = 35
+	// bothChance is the same for a shield to add both HP and ATK.
+	bothChance = 20
 	// atkStep is how many levels down a thing's ATK takes to grow by one.
 	atkStep = 4
 	// weaponStep is the same for a weapon: it is most of a hero's ATK.
@@ -171,16 +173,14 @@ type loot struct {
 	// level is the level of the dungeon it is made for: the deeper, the
 	// stronger.
 	level int
-	// alone is set for a thing made for a hero with no allies.
-	alone bool
 	seed  uint32
 }
 
 // lootID is how the recipe is written out.
-const lootID = "loot:%d:%d:%t:%d"
+const lootID = "loot:%d:%d:%d"
 
 func (l loot) id() ItemID {
-	return ItemID(fmt.Sprintf(lootID, l.kind, l.level, l.alone, l.seed))
+	return ItemID(fmt.Sprintf(lootID, l.kind, l.level, l.seed))
 }
 
 // made holds the things made so far, *Item by ItemID.
@@ -192,7 +192,7 @@ func lootByID(id ItemID) *Item {
 		return it.(*Item) //nolint:forcetypeassert // only Items are stored
 	}
 	var l loot
-	_, err := fmt.Sscanf(string(id), lootID, &l.kind, &l.level, &l.alone, &l.seed)
+	_, err := fmt.Sscanf(string(id), lootID, &l.kind, &l.level, &l.seed)
 	if err != nil || !slices.Contains(lootKinds, l.kind) {
 		return nil
 	}
@@ -202,9 +202,9 @@ func lootByID(id ItemID) *Item {
 	return it
 }
 
-// rollLoot returns a random thing for a party on level depth.
-func rollLoot(rng *rand.Rand, depth int, alone bool) ItemID {
-	return loot{kind: lootKinds[rng.IntN(len(lootKinds))], level: depth, alone: alone, seed: rng.Uint32()}.id()
+// rollLoot returns a random thing for level depth.
+func rollLoot(rng *rand.Rand, depth int) ItemID {
+	return loot{kind: lootKinds[rng.IntN(len(lootKinds))], level: depth, seed: rng.Uint32()}.id()
 }
 
 // make makes the thing: its looks, its stats and its skill.
@@ -225,8 +225,11 @@ func (l loot) make() *Item {
 	it.HP, it.ATK = l.stats(rng)
 
 	always := l.kind == KindShield || l.kind == KindPoison
-	if sks := skillsFor(l.kind, l.alone); len(sks) > 0 && (always || rng.IntN(100) < skillChance) { //nolint:mnd
+	if sks := skillsFor(l.kind); len(sks) > 0 && (always || rng.IntN(100) < skillChance) { //nolint:mnd
 		it.Skills = []SkillID{sks[rng.IntN(len(sks))].ID}
+	}
+	if l.kind == KindShield { // last, so that the shields of adventures saved before keep their skills
+		it.HP, it.ATK = l.shieldStats(rng)
 	}
 
 	return it
@@ -239,10 +242,10 @@ func (l loot) weapon(rng *rand.Rand) *Item {
 	it.ID, it.Level = l.id(), l.level
 	it.Name, it.Tint = t.name+" "+it.Name, t.hex
 	grown := rng.IntN(2) + (l.level-1)/weaponStep //nolint:mnd
-	if it.TwoHanded && !it.Ranged {
-		// Half as strong again as a one-handed one: it leaves no hand for a
-		// second weapon or a shield.
-		grown = grown * 3 / 2 //nolint:mnd
+	if it.TwoHanded {
+		// As much as two one-handed ones: it leaves no hand for a second weapon or a
+		// shield.
+		grown += rng.IntN(2) + (l.level-1)/weaponStep //nolint:mnd
 	}
 	it.ATK += grown
 
@@ -271,8 +274,23 @@ func (l loot) stats(rng *rand.Rand) (hp, atk int) {
 		default:
 			return hp / 2, atk //nolint:mnd
 		}
-	default: // a shield and a bottle give their skill
+	default: // a bottle gives its skill; for a shield see shieldStats
 		return 0, 0
+	}
+}
+
+// shieldStats is stats for a shield: it adds HP or ATK, and bothChance times in a hundred
+// some of both.
+func (l loot) shieldStats(rng *rand.Rand) (hp, atk int) {
+	down := l.level - 1                            // levels below the first
+	hp, atk = 2+rng.IntN(2)+down/2, 1+down/atkStep //nolint:mnd
+	switch n := rng.IntN(100); {                   //nolint:mnd
+	case n < bothChance:
+		return hp / 2, atk //nolint:mnd
+	case n%2 == 0:
+		return hp, 0
+	default:
+		return 0, atk
 	}
 }
 
@@ -288,7 +306,7 @@ type Chest struct {
 // chestsOf returns the chests of level l, whose foes are packs: each in a
 // room of its own, but for the one the party comes in by, at a wall. The
 // same level always has the same chests.
-func chestsOf(l *Level, packs []Pack, alone bool) []Chest {
+func chestsOf(l *Level, packs []Pack) []Chest {
 	rng := rand.New(rand.NewPCG(uint64(l.Seed), uint64(l.Depth)<<32|chestStream)) //nolint:gosec // a game's chests, not a secret
 
 	foes := map[ds.HexCoord]bool{}
@@ -315,19 +333,19 @@ func chestsOf(l *Level, packs []Pack, alone bool) []Chest {
 		if len(spots) == 0 {
 			continue
 		}
-		chests = append(chests, Chest{Cell: spots[rng.IntN(len(spots))], item: rollLoot(rng, l.Depth, alone)})
+		chests = append(chests, Chest{Cell: spots[rng.IntN(len(spots))], item: rollLoot(rng, l.Depth)})
 	}
 
 	return chests
 }
 
 // dropsOf returns what the foes of pack p, beaten on level l, leave.
-func dropsOf(l *Level, p Pack, alone bool) []ItemID {
+func dropsOf(l *Level, p Pack) []ItemID {
 	rng := rand.New(rand.NewPCG(uint64(l.Seed)+uint64(p.Room), uint64(l.Depth)<<32|dropStream)) //nolint:gosec // a game's loot, not a secret
 	var drops []ItemID
 	for range p.size() {
 		if rng.IntN(100) < dropChance { //nolint:mnd
-			drops = append(drops, rollLoot(rng, l.Depth, alone))
+			drops = append(drops, rollLoot(rng, l.Depth))
 		}
 	}
 
@@ -415,7 +433,7 @@ func (r *Run) wearFound(id ItemID) int {
 // the chalk, that every chest and every beaten pack has. source tells them
 // apart on a level.
 func (r *Run) treasure(source uint64) {
-	rng := rand.New(rand.NewPCG(uint64(r.Seed)+source, uint64(r.Level.Depth)<<32|treasureStream)) //nolint:gosec // a game's loot, not a secret
+	rng := rand.New(rand.NewPCG(uint64(r.Seed)+source, r.Level.stream(treasureStream))) //nolint:gosec // a game's loot, not a secret
 	coins := coinsOn(rng, r.Level.Depth)
 	r.coins += coins
 	r.foundCoins += coins

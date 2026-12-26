@@ -1,10 +1,12 @@
 package crawler
 
 import (
+	"math/rand/v2"
 	"slices"
 
 	"github.com/goplease-game/client/ds"
 	"github.com/goplease-game/client/grid"
+	"github.com/goplease-game/game-server/party"
 )
 
 // Battlefield is where the party fights the pack it faces: the whole floor
@@ -24,6 +26,27 @@ type Battlefield struct {
 	// Lookout.Joins.
 	Packs  []Pack
 	Facing int
+	// FoesFirst has a foe take the first turn, not a hero. Seed is what the foes decide by.
+	// Both come of the seed of the adventure: the same battle begins the same.
+	FoesFirst bool
+	Seed      uint64
+	// Allies are those who join the party for this battle, and fight as they like.
+	Allies []Ally
+}
+
+// Ally is one who fights for the party, and where they stand.
+type Ally struct {
+	ID   FoeID // FoeCat, or one of Farm
+	Cell ds.HexCoord
+}
+
+// Unit returns the ally, on level depth, as a unit of the arena in slot.
+func (a *Ally) Unit(slot, depth int) party.Unit {
+	if f, ok := farmFoe(a.ID); ok {
+		return f.Unit(slot, depth)
+	}
+
+	return catUnit(slot, depth)
 }
 
 // HeroOutcome is how a hero came out of a battle: their HP left, 0 if
@@ -98,6 +121,15 @@ func (r *Run) Battlefield() (b Battlefield, ok bool) {
 		if r.stats[i].HP > 0 {
 			b.Heroes[i] = place(b.Heroes[i])
 		}
+	}
+	rng := rand.New(rand.NewPCG(uint64(r.Seed)+uint64(r.tally.Battles), uint64(r.Level.Depth)<<32|battleStream)) //nolint:gosec // a game, not a secret
+	b.FoesFirst, b.Seed = rng.IntN(2) == 0, rng.Uint64()                                                         //nolint:mnd // a toss of a coin
+	first := slices.IndexFunc(r.stats, func(st Stats) bool { return st.HP > 0 })
+	if rng.IntN(100) < r.lore.Joins && len(taken) < len(b.Cells) && first >= 0 { //nolint:mnd // percent
+		b.Allies = append(b.Allies, Ally{FoeCat, place(b.Heroes[first])})
+	}
+	if r.friend != "" && len(taken) < len(b.Cells) {
+		b.Allies = append(b.Allies, Ally{r.friend, place(r.mate.cell)})
 	}
 
 	return b, true
@@ -199,6 +231,7 @@ func (r *Run) settle(heroes []HeroOutcome, foes [][]FoeOutcome) (fallen []int) {
 	}
 	r.packs = left
 	r.fighting, r.facing, r.joined = false, -1, nil
+	r.stride = stride{} // the hunter may have to step aside
 
 	for i, h := range heroes {
 		if i < len(r.gear) {
@@ -220,10 +253,15 @@ func (r *Run) settle(heroes []HeroOutcome, foes [][]FoeOutcome) (fallen []int) {
 		r.lost = true
 		return fallen
 	}
+	r.makeRoom()
+	r.callMate()
 	// The things come last: the potions drunk do not count any more, and what
 	// a hero puts on adds to the HP they came out of the battle with.
 	for _, p := range beaten {
-		r.find(dropsOf(r.Level, p, r.size == 1)...)
+		r.find(dropsOf(r.Level, p)...)
+		if p.Room == thiefPack {
+			r.swearRevenge()
+		}
 		if p.prize != "" {
 			r.find(p.prize)
 		}
@@ -236,11 +274,42 @@ func (r *Run) settle(heroes []HeroOutcome, foes [][]FoeOutcome) (fallen []int) {
 	return fallen
 }
 
+// makeRoom has those to talk to back where they were before the battle: whoever ended it
+// there steps aside, to the nearest cell free.
+func (r *Run) makeRoom() {
+	aside := func(c ds.HexCoord) ds.HexCoord {
+		if !r.SomeoneAt(c) {
+			return c
+		}
+		free := nearest(c, 1, r.Level.IsFloor, func(c ds.HexCoord) bool {
+			return !r.SomeoneAt(c) && !r.enemyAt(c) && !r.Level.IsStairs(c) && !r.buttonAt(c) && !r.closedChestAt(c) &&
+				!slices.ContainsFunc(r.heroes, func(w walker) bool { return w.cell == c })
+		})
+		if len(free) == 0 {
+			return c
+		}
+
+		return free[0]
+	}
+	for i := range r.heroes {
+		r.heroes[i].cell = aside(r.heroes[i].cell)
+	}
+	for _, p := range r.packs {
+		for i := range p.Enemies {
+			p.Enemies[i].Cell = aside(p.Enemies[i].Cell)
+		}
+	}
+}
+
+func (r *Run) closedChestAt(c ds.HexCoord) bool {
+	return slices.ContainsFunc(r.chests, func(ch Chest) bool { return ch.Cell == c && !ch.Open })
+}
+
 // survivors returns the pack as it is after a battle its foes came out of as
 // out says, by foe; those out does not hold fell.
 func (p Pack) survivors(out []FoeOutcome) Pack {
 	rest := p
-	rest.Enemies = nil
+	rest.Enemies, rest.hunting = nil, false
 	for i, e := range p.Enemies {
 		if i >= len(out) || out[i].HP <= 0 {
 			rest.fallen++
@@ -274,12 +343,12 @@ func (r *Run) bury(heroes []HeroOutcome) (fallen []int) {
 }
 
 // field returns the floor the battle is fought on: all of it but the cells
-// of the packs the party does not fight and of those to talk to, in rows, top to
-// bottom.
+// of the packs the party does not fight, in rows, top to bottom. Those to talk to keep
+// out of the way: see makeRoom.
 func (r *Run) field() []ds.HexCoord {
 	cells := make([]ds.HexCoord, 0, len(r.Level.Floor))
 	for c := range r.Level.Floor {
-		if i := r.packAt(c); (i < 0 || i == r.facing) && !r.SomeoneAt(c) {
+		if i := r.packAt(c); i < 0 || i == r.facing {
 			cells = append(cells, c)
 		}
 	}

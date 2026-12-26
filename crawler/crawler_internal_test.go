@@ -245,7 +245,7 @@ func walkToExit(t *testing.T, r *Run) Event {
 		t.Fatalf("depth %d: cannot walk to the exit", r.Depth())
 	}
 	for range 100000 {
-		if ev := r.Update(1.0 / 60); ev != EventNone { //nolint:mnd
+		if ev := r.Tick(); ev != EventNone {
 			return ev
 		}
 	}
@@ -300,7 +300,7 @@ func TestRetargetMidStep(t *testing.T) {
 		r.seen[c] = true
 	}
 	r.WalkTo(r.Level.Exit)
-	r.Update(0.5 / HeroSpeed) // half way to the first cell
+	ticks(r, StepTicks/2) // half way to the first cell
 	next := make([]ds.HexCoord, 0, len(r.heroes))
 	for i := range r.heroes {
 		next = append(next, r.heroes[i].path[0])
@@ -353,7 +353,7 @@ func TestPartyStopsApart(t *testing.T) {
 
 	// Stopped on the way, the heroes still stop apart.
 	for range 7 {
-		r.Update(1.0 / 60) //nolint:mnd
+		r.Tick()
 	}
 	r.Stop()
 	if len(ends(r)) != PartySize {
@@ -376,7 +376,7 @@ func TestPartyPassesStairsBy(t *testing.T) {
 	}
 	r.WalkTo(by)
 	for range 100000 {
-		if ev := r.Update(1.0 / 60); ev != EventNone { //nolint:mnd
+		if ev := r.Tick(); ev != EventNone {
 			t.Fatal("the party took the stairs without being sent there")
 		}
 		if !r.Walking() {
@@ -455,6 +455,18 @@ func TestLargeRoomsHaveRocks(t *testing.T) {
 				}
 			}
 		}
+	}
+	large := 0
+	for n, k := range sizes {
+		if n > hugeCrag {
+			t.Errorf("a rock of %d cells", n)
+		}
+		if n >= minCrag {
+			large += k
+		}
+	}
+	if large == 0 {
+		t.Error("there are no crags")
 	}
 	for n := 1; n <= maxRock; n++ {
 		if sizes[n] == 0 {

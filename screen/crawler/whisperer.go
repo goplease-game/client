@@ -2,8 +2,10 @@ package crawler
 
 import (
 	"fmt"
+	"image"
 	"image/color"
 	"math/rand/v2"
+	"slices"
 	"strconv"
 
 	"github.com/ebitenui/ebitenui"
@@ -30,7 +32,7 @@ const (
 
 	// The secrets known show in a box under the mini-map, as wide as it is,
 	// each on a line of its own.
-	secretsGap  = 6
+	secretsGap  = 14 // the frames of both are in it
 	secretsLine = 24
 	secretsPad  = 6
 	secretsText = 16
@@ -65,25 +67,37 @@ var greetings = []string{
 }
 
 // secretOffer is a secret as the whisperer sells it: what the party asks
-// for, and what it is told, as it is now: done is set once nothing is left to
+// for, one of asks, and what it is told, as it is now: done is set once nothing is left to
 // do about it.
 type secretOffer struct {
 	secret dungeon.Secret
-	ask    string
+	asks   []string
 	told   func(r *dungeon.Run) (str string, done bool)
 }
 
 // offers are the whisperer's secrets, in the order they are offered and
 // shown.
 var offers = []secretOffer{
-	{dungeon.SecretLand, "I want to know about this place", func(r *dungeon.Run) (string, bool) {
+	{dungeon.SecretLand, []string{
+		"Is there more to see down here?",
+		"How far does this place go?",
+		"Any corners left unexplored?",
+	}, func(r *dungeon.Run) (string, bool) {
 		return fmt.Sprintf("Explored: %d%%", r.Explored()), r.Explored() == 100
 	}},
-	{dungeon.SecretFoes, "I want to know about the enemies", func(r *dungeon.Run) (string, bool) {
+	{dungeon.SecretFoes, []string{
+		"Who is still lurking around?",
+		"How much trouble is left?",
+		"Is anyone waiting in the dark?",
+	}, func(r *dungeon.Run) (string, bool) {
 		left, all := r.FoesLeft()
 		return fmt.Sprintf("Enemies left: %d of %d", left, all), left == 0
 	}},
-	{dungeon.SecretChests, "I want to know about the treasures", func(r *dungeon.Run) (string, bool) {
+	{dungeon.SecretChests, []string{
+		"Any chests worth a detour?",
+		"Something shiny, perhaps?",
+		"It smells like treasure in here",
+	}, func(r *dungeon.Run) (string, bool) {
 		left, all := r.ChestsLeft()
 		return fmt.Sprintf("Chests left: %d of %d", left, all), left == 0
 	}},
@@ -114,6 +128,13 @@ func (s *Screen) whisper() {
 	coins := row(gearGap)
 	options := column(gearGap)
 	end := s.newParting(whispererFarewell)
+	if !slices.ContainsFunc(offers, func(o secretOffer) bool { return !s.run.Knows(o.secret) }) {
+		end.show(true) // paid for already
+	}
+	asks := make([]string, len(offers)) // the same until the talk is over
+	for i, o := range offers {
+		asks[i] = s.inPerson(oneOf(o.asks))
+	}
 	// Only those who come back with all the other secrets have doubts.
 	doubt := ""
 	if s.run.HoldsBack() {
@@ -126,6 +147,7 @@ func (s *Screen) whisper() {
 		if s.run.Coins() >= price {
 			buy = func() {
 				if s.run.Buy(secret) {
+					s.mapHidden = false // what is told shows by it
 					playCoins()
 					end.show(true)
 					render()
@@ -138,13 +160,13 @@ func (s *Screen) whisper() {
 		s.showCoins(coins)
 
 		options.RemoveChildren()
-		for _, o := range offers {
+		for i, o := range offers {
 			if s.run.Knows(o.secret) {
 				str, _ := o.told(s.run)
 				options.AddChild(talkOption(nil, str, nil))
 				continue
 			}
-			sell(o.secret, o.ask)
+			sell(o.secret, asks[i])
 		}
 		switch {
 		case s.run.ToldHideout() != nil:
@@ -155,12 +177,12 @@ func (s *Screen) whisper() {
 	}
 	render()
 
-	s.openTalk(whispererName, whispererPortrait, greetings[n], coins, options, end.box)
+	s.openTalk(whispererName, whispererPortrait, greetings[n], end, coins, options)
 }
 
 // openTalk stops the party and opens a talk with name, who says line, content
-// under it.
-func (s *Screen) openTalk(name, portrait, line string, content ...widget.PreferredSizeLocateableWidget) {
+// under it, past a line. In the bar at the bottom is end, unless it is nil.
+func (s *Screen) openTalk(name, portrait, line string, end *parting, content ...widget.PreferredSizeLocateableWidget) {
 	s.paused = true
 	s.hoverPath = nil
 
@@ -169,14 +191,24 @@ func (s *Screen) openTalk(name, portrait, line string, content ...widget.Preferr
 		center(widget.NewGraphic(widget.GraphicOpts.Image(asset.Image(portrait, talkPortrait)))),
 		center(label(line, talkText, gearLabelColor,
 			widget.TextOpts.MaxWidth(talkWidth-talkPortrait-gearGap*2))), //nolint:mnd
-	))
+	), gearLine())
 	panel.AddContent(content...)
+	if end != nil {
+		panel.CenterControls()
+		panel.AddControl(end.box)
+	}
 	s.menu = &ebitenui.UI{Container: panel.Build()}
 }
 
 // showCoins shows in box how many coins the party has.
 func (s *Screen) showCoins(box *widget.Container) {
 	box.RemoveChildren()
+	box.AddChild(center(label("Your gold:", talkText, gearLabelColor)))
+	s.addCoins(box)
+}
+
+// addCoins adds to box the number of coins the party has, after a picture of some.
+func (s *Screen) addCoins(box *widget.Container) {
 	box.AddChild(center(widget.NewGraphic(widget.GraphicOpts.Image(coinsImage(gearCoins)))),
 		center(label(strconv.Itoa(s.run.Coins()), talkText, gearLabelColor)))
 }
@@ -293,23 +325,22 @@ func secretsHeight(n int) int {
 }
 
 // drawSecrets draws what the party knows of the level where the mini-map
-// ends, whether the map shows or not.
+// ends, whether there is a map or not, unless the player has put them away.
 func (s *Screen) drawSecrets(screen *ebiten.Image) {
 	lines := s.knownSecrets()
-	if len(lines) == 0 {
+	if len(lines) == 0 || s.mapHidden {
 		return
 	}
-	var bg, edge, clr, tick color.Color = minimapBg, minimapEdge, textColor, tickColor
+	var bg, clr, tick color.Color = minimapBg, textColor, tickColor
 	if s.run.Cleared() {
-		bg, edge = ui.SubtleGreenColor, ui.DarkenRGB(ui.SubtleGreenColor, 20) //nolint:mnd // as a primary button
+		bg = ui.SubtleGreenColor
 		clr, tick = color.Black, color.Black
 	}
 	r := s.mini.rect(s.w, s.h)
 	x, y := float32(r.Min.X), float32(r.Max.Y+secretsGap)
 	h := float32(secretsHeight(len(lines)) - secretsGap)
 	vector.FillRect(screen, x, y, minimapW, h, bg, false)
-	vector.StrokeRect(screen, x+minimapBorder/2., y+minimapBorder/2., minimapW-minimapBorder, h-minimapBorder,
-		minimapBorder, edge, false)
+	ui.DrawPanelBorder(screen, image.Rect(r.Min.X, int(y), r.Max.X, int(y+h)))
 	face := ui.TextFace(secretsText)
 	for i, l := range lines {
 		left, top := float64(x)+minimapPad, float64(y)+secretsPad+float64(i*secretsLine)

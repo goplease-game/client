@@ -50,14 +50,15 @@ const (
 	sellShare   = 2
 
 	// maxImproved is how many times a thing can be improved. The first time
-	// costs improveCost coins, and each next one as much more.
+	// costs improveCost coins on the first level, and each next one as much more; on
+	// a deeper one it is as many times more as it is deep.
 	maxImproved = 3
 	// smithWork is how many improvements the smith makes on a level, of all
 	// things together.
 	smithWork   = 3
 	improveCost = 50
-	// An improvement adds improveATK to the ATK a thing gives, or improveHP
-	// to its HP if it gives no ATK.
+	// An improvement adds improveATK to the ATK a thing gives, twice as much for a
+	// two-handed weapon, or improveHP to its HP if it gives no ATK.
 	improveATK = 1
 	improveHP  = 2
 
@@ -98,7 +99,8 @@ type KeeperPost struct {
 }
 
 // Keepers returns the keepers the party can get to: those of the vaults it has
-// opened, of the secret room, once found, and of a place to rest.
+// opened, of the secret room, once found, and of a place to rest, but for
+// those who have left, see DismissKeepers.
 func (r *Run) Keepers() []KeeperPost {
 	posts := slices.Clone(r.Level.Posts)
 	for _, v := range r.Level.Vaults {
@@ -113,7 +115,7 @@ func (r *Run) Keepers() []KeeperPost {
 		posts = slices.DeleteFunc(posts, func(p KeeperPost) bool { return p.Keeper == KeeperGambler })
 	}
 
-	return posts
+	return slices.DeleteFunc(posts, func(p KeeperPost) bool { return slices.Contains(r.dismissed, p.Keeper) })
 }
 
 // Worth returns how many coins the merchant sells thing id for.
@@ -142,6 +144,7 @@ func (r *Run) Goods() []Ware { return r.goods }
 // BuyWare buys the merchant's n-th thing, into the bag. It reports false,
 // and changes nothing, if there is none or the party has too few coins.
 func (r *Run) BuyWare(n int) bool {
+	defer r.act(DoBuyWare, n)()
 	if n < 0 || n >= len(r.goods) || r.coins < r.goods[n].Price {
 		return false
 	}
@@ -155,6 +158,7 @@ func (r *Run) BuyWare(n int) bool {
 // SellThing sells the bag's n-th thing to the merchant, who gives it back for
 // the same coins. It reports whether there is one.
 func (r *Run) SellThing(n int) bool {
+	defer r.act(DoSell, n)()
 	if n < 0 || n >= len(r.bag) {
 		return false
 	}
@@ -167,9 +171,10 @@ func (r *Run) SellThing(n int) bool {
 	return true
 }
 
-// Improved returns what the smith makes of thing id, and for how many coins;
+// Improved returns what the smith on this level makes of thing id, and for how many
+// coins: the deeper, the more, as the party gets richer on the way down;
 // ok is false for a thing that cannot be made better, or not any more.
-func Improved(id ItemID) (better ItemID, cost int, ok bool) {
+func (r *Run) Improved(id ItemID) (better ItemID, cost int, ok bool) {
 	it := ItemByID(id)
 	if it == nil || it.Improved >= maxImproved {
 		return "", 0, false
@@ -181,7 +186,7 @@ func Improved(id ItemID) (better ItemID, cost int, ok bool) {
 	}
 	base, n := splitImproved(id)
 
-	return ItemID(fmt.Sprintf("%s+%d", base, n+1)), improveCost * (n + 1), true
+	return ItemID(fmt.Sprintf("%s+%d", base, n+1)), improveCost * (n + 1) * r.Level.Depth, true
 }
 
 // splitImproved parts id into the thing it is and how many times that has
@@ -212,9 +217,12 @@ func improvedByID(id ItemID) *Item {
 	it := *was
 	it.ID, it.Improved = id, n
 	it.Name = fmt.Sprintf("%s +%d", was.Name, n)
-	if it.ATK > 0 {
+	switch {
+	case it.TwoHanded:
+		it.ATK += n * 2 * improveATK //nolint:mnd // it is in place of two things
+	case it.ATK > 0:
 		it.ATK += n * improveATK
-	} else {
+	default:
 		it.HP += n * improveHP
 	}
 	made.Store(id, &it)
@@ -230,7 +238,8 @@ func (r *Run) ImprovementsLeft() int { return smithWork - r.smithed }
 // false, and changes nothing, if it cannot be, the party has too few coins or
 // the smith has done enough on this level.
 func (r *Run) ImproveWorn(i int, s Slot) bool {
-	better, cost, ok := Improved(r.gear[i].In(s))
+	defer r.act(DoImproveWorn, i, int(s))()
+	better, cost, ok := r.Improved(r.gear[i].In(s))
 	if !ok || r.coins < cost || r.ImprovementsLeft() <= 0 {
 		return false
 	}
@@ -244,10 +253,11 @@ func (r *Run) ImproveWorn(i int, s Slot) bool {
 
 // ImproveInBag is ImproveWorn for the bag's n-th thing.
 func (r *Run) ImproveInBag(n int) bool {
+	defer r.act(DoImproveInBag, n)()
 	if n < 0 || n >= len(r.bag) {
 		return false
 	}
-	better, cost, ok := Improved(r.bag[n])
+	better, cost, ok := r.Improved(r.bag[n])
 	if !ok || r.coins < cost || r.ImprovementsLeft() <= 0 {
 		return false
 	}
@@ -270,6 +280,7 @@ func (r *Run) Taught() bool { return r.taught }
 // Teach raises stat st of hero i by one point: party.HPStep HP, 1 ATK or 1
 // MP. It reports whether the teacher could.
 func (r *Run) Teach(i int, st Stat) bool {
+	defer r.act(DoTeach, i, int(st))()
 	if !r.CanTeach(i, st) {
 		return false
 	}
@@ -305,7 +316,7 @@ func (r *Run) stockGoods() {
 	rng := rand.New(rand.NewPCG(uint64(r.Seed), r.Level.stream(goodsStream))) //nolint:gosec // a game's loot, not a secret
 	r.goods = make([]Ware, 0, merchantGoods+len(alwaysSold))
 	for range merchantGoods {
-		id := rollLoot(rng, r.Level.Depth, r.size == 1)
+		id := rollLoot(rng, r.Level.Depth)
 		r.goods = append(r.goods, Ware{id, Worth(id)})
 	}
 	for _, id := range alwaysSold {

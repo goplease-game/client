@@ -83,11 +83,10 @@ type contents struct {
 	chests, foes, keeper, stairs bool
 }
 
-// hideouts are what there may be in a secret room.
+// hideouts are what there may be in a secret room: never foes alone.
 var hideouts = []contents{
 	{weight: 25, chests: true},
-	{weight: 10, foes: true},
-	{weight: 25, chests: true, foes: true},
+	{weight: 35, chests: true, foes: true},
 	{weight: 15, keeper: true},
 	{weight: 10, chests: true, keeper: true},
 	{weight: 5, stairs: true},
@@ -162,16 +161,23 @@ func (l *Level) hideoutIn(rng *rand.Rand, cols, rows, margin int) *Hideout {
 // placed before.
 func (r *Run) placeHideout() {
 	l := r.Level
-	rng := rand.New(rand.NewPCG(uint64(l.Seed), uint64(l.Depth)<<32|hideoutStream)) //nolint:gosec // a game's map, not a secret
-	if rng.IntN(100) >= hideoutChance*(1+r.hideoutMisses) {                         //nolint:mnd
+	rng := rand.New(rand.NewPCG(uint64(l.Seed), l.stream(hideoutStream))) //nolint:gosec // a game's map, not a secret
+	if rng.IntN(100) >= hideoutChance*(1+r.hideoutMisses) {               //nolint:mnd
 		return
 	}
+	r.digSecret(rng)
+}
+
+// digSecret puts a secret room on the level and settles what is in it, if there is a
+// place for one.
+func (r *Run) digSecret(rng *rand.Rand) {
+	l := r.Level
 	h := l.digHideout(rng)
 	if h == nil {
 		return
 	}
-	h.has = contentsOn(rng, l.Depth)
-	h.keeper = r.absentKeeper(rng)
+	h.has = r.contentsOf(rng)
+	h.keeper, _ = r.absentKeeper(rng)
 	h.Sign = Sign(rng.IntN(signCount))
 	if h.Sign == SignButton {
 		var ok bool
@@ -183,13 +189,15 @@ func (r *Run) placeHideout() {
 	l.Hideout = h
 }
 
-// contentsOn picks what is in a secret room on level depth. There are no stairs
-// where they would lead past the last level.
-func contentsOn(rng *rand.Rand, depth int) contents {
+// contentsOf picks what is in a secret room of the level. There are no stairs
+// where they would lead past the last level. At a place to rest there are no foes
+// and no other stairs, and nobody if all who may be there are.
+func (r *Run) contentsOf(rng *rand.Rand) contents {
+	l, someone := r.Level, len(r.absentKeepers()) > 0
 	var may []contents
 	all := 0
 	for _, c := range hideouts {
-		if c.stairs && depth+deepStairs > MaxDepth {
+		if c.stairs && l.Depth+deepStairs > MaxDepth || l.Rest && (c.foes || c.stairs) || c.keeper && !someone {
 			continue
 		}
 		may = append(may, c)
@@ -205,17 +213,32 @@ func contentsOn(rng *rand.Rand, depth int) contents {
 	return may[0]
 }
 
-// absentKeeper picks one of the keepers who are in no vault of the level.
-func (r *Run) absentKeeper(rng *rand.Rand) Keeper {
+// absentKeepers returns the keepers who are not on the level, in the open nor in a
+// vault. The healer is never at a place to rest: the stairs have just healed the
+// party.
+func (r *Run) absentKeepers() []Keeper {
+	l := r.Level
 	var absent []Keeper
 	for k := range Keeper(keeperCount) {
-		if (k != KeeperGambler || !r.noGambler) &&
-			!slices.ContainsFunc(r.Level.Vaults, func(v Vault) bool { return v.Keeper == k }) {
-			absent = append(absent, k)
+		if k == KeeperGambler && r.noGambler || k == KeeperHealer && l.Rest ||
+			slices.ContainsFunc(l.Vaults, func(v Vault) bool { return v.Keeper == k }) ||
+			slices.ContainsFunc(l.Posts, func(p KeeperPost) bool { return p.Keeper == k }) {
+			continue
 		}
+		absent = append(absent, k)
 	}
 
-	return absent[rng.IntN(len(absent))]
+	return absent
+}
+
+// absentKeeper picks one of the absentKeepers; ok is false if there is none.
+func (r *Run) absentKeeper(rng *rand.Rand) (k Keeper, ok bool) {
+	absent := r.absentKeepers()
+	if len(absent) == 0 {
+		return 0, false
+	}
+
+	return absent[rng.IntN(len(absent))], true
 }
 
 // buttonSpot picks a cell for the button that opens the wall on c; ok is false
@@ -252,9 +275,9 @@ func (r *Run) buttonAt(c ds.HexCoord) bool {
 	return h != nil && !h.Open && h.Sign == SignButton && h.Button == c
 }
 
-// noticeSign has the party notice the sign of the secret room, once a hero still
-// standing has come near enough.
-func (r *Run) noticeSign() {
+// noticeSign has the party notice the sign of the secret room, if one of the heroes on
+// cells from is near enough.
+func (r *Run) noticeSign(from []ds.HexCoord) {
 	h := r.Level.Hideout
 	if h == nil || h.Noticed {
 		return
@@ -270,8 +293,8 @@ func (r *Run) noticeSign() {
 	if !r.visible[at] {
 		return
 	}
-	for i, w := range r.heroes {
-		if r.stats[i].HP > 0 && grid.Distance(w.cell, at) <= sight {
+	for _, c := range from {
+		if grid.Distance(c, at) <= sight {
 			h.Noticed = true
 		}
 	}
@@ -302,17 +325,17 @@ func (r *Run) openHideout() {
 		}
 	}
 
-	rng := rand.New(rand.NewPCG(uint64(r.Seed)+1, uint64(l.Depth)<<32|hideoutStream)) //nolint:gosec // a game's loot, not a secret
+	rng := rand.New(rand.NewPCG(uint64(r.Seed)+1, l.stream(hideoutStream))) //nolint:gosec // a game's loot, not a secret
 	for n := range h.chests {
 		// At the wall across from the way in, and on both sides of it.
 		at := h.at([maxHideoutChests]int{3, 2, 4}[n], vaultRadius) //nolint:mnd
-		r.chests = append(r.chests, Chest{Cell: at, item: rollLoot(rng, l.Depth, r.size == 1)})
+		r.chests = append(r.chests, Chest{Cell: at, item: rollLoot(rng, l.Depth)})
 	}
 	if h.has.foes {
 		p := Pack{Room: hideoutPack, hidden: true, Enemies: h.foes}
-		// With no chest to guard, they have a thing on them.
+		// With no chest to guard, as in an adventure saved before, they have a thing on them.
 		if !h.has.chests {
-			p.prize = rollLoot(rng, l.Depth, r.size == 1)
+			p.prize = rollLoot(rng, l.Depth)
 		}
 		r.packs = append(r.packs, p)
 	}

@@ -54,6 +54,8 @@ type ApplyState struct {
 	SetStatusDuration map[status.Type]int `json:"set_status_duration,omitempty"`
 	// SetStatusValue is sent for a status stronger than it usually is.
 	SetStatusValue map[status.Type]int `json:"set_status_value,omitempty"`
+	// SetStatusGained is how much ATK a status has given by now, see status.Value.
+	SetStatusGained map[status.Type]int `json:"set_status_gained,omitempty"`
 
 	UseAbility *UseAbilityPayload `json:"use_ability,omitempty"`
 

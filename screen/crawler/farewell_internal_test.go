@@ -11,7 +11,7 @@ import (
 
 // said returns what the button that ends a talk says.
 func (p *parting) said() string {
-	btn, _ := p.box.Children()[1].(*widget.Button)
+	btn, _ := p.box.Children()[0].(*widget.Button)
 	btn.Validate()
 
 	return btn.Text().Label

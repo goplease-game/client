@@ -1,6 +1,7 @@
 package crawler
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/goplease-game/client/ds"
@@ -18,7 +19,7 @@ func TestStrangersAreMetOnTheirLevels(t *testing.T) {
 				r.enter(depth)
 			}
 			c, ok := r.Stranger()
-			if want := depth == 2 || depth == 6 || depth == 10; ok != want {
+			if want := depth == 2 || depth == 5 || depth == 8; ok != want {
 				t.Fatalf("seed %d level %d: a stranger is there: %v", seed, depth, ok)
 			}
 			if !ok {
@@ -105,7 +106,7 @@ func TestPartyWalksUpToTheStranger(t *testing.T) {
 	}
 	met := false
 	for range 10000 {
-		if r.Update(1.0/60) == EventMet { //nolint:mnd
+		if r.Tick() == EventMet {
 			met = true
 
 			break
@@ -116,7 +117,7 @@ func TestPartyWalksUpToTheStranger(t *testing.T) {
 	}
 	// Clicked again from right beside them, they talk where they stand.
 	at := r.Hero(0)
-	if !r.WalkTo(c) || r.Update(0) != EventMet || r.Hero(0) != at {
+	if !r.WalkTo(c) || r.Tick() != EventMet || r.Hero(0) != at {
 		t.Fatal("no talk from beside the stranger")
 	}
 
@@ -130,19 +131,39 @@ func TestPartyWalksUpToTheStranger(t *testing.T) {
 	}
 }
 
-func TestStrangerKeepsOutOfBattles(t *testing.T) {
-	r := NewRun(3, 1)
-	r.Strangers = 1
-	r.enter(firstMeeting)
-	c, _ := r.Stranger()
-	r.facing, r.fighting = 0, true
-	b, ok := r.Battlefield()
-	if !ok {
-		t.Fatal("no battle")
-	}
-	for _, f := range b.Cells {
-		if f == c {
-			t.Fatal("the stranger's cell is on the board")
+// Nobody but the fighters is on the board, and the cells of the others are free to
+// stand on; whoever ends the battle there steps aside.
+func TestStrangerMakesWayForBattles(t *testing.T) {
+	for _, escaped := range []bool{false, true} {
+		r := NewRun(3, 2)
+		r.Strangers = 1
+		r.enter(firstMeeting)
+		c, _ := r.Stranger()
+		r.facing, r.fighting = 0, true
+		b, ok := r.Battlefield()
+		if !ok || !slices.Contains(b.Cells, c) {
+			t.Fatal("the stranger's cell is not on the board")
+		}
+		heroes := []HeroOutcome{{HP: 5, Cell: c}, {HP: 5, Cell: c.Neighbors()[0]}}
+		if escaped {
+			heroes[0].Cell = r.Hero(0)
+			foes := make([][]FoeOutcome, len(r.packs))
+			for range r.packs[0].Enemies {
+				foes[0] = append(foes[0], FoeOutcome{})
+			}
+			foes[0][0] = FoeOutcome{HP: 1, Cell: c}
+			r.Escape(heroes, foes)
+			if at := r.packs[0].Enemies[0].Cell; at == c || !r.Level.IsFloor(at) || grid.Distance(at, c) > 2 {
+				t.Errorf("the foe left stands on %v, the stranger on %v", at, c)
+			}
+		} else {
+			r.EndBattle(true, heroes)
+			if at := r.Hero(0); at == c || at == r.Hero(1) || !r.Level.IsFloor(at) || grid.Distance(at, c) > 2 {
+				t.Errorf("the hero stands on %v, the stranger on %v, the other hero on %v", at, c, r.Hero(1))
+			}
+		}
+		if at, ok := r.Stranger(); !ok || at != c {
+			t.Error("the stranger has moved")
 		}
 	}
 }
@@ -172,7 +193,7 @@ func TestPartyWalksBackToTheStairs(t *testing.T) {
 		t.Fatal("no way to the stairs")
 	}
 	for r.Walking() {
-		if e := r.Update(1.0 / 60); e != EventNone { //nolint:mnd
+		if e := r.Tick(); e != EventNone {
 			t.Fatalf("event %v on the way to the stairs", e)
 		}
 	}

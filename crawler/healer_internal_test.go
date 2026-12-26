@@ -1,6 +1,9 @@
 package crawler
 
-import "testing"
+import (
+	"slices"
+	"testing"
+)
 
 func TestHealerHealsEveryone(t *testing.T) {
 	r := NewRun(1, 3)
@@ -119,5 +122,24 @@ func TestGamblerSentAwayNeverComesBack(t *testing.T) {
 	r.SwearOffDice()
 	if len(r.Keepers()) != 0 || r.SomeoneAt(r.Level.Vaults[0].center) {
 		t.Fatal("the gambler stays in his vault")
+	}
+}
+
+// The gambler plays for more on each level down, and no longer for what he did above.
+func TestStakesGrowWithTheLevel(t *testing.T) {
+	r := NewRun(1, 1)
+	r.AddCoins(10000)
+	for depth, want := range map[int][]int{1: {10, 50, 100}, 4: {40, 200, 400}, 10: {100, 500, 1000}} {
+		r.enter(depth)
+		if got := r.Stakes(); !slices.Equal(got, want) {
+			t.Errorf("on level %d the stakes are %v, want %v", depth, got, want)
+		}
+		was := r.Coins()
+		if _, ok := r.Gamble(want[2]); !ok || r.Coins() != was+r.Winnings() || r.Winnings() == 0 {
+			t.Errorf("on level %d he does not play for %d", depth, want[2])
+		}
+		if _, ok := r.Gamble(10); ok != (depth == 1) {
+			t.Errorf("on level %d he plays for 10: %v", depth, ok)
+		}
 	}
 }

@@ -2,11 +2,13 @@ package crawler
 
 import (
 	"fmt"
+	"image/color"
 	"slices"
 	"strconv"
 
 	"github.com/ebitenui/ebitenui/widget"
 	"github.com/goplease-game/client/asset"
+	dungeon "github.com/goplease-game/client/crawler"
 	"github.com/goplease-game/client/sfx"
 	"github.com/goplease-game/client/ui"
 	"github.com/hajimehoshi/ebiten/v2"
@@ -37,16 +39,29 @@ const (
 type heroCardState struct {
 	name, portrait     string
 	hp, maxHP, atk, mp int
+	bg                 color.Color // of the disc under the portrait, nil for a hero's
 }
 
-// heroCards returns what the heroes' cards show now, by hero.
-func (s *Screen) heroCards() []heroCardState {
-	cards := make([]heroCardState, s.run.Heroes())
+// friendCard returns what the card of the one of the farm who goes with the party shows, empty
+// if nobody does. They have no gear, so there is nothing to click on it for.
+func friendCard(run *dungeon.Run) heroCardState {
+	f, ok := run.Friend()
+	if !ok {
+		return heroCardState{}
+	}
+	hp, atk := f.StatsOn(run.Depth())
+
+	return heroCardState{name: f.Name, portrait: f.Portrait, hp: hp, maxHP: hp, atk: atk, mp: f.MP, bg: farmBg}
+}
+
+// heroCards returns what the cards of the heroes of run show now, by hero.
+func heroCards(run *dungeon.Run, heroes []Hero) []heroCardState {
+	cards := make([]heroCardState, run.Heroes())
 	for i := range cards {
-		st := s.run.Stats(i)
-		cards[i] = heroCardState{portrait: s.portrait(i), hp: st.HP, maxHP: st.MaxHP, atk: st.ATK, mp: st.MP}
-		if i < len(s.heroes) {
-			cards[i].name = s.heroes[i].Name
+		st := run.Stats(i)
+		cards[i] = heroCardState{hp: st.HP, maxHP: st.MaxHP, atk: st.ATK, mp: st.MP}
+		if i < len(heroes) {
+			cards[i].name, cards[i].portrait = heroes[i].Name, heroes[i].Portrait
 		}
 	}
 
@@ -56,16 +71,19 @@ func (s *Screen) heroCards() []heroCardState {
 // updateCards shows the heroes as they are now, and the things of use in the
 // dungeon under them, if anything has changed since the cards were made.
 func (s *Screen) updateCards() {
-	cards, tools := s.heroCards(), s.tools()
-	if slices.Equal(cards, s.cardsShown) && slices.Equal(tools, s.toolsShown) {
+	cards, friend, tools := heroCards(s.run, s.heroes), friendCard(s.run), s.tools()
+	if slices.Equal(cards, s.cardsShown) && friend == s.friendShown && slices.Equal(tools, s.toolsShown) {
 		return
 	}
-	s.cardsShown, s.toolsShown = cards, tools
+	s.cardsShown, s.friendShown, s.toolsShown = cards, friend, tools
 	s.fillCards(s.cardsBox, -1, func(hero int) {
 		if !s.drag.moved {
 			s.openGear(hero)
 		}
 	})
+	if friend.name != "" {
+		s.cardsBox.AddChild(heroCard(friend, false, nil))
+	}
 	if len(tools) > 0 {
 		s.cardsBox.AddChild(s.toolsRow(tools))
 	}
@@ -75,7 +93,7 @@ func (s *Screen) updateCards() {
 // of the window to the right of them. A click on another calls onClick.
 func (s *Screen) fillCards(box *widget.Container, open int, onClick func(hero int)) {
 	box.RemoveChildren()
-	for i, c := range s.heroCards() {
+	for i, c := range heroCards(s.run, s.heroes) {
 		box.AddChild(heroCard(c, i == open, func() { onClick(i) }))
 	}
 	box.RequestRelayout()
@@ -96,7 +114,7 @@ func cardsColumn(left, top int) *widget.Container {
 
 // heroCard is the card of a hero: their portrait, name, HP, ATK and MP. An
 // open one is wider, to reach the window it is a tab of, and looks as that
-// does.
+// does. onClick is nil if there is nothing to click on it for.
 func heroCard(c heroCardState, open bool, onClick func()) *widget.Container {
 	w, bg := cardW, cardBg
 	if open {
@@ -108,22 +126,8 @@ func heroCard(c heroCardState, open bool, onClick func()) *widget.Container {
 	)))
 	card.GetWidget().MinWidth, card.GetWidget().MinHeight = w, cardH
 
-	stat := func(icon, str string) widget.PreferredSizeLocateableWidget {
-		return center(row(3, //nolint:mnd
-			center(widget.NewGraphic(widget.GraphicOpts.Image(asset.Image(icon, cardStatIcon)))),
-			center(label(str, cardStat, gearLabelColor))))
-	}
-	inner.AddChild(
-		center(widget.NewGraphic(widget.GraphicOpts.Image(cardPicture(c)))),
-		center(column(4, //nolint:mnd
-			label(shortened(c.name, cardName, cardW-cardPortrait-3*cardPad), cardName, tipTitleColor), //nolint:mnd
-			row(cardPad,
-				stat("heart.png", fmt.Sprintf("%d/%d", c.hp, c.maxHP)),
-				stat("hit.png", strconv.Itoa(c.atk)),
-				stat("walk.png", strconv.Itoa(c.mp))),
-		)),
-	)
-	if open {
+	inner.AddChild(heroLook(c)...)
+	if open || onClick == nil {
 		return card
 	}
 
@@ -138,11 +142,36 @@ func heroCard(c heroCardState, open bool, onClick func()) *widget.Container {
 	return card
 }
 
+// heroLook is what a hero's card tells: their portrait, and their name over HP, ATK
+// and MP.
+func heroLook(c heroCardState) []widget.PreferredSizeLocateableWidget {
+	stat := func(icon, str string) widget.PreferredSizeLocateableWidget {
+		return center(row(3, //nolint:mnd
+			center(widget.NewGraphic(widget.GraphicOpts.Image(asset.Image(icon, cardStatIcon)))),
+			center(label(str, cardStat, gearLabelColor))))
+	}
+
+	return []widget.PreferredSizeLocateableWidget{
+		center(widget.NewGraphic(widget.GraphicOpts.Image(cardPicture(c)))),
+		center(column(4, //nolint:mnd
+			label(shortened(c.name, cardName, cardW-cardPortrait-3*cardPad), cardName, tipTitleColor), //nolint:mnd
+			row(cardPad,
+				stat("heart.png", fmt.Sprintf("%d/%d", c.hp, c.maxHP)),
+				stat("hit.png", strconv.Itoa(c.atk)),
+				stat("walk.png", strconv.Itoa(c.mp))),
+		)),
+	}
+}
+
 // cardPicture is a hero's portrait on a disc, as they are on the level.
 func cardPicture(c heroCardState) *ebiten.Image {
 	img := ebiten.NewImage(cardPortrait, cardPortrait)
 	const r = cardPortrait / 2
-	vector.FillCircle(img, r, r, r, heroBg, true)
+	bg := c.bg
+	if bg == nil {
+		bg = heroBg
+	}
+	vector.FillCircle(img, r, r, r, bg, true)
 
 	const inset = 4
 	op := &ebiten.DrawImageOptions{}

@@ -134,6 +134,7 @@ func generate(rng *rand.Rand, seed int64, depth int) *Level {
 	}
 
 	l.addRocks(rng)
+	l.joinRocks(rand.New(rand.NewPCG(uint64(seed), uint64(depth)<<32|cragStream))) //nolint:gosec // a game's map, not a secret
 	l.placeStairs(rng)
 	if !l.digVaults(cols, rows) {
 		return nil

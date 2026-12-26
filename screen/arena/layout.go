@@ -253,7 +253,9 @@ func (s *Screen) buildNextMoveButton() {
 			widget.WidgetOpts.MinSize(size, size),
 		),
 		widget.ButtonOpts.ClickedHandler(func(_ *widget.ButtonClickedEventArgs) {
-			s.endTurn()
+			if !s.botPlays() {
+				s.endTurn()
+			}
 		}),
 	)
 
@@ -341,9 +343,10 @@ func (s *Screen) setNextActionLabel(label string) {
 	}
 }
 
-// enableNextActionBtn enables the Next button so the player can end their turn.
+// enableNextActionBtn enables the Next button so the player can end their turn,
+// unless the bot plays for them.
 func (s *Screen) enableNextActionBtn() {
-	if s.nextActionBtn != nil {
+	if s.nextActionBtn != nil && !s.botPlays() {
 		s.nextActionBtn.GetWidget().Disabled = false
 	}
 }

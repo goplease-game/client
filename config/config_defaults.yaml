@@ -31,6 +31,9 @@ keybindings:
   show_game_log: L
   show_coordinates: AltLeft
   end_turn: Space
+  auto_battle: B
+  use_chalk: S
+  toggle_minimap: M
 
 # Developer mode
 dev_mode:

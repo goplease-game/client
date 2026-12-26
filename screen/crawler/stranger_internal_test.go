@@ -74,7 +74,7 @@ func TestNPCsShowInTheFog(t *testing.T) {
 			}
 		}
 		for s.run.Walking() {
-			s.run.Update(tick)
+			s.run.Tick()
 			s.reveal.update(s.run, tick)
 		}
 	}

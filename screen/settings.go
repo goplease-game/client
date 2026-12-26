@@ -113,7 +113,8 @@ func (s *SettingsScreen) Update(_ *game.Game) (game.Screen, error) {
 
 			if inpututil.IsKeyJustPressed(k) {
 				for keyRef := range s.bindingButtons {
-					if keyRef == nil || *keyRef == nil || keyRef == activeBindingKey {
+					if keyRef == nil || *keyRef == nil || keyRef == activeBindingKey ||
+						!config.Get().Keybindings.Clash(keyRef, activeBindingKey) {
 						continue
 					}
 					if **keyRef == k {
@@ -327,6 +328,9 @@ var (
 	activeButton     *widget.Button // Pointer to the button currently waiting for input
 )
 
+// keyCellW is how wide the column of keys is at least, for those of both sections to line up.
+const keyCellW = 90
+
 // buildKeybindingTab constructs the grid of actions and their corresponding key buttons.
 func (s *SettingsScreen) buildKeybindingTab() *widget.Container {
 	cfg := config.Get()
@@ -337,29 +341,37 @@ func (s *SettingsScreen) buildKeybindingTab() *widget.Container {
 
 	wrapper := widget.NewContainer(
 		widget.ContainerOpts.Layout(widget.NewRowLayout(
-			widget.RowLayoutOpts.Spacing(20),
+			widget.RowLayoutOpts.Direction(widget.DirectionVertical),
+			widget.RowLayoutOpts.Spacing(14),
 		)),
 	)
 
-	table := widget.NewContainer(
-		widget.ContainerOpts.Layout(widget.NewGridLayout(
-			widget.GridLayoutOpts.Columns(2),
-			widget.GridLayoutOpts.Stretch([]bool{true, false}, nil),
-			widget.GridLayoutOpts.Spacing(30, 10),
-		)),
-		widget.ContainerOpts.WidgetOpts(
-			widget.WidgetOpts.LayoutData(widget.RowLayoutData{
-				Position: widget.RowLayoutPositionCenter,
-			}),
-			widget.WidgetOpts.MinSize(400, 0),
-		),
-	)
+	newTable := func() *widget.Container {
+		return widget.NewContainer(
+			widget.ContainerOpts.Layout(widget.NewGridLayout(
+				widget.GridLayoutOpts.Columns(2),
+				widget.GridLayoutOpts.Stretch([]bool{true, false}, nil),
+				widget.GridLayoutOpts.Spacing(30, 10),
+			)),
+			widget.ContainerOpts.WidgetOpts(
+				widget.WidgetOpts.LayoutData(widget.RowLayoutData{
+					Position: widget.RowLayoutPositionCenter,
+				}),
+				widget.WidgetOpts.MinSize(400, 0),
+			),
+		)
+	}
+	heading := func(name string) *widget.Text {
+		return widget.NewText(widget.TextOpts.Text(name, &labelFace, tabAccentColor))
+	}
+	table := newTable()
 
 	// Helper function to insert a row into the grid
 	addKeyRow := func(actionName string, keyRef **ebiten.Key) {
 		// Left column: Action Label
 		label := widget.NewText(
 			widget.TextOpts.Text(actionName, &labelFace, color.White),
+			widget.TextOpts.Position(widget.TextPositionStart, widget.TextPositionCenter),
 			widget.TextOpts.WidgetOpts(widget.WidgetOpts.LayoutData(widget.GridLayoutData{
 				HorizontalPosition: widget.GridLayoutPositionStart,
 				VerticalPosition:   widget.GridLayoutPositionCenter,
@@ -369,7 +381,7 @@ func (s *SettingsScreen) buildKeybindingTab() *widget.Container {
 
 		// Right column: Key Assignment Button
 		var btn *widget.Button
-		btn = ui.SecondaryButton(game.KeyName(*keyRef), 14, func(_ *widget.ButtonClickedEventArgs) {
+		btn = ui.FlatButton(game.KeyName(*keyRef), 14, func(_ *widget.ButtonClickedEventArgs) {
 			// If another button was waiting, revert its text before switching
 			if activeButton != nil {
 				activeButton.Text().Label = game.KeyName(*activeBindingKey)
@@ -385,7 +397,7 @@ func (s *SettingsScreen) buildKeybindingTab() *widget.Container {
 
 		controlCell := widget.NewContainer(
 			widget.ContainerOpts.Layout(widget.NewAnchorLayout()),
-			widget.ContainerOpts.WidgetOpts(widget.WidgetOpts.LayoutData(widget.GridLayoutData{
+			widget.ContainerOpts.WidgetOpts(widget.WidgetOpts.MinSize(keyCellW, 0), widget.WidgetOpts.LayoutData(widget.GridLayoutData{
 				HorizontalPosition: widget.GridLayoutPositionEnd,
 				VerticalPosition:   widget.GridLayoutPositionCenter,
 			})),
@@ -402,7 +414,13 @@ func (s *SettingsScreen) buildKeybindingTab() *widget.Container {
 	addKeyRow("Show game log", &cfg.Keybindings.ShowGameLog)
 	addKeyRow("Show coordinates", &cfg.Keybindings.ShowCoordinates)
 	addKeyRow("End Turn", &cfg.Keybindings.EndTurn)
+	wrapper.AddChild(heading("Battle"), table)
 
+	wrapper.AddChild(settingsRowSeparator(), heading("Adventure"))
+	table = newTable()
+	addKeyRow("Toggle auto battle", &cfg.Keybindings.AutoBattle)
+	addKeyRow("Use chalk", &cfg.Keybindings.UseChalk)
+	addKeyRow("Toggle minimap", &cfg.Keybindings.ToggleMinimap)
 	wrapper.AddChild(table)
 	return wrapper
 }

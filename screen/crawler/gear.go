@@ -1,6 +1,7 @@
 package crawler
 
 import (
+	"image"
 	"image/color"
 	"strconv"
 
@@ -27,12 +28,13 @@ const (
 )
 
 var (
-	gearSlotColor  = ui.RGBFromHex("3f5a75")
-	gearSlotHover  = ui.LightenRGB(gearSlotColor, 15)
-	gearLabelColor = ui.RGBFromHex("e3e9ef")
-	gearMutedColor = ui.RGBFromHex("aebccb")
-	gearEmptyColor = color.NRGBA{R: 255, G: 255, B: 255, A: 40}
-	gearHeldColor  = color.NRGBA{R: 255, G: 255, B: 255, A: 90}
+	gearSlotColor   = ui.RGBFromHex("3f5a75")
+	gearSlotHover   = ui.LightenRGB(gearSlotColor, 15)
+	gearLabelColor  = ui.RGBFromHex("e3e9ef")
+	gearMutedColor  = ui.RGBFromHex("aebccb")
+	gearEmptyColor  = color.NRGBA{R: 255, G: 255, B: 255, A: 40}
+	gearHeldColor   = color.NRGBA{R: 255, G: 255, B: 255, A: 90}
+	gearBetterColor = ui.RGBFromHex("7CFC5A")
 )
 
 // gearView is the window of what the heroes wear and what the party
@@ -48,6 +50,8 @@ type gearView struct {
 	doll   *widget.Container // the hero's slots
 	bag    *thingGrid
 	skills *widget.Container
+	bars   []skillBar // the cards in skills
+	drag   skillDrag
 }
 
 // openGear stops the party and opens the gear window on hero, to the right of
@@ -64,6 +68,7 @@ func (s *Screen) openGear(hero int) {
 	g.doll = row(gearGap * 2) //nolint:mnd
 	g.bag = newThingGrid(gearBagRows)
 	g.skills = column(gearGap)
+	g.skills.GetWidget().LayoutData = widget.RowLayoutData{Stretch: true}
 
 	panel.AddContent(
 		row(gearGap*4, //nolint:mnd
@@ -96,7 +101,8 @@ func gearLine() *widget.Container {
 	line.AddChild(widget.NewContainer(
 		widget.ContainerOpts.BackgroundImage(eimage.NewNineSliceColor(gearEmptyColor)),
 		widget.ContainerOpts.WidgetOpts(
-			widget.WidgetOpts.MinSize(0, 2), //nolint:mnd
+			// With no width of its own its height would not count in the window's.
+			widget.WidgetOpts.MinSize(1, 2), //nolint:mnd
 			widget.WidgetOpts.LayoutData(widget.RowLayoutData{Stretch: true}),
 		),
 	))
@@ -138,6 +144,7 @@ func (g *gearView) render() {
 // next shows the hero after the one shown, and after the last the first.
 func (g *gearView) next() {
 	g.hero = (g.hero + 1) % g.s.run.Heroes()
+	g.drag = skillDrag{}
 	g.render()
 }
 
@@ -183,12 +190,7 @@ func (g *gearView) slotCell(sl dungeon.Slot) *widget.Container {
 	var btn *widget.Button
 	switch it := dungeon.ItemByID(gear.In(sl)); {
 	case it != nil:
-		btn = cellButton(ItemImage(it, gearIconSize), func() {
-			if g.s.run.TakeOff(g.hero, sl) {
-				playItem()
-				g.render()
-			}
-		}, ItemToolTip(it))
+		btn = cellButton(ItemImage(it, gearIconSize), func() { g.takeOff(sl) }, ItemToolTip(it))
 	case gear.HeldBy(sl) != "":
 		held := dungeon.ItemByID(gear.HeldBy(sl))
 		btn = cellButton(asset.TintedImage(held.Icon, gearHeldColor, gearIconSize), nil, ItemToolTip(held))
@@ -199,6 +201,14 @@ func (g *gearView) slotCell(sl dungeon.Slot) *widget.Container {
 	return column(2, center(btn), center(label(sl.Name(), 12, gearMutedColor))) //nolint:mnd
 }
 
+// takeOff has the hero take off what they wear in slot sl.
+func (g *gearView) takeOff(sl dungeon.Slot) {
+	if g.s.run.TakeOff(g.hero, sl) {
+		playItem()
+		g.render()
+	}
+}
+
 // renderBag shows the party's things in a grid.
 func (g *gearView) renderBag() {
 	bag := g.s.run.Bag()
@@ -207,19 +217,64 @@ func (g *gearView) renderBag() {
 			return cellButton(emptyCell(), nil, nil)
 		}
 		it := dungeon.ItemByID(bag[n])
+		img := ItemImage(it, gearIconSize)
+		if g.s.run.Better(g.hero, bag[n]) {
+			img = withArrow(img)
+		}
 
-		return cellButton(ItemImage(it, gearIconSize), func() {
+		tip, place := g.bagToolTip(it)
+		cell := cellButton(img, func() {
 			switch {
 			case g.s.run.Use(n):
-				sfx.Play(chalkSound)
+				g.s.drawMap()
 			case g.s.run.WearAny(g.hero, n):
 				playItem()
 			default:
 				return
 			}
 			g.render()
-		}, ItemToolTip(it))
+		}, tip)
+		cell.GetWidget().CursorEnterEvent.AddHandler(func(any) { place(cell.GetWidget().Rect) })
+
+		return cell
 	})
+}
+
+// withArrow returns img with an arrow up in its top right corner: the thing
+// is better than what is worn.
+func withArrow(img *ebiten.Image) *ebiten.Image {
+	const (
+		size, side  = 14, 5 // how tall the arrow is, and how far its head goes to either side
+		line, edge  = 3, 7  // how thick it is, and its dark edge
+		top, middle = 3, gearIconSize - side - 3
+	)
+	out := ebiten.NewImageFromImage(img)
+	draw := func(width float32, clr color.Color) {
+		grow := (width - line) / 2 //nolint:mnd // the edge goes around the ends too
+		vector.StrokeLine(out, middle, top, middle, top+size+grow, width, clr, true)
+		for _, x := range []float32{-side - grow, side + grow} {
+			vector.StrokeLine(out, middle, top, middle+x, top+side+grow, width, clr, true)
+		}
+	}
+	draw(edge, gearSlotColor)
+	draw(line, gearBetterColor)
+
+	return out
+}
+
+// bagToolTip is the card of a thing in the bag, beside it those of what the hero wears
+// in its place. place is to be called before it is shown, see compareToolTip.
+func (g *gearView) bagToolTip(it *dungeon.Item) (tip *widget.ToolTip, place func(on image.Rectangle)) {
+	worn := g.s.run.WornFor(g.hero, it.ID)
+	if len(worn) == 0 {
+		return ItemToolTip(it), func(image.Rectangle) {}
+	}
+	things := make([]*dungeon.Item, 0, len(worn))
+	for _, id := range worn {
+		things = append(things, dungeon.ItemByID(id))
+	}
+
+	return compareToolTip(it, things, g.s.heroes[g.hero].Name)
 }
 
 // cellButton is a square cell showing img, lighter under the cursor,

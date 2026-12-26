@@ -3,6 +3,7 @@ package crawler
 import (
 	"math/rand/v2"
 	"slices"
+	"strconv"
 
 	"github.com/goplease-game/client/ds"
 	"github.com/goplease-game/client/grid"
@@ -24,9 +25,20 @@ const (
 	minAggro  = 3
 	maxAggro  = 5
 	aggroStep = 3
-	// A foe is tougher the deeper it is met: each level below the first it is met
-	// on, Foe.From, adds foeHPGrowth percent of its HP, and every foeATKStep of
-	// them foeATKGrowth to its ATK, evenly.
+	// tiers is how many tiers of foes there are, and tierStep how many levels down
+	// one is the most met after another: the first on level 1, the last on MaxDepth.
+	tiers    = 4
+	tierStep = (MaxDepth - 1) / (tiers - 1)
+	// A foe on the first level has levelHP HP and levelATK ATK, in tenths, and
+	// levelHPStep and levelATKStep more on each next one; its kind is some percent
+	// tougher or weaker than that.
+	levelHP      = 65
+	levelHPStep  = 18
+	levelATK     = 7
+	levelATKStep = 7
+	// One not among Foes is tougher the deeper it is met: each level below Foe.From
+	// adds foeHPGrowth percent of its HP, and every foeATKStep of them foeATKGrowth
+	// to its ATK, evenly.
 	foeHPGrowth  = 20
 	foeATKGrowth = 2
 	foeATKStep   = 3
@@ -40,50 +52,97 @@ type FoeID string
 
 // The kinds of foe.
 const (
-	FoeGoblin  FoeID = "goblin"
-	FoeBandit  FoeID = "bandit"
-	FoeKenku   FoeID = "kenku"
-	FoeOrc     FoeID = "orc"
-	FoeReptile FoeID = "reptile"
-	FoeTriton  FoeID = "triton"
-	FoeOgre    FoeID = "ogre"
-	FoeGolem   FoeID = "golem"
-	FoeVampire FoeID = "vampire"
-	FoeLich    FoeID = "lich"
+	FoeBee          FoeID = "bee"
+	FoeMaskedSpider FoeID = "masked-spider"
+	FoeMite         FoeID = "mite"
+	FoeRat          FoeID = "rat"
+	FoeSnake        FoeID = "snake"
+	FoeSpider       FoeID = "spider"
+	FoeWasp         FoeID = "wasp"
+
+	FoeBully    FoeID = "bully"
+	FoeGooey    FoeID = "gooey-daemon"
+	FoeHaunting FoeID = "haunting"
+	FoeWerewolf FoeID = "werewolf"
+
+	FoeBat       FoeID = "bat"
+	FoeSasquatch FoeID = "sasquatch"
+
+	FoeDragon    FoeID = "double-dragon"
+	FoeGargoyle  FoeID = "gargoyle"
+	FoeHydra     FoeID = "hydra"
+	FoeIceGolem  FoeID = "ice-golem"
+	FoeImp       FoeID = "imp"
+	FoeRockGolem FoeID = "rock-golem"
+	FoeSpectre   FoeID = "spectre"
 )
 
-// Foe is a kind of foe: what it is called and looks like, how tough it is,
-// and how deep it begins to be met.
+// Foe is a kind of foe: what it is called and looks like, and how tough it is.
 type Foe struct {
 	ID          FoeID
 	Name        string
 	Description string
 	Portrait    string
-	// HP and ATK are those on level From, see StatsOn.
+	// HP and ATK are those on level From; of one with a Tier, percent of what a
+	// foe has on the level it is met on. See StatsOn.
 	HP, ATK, MP int
 	// Ranged foes shoot, as the arena's ranged units; the others strike
 	// those next to them.
 	Ranged bool
-	// From is the first level the foe is met on.
+	// From is the level HP and ATK are for; 0 for one with a Tier.
 	From int
+	// Tier says how deep the foe is met, 1 to tiers, see tierFor: not how tough it
+	// is. It is 0 for one nobody meets by chance.
+	Tier int
 }
 
-// Foes holds every kind of foe, the weakest first.
+// Foes holds every kind of foe met by chance, by tier.
 var Foes = []Foe{
-	{FoeGoblin, "Goblin", "Small, quick, and never alone.", "goblin-head", 5, 1, 4, false, 1},
-	{FoeBandit, "Bandit", "Came down for the treasure, stayed for yours.", "bandit", 8, 1, 3, false, 1},
-	{FoeKenku, "Kenku", "Mimics the voices of those it ate.", "kenku-head", 5, 1, 3, true, 2},
-	{FoeOrc, "Orc", "Hits hard, thinks later.", "orc-head", 10, 3, 3, false, 3},
-	{FoeReptile, "Horned Lizard", "Its scales turn a careless blade.", "horned-reptile", 14, 2, 2, false, 4},
-	{FoeTriton, "Triton", "Crawled up from the flooded halls.", "triton-head", 8, 3, 3, true, 5},
-	{FoeOgre, "Ogre", "Big enough to block a corridor.", "ogre", 18, 6, 2, false, 6},
-	{FoeGolem, "Golem", "Stone that walks, and does not tire.", "golem-head", 22, 5, 2, false, 7},
-	{FoeVampire, "Vampire", "Old, patient, and thirsty.", "vampire-dracula", 12, 7, 4, false, 8},
-	{FoeLich, "Lich", "A king once. Now only the crown is left.", "crowned-skull", 14, 7, 2, true, 9},
+	foe(1, FoeBee, "Bee", "Works hard. Today it works on you.", "bee", 80, 100, 4, false),
+	foe(1, FoeMaskedSpider, "Masked Spider", "Nobody knows who is under the mask.", "masked-spider", 100, 110, 3, false),
+	foe(1, FoeMite, "Mite", "Those eyes have fooled better people than you.", "mite-alt", 130, 80, 3, false),
+	foe(1, FoeRat, "Rat", "You are standing in its kitchen.", "rat", 100, 90, 4, false),
+	foe(1, FoeSnake, "Snake", "All neck, and in a bad mood.", "snake", 110, 120, 2, false),
+	foe(1, FoeSpider, "Cave Spider", "Eight legs, and all of them are coming your way.", "spider-alt", 110, 100, 3, false),
+	foe(1, FoeWasp, "Wasp", "Stings from across the room, for no reason at all.", "wasp-sting", 75, 90, 3, true),
+
+	foe(2, FoeBully, "Bully", "Was told to guard a door. Forgot which one.", "bully-minion", 110, 110, 3, false),
+	foe(2, FoeGooey, "Gooey Daemon", "Drips on everything it owns, and now on you.", "gooey-daemon", 130, 80, 2, false),
+	foe(2, FoeHaunting, "Haunting", "Died here once, and did not care for it.", "haunting", 75, 100, 3, true),
+	foe(2, FoeWerewolf, "Werewolf", "There is no moon down here. It manages without.", "werewolf", 90, 120, 4, false),
+
+	foe(3, FoeBat, "Bat", "Sleeps upside down. Wakes up angry.", "bat", 80, 95, 4, false),
+	foe(3, FoeSasquatch, "Sasquatch", "Nobody will believe you met it.", "sasquatch", 130, 110, 2, false),
+
+	foe(4, FoeDragon, "Two-Headed Dragon", "The heads agree on one thing: you.", "double-dragon", 100, 115, 2, true),
+	foe(4, FoeGargoyle, "Gargoyle", "Sat still for ages. Glad of something to do.", "gargoyle", 120, 95, 3, false),
+	foe(4, FoeHydra, "Hydra", "Three heads, and none of them had lunch.", "hydra", 130, 110, 2, false),
+	foe(4, FoeIceGolem, "Ice Golem", "Gives everyone a cold welcome.", "ice-golem", 125, 100, 2, false),
+	foe(4, FoeImp, "Imp", "Small, winged, and laughing at you.", "imp", 65, 95, 4, true),
+	foe(4, FoeRockGolem, "Rock Golem", "Stone that walks, and does not tire.", "rock-golem", 145, 90, 2, false),
+	foe(4, FoeSpectre, "Spectre", "You can see right through it. It sees through you, too.", "spectre", 70, 115, 3, true),
+}
+
+// foe returns a foe of a tier, its picture being the file of that name in
+// units/adventure/<tier>; hp and atk are percents, see Foe.
+func foe(tier int, id FoeID, name, about, picture string, hp, atk, mp int, ranged bool) Foe {
+	return Foe{
+		ID: id, Name: name, Description: about, Portrait: "adventure/" + strconv.Itoa(tier) + "/" + picture,
+		HP: hp, ATK: atk, MP: mp, Ranged: ranged, Tier: tier,
+	}
 }
 
 // FoeByID returns the foe called id; ok is false if there is none.
 func FoeByID(id FoeID) (Foe, bool) {
+	switch id {
+	case FoeChok:
+		return chok, true
+	case FoeChuk:
+		return chuk, true
+	}
+	if f, ok := farmFoe(id); ok {
+		return f, true
+	}
 	i := slices.IndexFunc(Foes, func(f Foe) bool { return f.ID == id })
 	if i < 0 {
 		return Foe{}, false
@@ -121,6 +180,8 @@ type Pack struct {
 	// it. prize is a thing it leaves for sure; empty for none.
 	hidden bool
 	prize  ItemID
+	// hunting is whether it goes after the party, until they fight, see moveHunter.
+	hunting bool
 }
 
 // size returns how many foes there were in the pack at first.
@@ -176,23 +237,52 @@ func packSize(rng *rand.Rand, depth int) int {
 	return 1 + rng.IntN(most)
 }
 
-// foeFor picks a foe met on level depth, most likely one of the toughest
-// met there.
+// tierWeights are how likely a tier is met, by how many levels away the one is where it
+// is met the most.
+var tierWeights = [...]int{75, 57, 40, 22, 16, 9, 3, 2, 1}
+
+// tierFor picks the tier of a foe met on level depth. On the first level it is the first,
+// sometimes the second, and very rarely the third; the choice shifts level by level, and on
+// the last one it is the fourth, sometimes the third, and very rarely the second.
+func tierFor(rng *rand.Rand, depth int) int {
+	var weights [tiers]int
+	all := 0
+	for i := range weights {
+		away := min(depth, MaxDepth) - 1 - i*tierStep
+		if away = max(away, -away); away < len(tierWeights) {
+			weights[i] = tierWeights[away]
+		}
+		all += weights[i]
+	}
+	n := rng.IntN(all)
+	i := 0
+	for ; n >= weights[i]; i++ {
+		n -= weights[i]
+	}
+
+	return i + 1
+}
+
+// foeFor picks a foe met on level depth: any of its tier, see tierFor.
 func foeFor(rng *rand.Rand, depth int) FoeID {
-	var met []Foe
-	for _, f := range Foes {
-		if f.From <= depth {
-			met = append(met, f)
+	tier := tierFor(rng, depth)
+	var met []FoeID
+	for i := range Foes {
+		if Foes[i].Tier == tier {
+			met = append(met, Foes[i].ID)
 		}
 	}
-	// Of two picks, the tougher: the newest foes are met the most.
-	a, b := rng.IntN(len(met)), rng.IntN(len(met))
 
-	return met[max(a, b)].ID
+	return met[rng.IntN(len(met))]
 }
 
 // StatsOn returns how tough the foe is on level depth.
 func (f *Foe) StatsOn(depth int) (hp, atk int) {
+	if f.Tier > 0 {
+		hp, atk = levelHP+levelHPStep*(depth-1), levelATK+levelATKStep*(depth-1)
+
+		return (hp*f.HP + 500) / 1000, max(1, (atk*f.ATK+500)/1000) //nolint:mnd // percent of tenths, rounded
+	}
 	below := max(0, depth-f.From)
 
 	return f.HP + (f.HP*foeHPGrowth*below+50)/100, f.ATK + below*foeATKGrowth/foeATKStep //nolint:mnd // rounded

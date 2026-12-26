@@ -2,6 +2,7 @@ package arena
 
 import (
 	"fmt"
+	stdimage "image"
 	"image/color"
 	"math"
 	"time"
@@ -16,7 +17,6 @@ import (
 	"github.com/goplease-game/client/sfx"
 	"github.com/goplease-game/client/ui"
 	"github.com/goplease-game/client/ws"
-	server "github.com/goplease-game/game-server"
 	"github.com/goplease-game/game-server/ability"
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
@@ -168,6 +168,8 @@ type Screen struct {
 	// autoEndTurnTicks counts the ticks the active unit has stood with
 	// nothing left to do; see autoEndTurn.
 	autoEndTurnTicks int
+	// auto plays for the player while it is on.
+	auto autoBattle
 	// pendingDrawOps holds draw operations queued by ProgramFx to be executed in Draw.
 	pendingDrawOps []pendingDrawOp
 
@@ -202,10 +204,6 @@ type Screen struct {
 	// adventure: it goes on with OnContinueScreen too, though nobody has won.
 	Escaped bool
 	RestartText      string
-	// OnStats, if set, is given what the player's side did in a battle of an
-	// adventure, and how long it took, once it is over: before OnContinueScreen and
-	// DefeatResults.
-	OnStats func(own *server.PlayerStats, took time.Duration)
 	// DefeatResults, if set, returns what a battle lost shows in place of the
 	// scenario's results.
 	DefeatResults func() *widget.Container
@@ -218,7 +216,8 @@ type Screen struct {
 	// 0:0 is, whether the board has that cell or not.
 	Backdrop func(screen *ebiten.Image, x, y float64)
 	// Overlay, if set, draws over the board and its panels, under the menus.
-	Overlay func(screen *ebiten.Image)
+	// board is where on it the board is, clear of the log and the bars.
+	Overlay func(screen *ebiten.Image, board stdimage.Rectangle)
 	// OnLesson, if set, tells the player that the player's unit in slot has got
 	// better at skill: now is the ability it gives at its new level.
 	OnLesson func(slot int, skill string, now ability.ID)
@@ -429,6 +428,7 @@ done:
 	}
 
 	s.updateTurnTimer()
+	s.updateAutoBattle()
 	s.autoEndTurn()
 	return s, nil
 }
@@ -457,7 +457,7 @@ func (s *Screen) Draw(screen *ebiten.Image) {
 	}
 
 	if s.Overlay != nil {
-		s.Overlay(screen)
+		s.Overlay(screen, s.boardContainerRef.GetWidget().Rect)
 	}
 
 	if s.tutorialOverlay != nil && s.tutorialOverlay.IsVisible() {
@@ -717,6 +717,15 @@ func (s *Screen) refreshStatusBar() {
 func (s *Screen) updateActiveUnitStatusLabel() {
 	u := s.unitByID(s.activeUnitID)
 	if u == nil {
+		return
+	}
+
+	if u.Pet && !u.IsOpponent {
+		s.setStatus(u.Name + " has a mind of its own")
+		return
+	}
+	if s.auto.on {
+		s.setStatus("Auto battle is on")
 		return
 	}
 

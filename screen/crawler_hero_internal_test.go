@@ -5,6 +5,7 @@ import (
 
 	"github.com/ebitenui/ebitenui/widget"
 	dungeon "github.com/goplease-game/client/crawler"
+	"github.com/goplease-game/client/ui"
 	"github.com/goplease-game/game-server/party"
 )
 
@@ -77,18 +78,6 @@ func TestOwnWeaponCostsNoStats(t *testing.T) {
 	}
 }
 
-func TestOwnFormPortraitFitsInputs(t *testing.T) {
-	s := &HeroPickScreen{ownWeapon: dungeon.ItemGladius, own: party.Unit{
-		Portrait: "bas", AttackType: party.Melee, AttackStyle: party.Physical,
-		HP: party.BaseHP, ATK: party.BaseATK, MP: party.BaseMP,
-	}}
-	form := s.ownForm()
-	form.PreferredSize()
-	if s.portraitSize <= 0 || s.portraitSize >= heroPickPortraitL {
-		t.Errorf("own's portrait is %d pixels, not a little smaller than a preset's", s.portraitSize)
-	}
-}
-
 func TestOwnFormAsWideAsPresets(t *testing.T) {
 	s := &HeroPickScreen{ownWeapon: dungeon.ItemGladius, own: party.Unit{
 		Portrait: "bas", AttackType: party.Melee, AttackStyle: party.Physical,
@@ -100,9 +89,83 @@ func TestOwnFormAsWideAsPresets(t *testing.T) {
 			t.Errorf("%s's details are %d pixels wide, own's form %d: the panel jumps", u.Name, pw, ow)
 		}
 	}
-	for _, c := range []*widget.Container{s.stats, s.weapon} {
-		if w, _ := c.PreferredSize(); w > heroPickDetailsW {
-			t.Errorf("a part of own's form is %d pixels wide, over its column's %d", w, heroPickDetailsW)
+	for c, most := range map[*widget.Container]int{s.stats: heroPickBesideW, s.weapon: heroPickHowW} {
+		if w, _ := c.PreferredSize(); w > most {
+			t.Errorf("a part of own's form is %d pixels wide, over the %d it has", w, most)
+		}
+	}
+}
+
+// The story is kept when the player looks at another hero and comes back, and the
+// field takes the typing in turn with the name.
+func TestOwnStory(t *testing.T) {
+	s := NewHeroPickScreen(nil, &MainScreen{})
+	s.own.Description = "One line.\nAnd another."
+	s.choose(0)
+	s.choose(len(s.presets))
+	form, _ := s.details.Children()[0].(*widget.Container)
+	story, ok := form.Children()[2].(*ui.FocusTextBox)
+	if !ok || story.Text() != s.own.Description {
+		t.Fatal("the story is not in the form")
+	}
+	if story.IsFocused() {
+		t.Error("the story takes the typing from the start")
+	}
+	if w, _ := story.PreferredSize(); w != heroPickDetailsW {
+		t.Errorf("the story is %d pixels wide", w)
+	}
+}
+
+func TestRandomPortraitIsNobodyElses(t *testing.T) {
+	presets := adventurePresets()
+	taken := map[string]bool{}
+	for _, u := range presets {
+		taken[u.Portrait] = true
+	}
+	for _, f := range dungeon.Foes {
+		taken[f.Portrait] = true
+	}
+	met := map[string]bool{}
+	for range 200 {
+		key := randomPortrait(presets)
+		if key == "" || taken[key] {
+			t.Fatalf("own's portrait is %q", key)
+		}
+		met[key] = true
+	}
+	if len(met) < 5 {
+		t.Errorf("only %d portraits in 200 picks", len(met))
+	}
+}
+func TestHeroesSetOutWithTheirPersonality(t *testing.T) {
+	s := NewHeroPickScreen(nil, &MainScreen{})
+	seen := map[dungeon.SkillID]bool{}
+	for i := range s.presets {
+		s.choose(i)
+		id := s.heroPersonality()
+		if id == "" || seen[id] {
+			t.Errorf("%s has personality %q", s.presets[i].Name, id)
+		}
+		seen[id] = true
+	}
+	for _, h := range s.otherHeroes() {
+		if h.Personality == "" {
+			t.Errorf("%s is met with no personality", h.Name)
+		}
+	}
+
+	s.choose(len(s.presets))
+	for _, id := range dungeon.Personalities {
+		s.ownPersonality = id
+		s.renderPersonality()
+		if s.heroPersonality() != id {
+			t.Errorf("own hero does not get %s", id)
+		}
+		if w, _ := s.trait.PreferredSize(); w > heroPickWhoW {
+			t.Errorf("%s makes the choice %d pixels wide", id, w)
+		}
+		if _, h := s.details.Children()[0].PreferredSize(); h > s.details.GetWidget().MinHeight {
+			t.Errorf("%s makes the panel jump", id)
 		}
 	}
 }

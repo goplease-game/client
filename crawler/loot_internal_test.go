@@ -1,6 +1,7 @@
 package crawler
 
 import (
+	"fmt"
 	"io/fs"
 	"math/rand/v2"
 	"os"
@@ -33,7 +34,7 @@ func TestFoundThingsAreWhole(t *testing.T) {
 	kinds, given := map[Kind]bool{}, map[SkillID]bool{}
 	for n := range 6000 {
 		depth := 1 + n%MaxDepth
-		id := rollLoot(rng, depth, n%2 == 0)
+		id := rollLoot(rng, depth)
 		it := ItemByID(id)
 		if it == nil || it.ID != id || it.Name == "" || it.Tint == "" || it.Level != depth || len(it.slots()) == 0 {
 			t.Fatalf("%s is not a whole thing: %+v", id, it)
@@ -53,7 +54,7 @@ func TestFoundThingsAreWhole(t *testing.T) {
 		checkStats(t, it)
 		for _, sk := range it.Skills {
 			s := SkillByID(sk)
-			if it.Kind != KindWeapon && !slices.Contains(s.Items, it.Kind) || n%2 == 0 && s.NeedsAllies {
+			if it.Kind != KindWeapon && !slices.Contains(s.Items, it.Kind) {
 				t.Fatalf("%s gives %s", it.Name, sk)
 			}
 			given[sk] = true
@@ -106,20 +107,17 @@ func checkStats(t *testing.T, it *Item) {
 }
 
 func TestOneItemKindGivesTheSkillsListedForIt(t *testing.T) {
-	names := func(k Kind, alone bool) (out []ability.ID) {
-		for _, sk := range skillsFor(k, alone) {
+	names := func(k Kind) (out []ability.ID) {
+		for _, sk := range skillsFor(k) {
 			out = append(out, sk.Ability)
 		}
 		return out
 	}
-	if got := names(KindGloves, true); !slices.Equal(got, []ability.ID{ability.AdventureHeal, ability.AdventureHuntersMark}) {
+	if got := names(KindGloves); !slices.Equal(got, []ability.ID{ability.AdventureHeal, ability.AdventureHuntersMark}) {
 		t.Errorf("gloves may give %v", got)
 	}
-	if len(names(KindRing, false)) != 0 || len(names(KindPants, false)) != 0 {
-		t.Error("rings or pants give skills")
-	}
-	if len(names(KindNecklace, true)) >= len(names(KindNecklace, false)) {
-		t.Error("a hero alone finds skills for allies")
+	if len(names(KindRing)) != 0 || len(names(KindPants)) != 0 || len(names(KindNecklace)) != 0 {
+		t.Error("rings, pants or necklaces give skills")
 	}
 }
 
@@ -127,7 +125,7 @@ func TestDeeperThingsAreStronger(t *testing.T) {
 	sum := func(depth int) (n int) {
 		rng := rand.New(rand.NewPCG(3, 4)) //nolint:gosec // a test
 		for range 500 {
-			it := ItemByID(rollLoot(rng, depth, true))
+			it := ItemByID(rollLoot(rng, depth))
 			n += it.HP + it.ATK
 		}
 		return n
@@ -165,11 +163,11 @@ func TestGearHPNeitherHealsNorKills(t *testing.T) {
 func TestGearAbilitiesReachTheArena(t *testing.T) {
 	var e Equipment
 	e.Equip(ItemGladius)
-	for _, k := range []Kind{KindHelmet, KindArmor, KindGloves, KindBoots, KindNecklace, KindShield} {
+	for _, k := range []Kind{KindHelmet, KindArmor, KindGloves, KindBoots, KindShield} {
 		e.Equip(thing(t, k, 1, func(it *Item) bool { return len(it.Skills) > 0 }).ID)
 	}
-	if _, _, abilities := e.Fighting(); len(abilities) != 6 {
-		t.Fatalf("six skills give %v", abilities)
+	if _, _, abilities := e.Fighting(); len(abilities) != 5 {
+		t.Fatalf("five skills give %v", abilities)
 	}
 }
 
@@ -180,7 +178,7 @@ func TestChestsStandWhereTheyCanBeOpened(t *testing.T) {
 		for _, depth := range []int{1, 5, MaxDepth} {
 			l := Generate(seed, depth)
 			packs := Packs(l)
-			chests := chestsOf(l, packs, true)
+			chests := chestsOf(l, packs)
 			if want := baseChests + (depth-1)/chestStep; len(chests) != want {
 				t.Fatalf("seed %d depth %d: %d chests, want %d", seed, depth, len(chests), want)
 			}
@@ -204,7 +202,7 @@ func TestChestIsOpenedOnce(t *testing.T) {
 	r.packs = nil
 	c := r.Chests()[0]
 	r.heroes[0] = walker{cell: c.Cell}
-	r.Update(0)
+	r.Tick()
 	taken, coins := r.TakeFound()
 	found := idsOf(taken)
 	if !r.Chests()[0].Open || !slices.Contains(found, c.item) || !has(r, found) {
@@ -214,7 +212,7 @@ func TestChestIsOpenedOnce(t *testing.T) {
 		t.Fatalf("the chest gave %d coins, the party has %d", coins, r.Coins())
 	}
 	had := len(r.Bag())
-	r.Update(0)
+	r.Tick()
 	if found, more := r.TakeFound(); len(r.Bag()) != had || len(found) != 0 || more != 0 {
 		t.Fatal("the chest was opened twice")
 	}
@@ -226,7 +224,7 @@ func TestSomeFoesLeaveThings(t *testing.T) {
 		l := Generate(seed, 1)
 		for _, p := range Packs(l) {
 			foes += len(p.Enemies)
-			drops += len(dropsOf(l, p, true))
+			drops += len(dropsOf(l, p))
 		}
 	}
 	if share := 100 * drops / foes; share < dropChance-3 || share > dropChance+3 {
@@ -268,8 +266,8 @@ func TestAxeIsWorthBothHands(t *testing.T) {
 			t.Errorf("on level %d an axe adds up to %d ATK, a sword %d", level, axe, sword)
 		}
 	}
-	if got := best(ItemBattleAxe, MaxDepth); got != 9 {
-		t.Errorf("the best axe adds %d ATK, want 9", got)
+	if got := best(ItemBattleAxe, MaxDepth); got != 11 {
+		t.Errorf("the best axe adds %d ATK, want 11", got)
 	}
 }
 
@@ -506,6 +504,63 @@ func TestChalkIsRarerDeeperDown(t *testing.T) {
 	} {
 		if got := chalkChance(tc.depth, tc.misses); got != tc.want {
 			t.Errorf("on level %d after %d misses the chance is %d%%, want %d%%", tc.depth, tc.misses, got, tc.want)
+		}
+	}
+}
+
+// A shield adds HP or ATK to its skill, and now and then both.
+func TestShieldsAddHPOrATK(t *testing.T) {
+	const n = 1000
+	for _, level := range []int{1, 8} {
+		hp, atk, both := 0, 0, 0
+		for seed := range uint32(n) {
+			it := loot{kind: KindShield, level: level, seed: seed}.make()
+			if len(it.Skills) != 1 {
+				t.Fatalf("%s has skills %v", it.Name, it.Skills)
+			}
+			switch {
+			case it.HP > 0 && it.ATK > 0:
+				both++
+			case it.HP > 0:
+				hp++
+			case it.ATK > 0:
+				atk++
+			default:
+				t.Fatalf("%s adds nothing", it.Name)
+			}
+		}
+		if hp < n*3/10 || atk < n*3/10 || both < n/10 || both > n*3/10 {
+			t.Errorf("level %d: %d add HP, %d ATK, %d both", level, hp, atk, both)
+		}
+	}
+}
+
+// A two-handed weapon is nearly as good as two one-handed ones of its sort, made for the same
+// level and improved as many times, and never better on the average.
+func TestTwoHandedWeaponsAreWorthBothHands(t *testing.T) {
+	const n = 4000
+	for _, level := range []int{1, 4, 7, 10} {
+		for improved := range maxImproved + 1 {
+			sum, count := map[[2]bool]int{}, map[[2]bool]int{}
+			for seed := range uint32(n) {
+				it := loot{kind: KindWeapon, level: level, seed: seed}.make()
+				if improved > 0 {
+					it = ItemByID(ItemID(fmt.Sprintf("%s+%d", it.ID, improved)))
+				}
+				sort := [2]bool{it.TwoHanded, it.Ranged}
+				sum[sort] += it.ATK
+				count[sort]++
+			}
+			for _, ranged := range []bool{false, true} {
+				mean := func(two bool) float64 {
+					sort := [2]bool{two, ranged}
+					return float64(sum[sort]) / float64(count[sort])
+				}
+				if short := 2*mean(false) - mean(true); short < 0.7 || short > 1.3 {
+					t.Errorf("level %d +%d, ranged %v: %.1f ATK, two one-handed %.1f",
+						level, improved, ranged, mean(true), 2*mean(false))
+				}
+			}
 		}
 	}
 }

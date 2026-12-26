@@ -3,6 +3,8 @@ package screen
 import (
 	"fmt"
 	"image/color"
+	"math/rand/v2"
+	"slices"
 	"strconv"
 
 	"github.com/ebitenui/ebitenui"
@@ -12,8 +14,10 @@ import (
 	"github.com/goplease-game/client/asset"
 	"github.com/goplease-game/client/backdrop"
 	dungeon "github.com/goplease-game/client/crawler"
+	"github.com/goplease-game/client/screen/arena"
 	"github.com/goplease-game/client/screen/crawler"
 	"github.com/goplease-game/client/ui"
+	"github.com/goplease-game/game-server/ability"
 	"github.com/goplease-game/game-server/party"
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
@@ -24,22 +28,39 @@ const (
 	heroPickGap      = 10
 	// heroPickCardWidth fits a portrait's button and a name under it.
 	heroPickCardWidth = 96
-	// heroPickDetailsW is the width of each of the details' two columns.
-	heroPickDetailsW  = 400
+	// The details have two columns: who the hero is, heroPickWhoW wide, and how they
+	// fight, heroPickHowW wide. heroPickDetailsW is the width of both.
+	heroPickWhoW      = 460
+	heroPickHowW      = 340
 	heroPickColumnGap = 32
+	heroPickDetailsW  = heroPickWhoW + heroPickColumnGap + heroPickHowW
 	// heroPickBesideW is the width of what stands beside a hero's portrait.
-	heroPickBesideW     = heroPickDetailsW - heroPickPortraitL - 16
-	heroPickPortraitL   = 72
-	heroPickWeapon      = 40
+	heroPickBesideW   = heroPickWhoW - heroPickPortraitL - heroPickPortraitGap
+	heroPickPortraitL = 72
+	heroPickWeapon    = 40
+	// heroPickTrait and heroPickTraitGap fit the pictures of all the personalities in
+	// one line.
+	heroPickTrait       = 36
+	heroPickTraitGap    = 6
 	heroPickStatGap     = 10
-	heroPickInputGap    = 6
 	heroPickPortraitGap = 16
 	// portraitButtonPad is the space coloredIconButton leaves round its icon.
 	portraitButtonPad  = 4
 	heroPickStatValueW = 24
+	// heroPickStepButton is the diameter of the buttons that change a stat.
+	heroPickStepButton = 20
+	// heroPickOwnPortrait is the player's own portrait: with the pad of its button as
+	// large as a preset's.
+	heroPickOwnPortrait = heroPickPortraitL - 2*portraitButtonPad
+	// heroPickStoryGap is on each side of the line over a hero's story.
+	heroPickStoryGap  = 14
+	heroPickStoryText = 16
+	// heroPickStoryW and heroPickStoryLines are the size of the field for own's.
+	heroPickStoryW     = heroPickDetailsW - ui.TextBoxExtraW
+	heroPickStoryLines = 4
 )
 
-// heroPickLineColor is the line under the heroes to choose.
+// heroPickLineColor is the color of the lines that part the panel.
 var heroPickLineColor = color.NRGBA{R: 255, G: 255, B: 255, A: 50}
 
 // HeroPickScreen is where an adventure starts: the player takes one of the
@@ -60,17 +81,17 @@ type HeroPickScreen struct {
 	// weapons are the presets' weapons, by preset; ownWeapon is own's.
 	weapons   []dungeon.ItemID
 	ownWeapon dungeon.ItemID
+	// ownPersonality is own's; the presets have theirs, see presetPersonality.
+	ownPersonality dungeon.SkillID
 
 	cards    *widget.Container
 	details  *widget.Container
 	portrait *widget.Container // own's portrait, a click opens the picker
 	weapon   *widget.Container // own's weapon
+	trait    *widget.Container // own's personality
 	stats    *widget.Container // own's stats
-	// portraitSize is own's portrait's size in the form, as tall as the
-	// inputs beside it.
-	portraitSize int
-	problems     *widget.Text // what keeps own from setting out
-	startBtn     *widget.Button
+	problems *widget.Text      // what keeps own from setting out
+	startBtn *widget.Button
 
 	modal            *modal
 	next             game.Screen
@@ -80,15 +101,17 @@ type HeroPickScreen struct {
 // NewHeroPickScreen shows the heroes to start an adventure with, the first
 // one chosen. Back goes to main.
 func NewHeroPickScreen(ctx *game.Context, main *MainScreen) *HeroPickScreen {
+	presets := adventurePresets()
 	s := &HeroPickScreen{
-		bg:        main.bg,
-		ctx:       ctx,
-		main:      main,
-		presets:   adventurePresets(),
-		ownWeapon: dungeon.ItemGladius,
+		bg:             main.bg,
+		ctx:            ctx,
+		main:           main,
+		presets:        presets,
+		ownWeapon:      dungeon.ItemGladius,
+		ownPersonality: dungeon.Personalities[0],
 		own: party.Unit{
 			Slot:        1,
-			Portrait:    newUnitPortrait(1),
+			Portrait:    randomPortrait(presets),
 			AttackType:  party.Melee,
 			AttackStyle: party.Physical,
 			HP:          party.BaseHP,
@@ -97,7 +120,7 @@ func NewHeroPickScreen(ctx *game.Context, main *MainScreen) *HeroPickScreen {
 		},
 	}
 
-	panel := ui.NewPanel("Choose your hero")
+	panel := ui.NewPanel("What brings you down here?")
 
 	s.cards = widget.NewContainer(widget.ContainerOpts.Layout(widget.NewGridLayout(
 		widget.GridLayoutOpts.Columns(len(s.presets)+1),
@@ -105,11 +128,11 @@ func NewHeroPickScreen(ctx *game.Context, main *MainScreen) *HeroPickScreen {
 	)))
 	s.details = widget.NewContainer(
 		widget.ContainerOpts.Layout(widget.NewRowLayout(widget.RowLayoutOpts.Direction(widget.DirectionVertical))),
-		widget.ContainerOpts.WidgetOpts(widget.WidgetOpts.MinSize(2*heroPickDetailsW+heroPickColumnGap, 0)),
+		widget.ContainerOpts.WidgetOpts(widget.WidgetOpts.MinSize(heroPickDetailsW, 0)),
 	)
 	panel.AddContent(centered(s.cards), spacer(4), heroPickDivider(), spacer(4), s.details) //nolint:mnd
 
-	s.startBtn = ui.PrimaryIconButton("Set out", 14, asset.IconArrowRight, func(_ *widget.ButtonClickedEventArgs) { //nolint:mnd
+	s.startBtn = ui.PrimaryPictureButton("Open the gate", 14, "dungeon_gate_stairs.png", func(_ *widget.ButtonClickedEventArgs) { //nolint:mnd
 		s.setOut()
 	})
 	panel.AddControlEnd(s.startBtn)
@@ -135,6 +158,7 @@ func (s *HeroPickScreen) Update(_ *game.Game) (game.Screen, error) {
 
 	if inpututil.IsKeyJustPressed(ebiten.KeyEscape) {
 		if s.modal == nil {
+			s.ui.ClearFocus()
 			return s.main, nil
 		}
 		s.modal.close()
@@ -176,6 +200,15 @@ func (s *HeroPickScreen) heroWeapon() dungeon.ItemID {
 	}
 
 	return s.ownWeapon
+}
+
+// heroPersonality returns the personality of the chosen hero.
+func (s *HeroPickScreen) heroPersonality() dungeon.SkillID {
+	if s.chosen < len(s.presets) {
+		return presetPersonality(&s.presets[s.chosen])
+	}
+
+	return s.ownPersonality
 }
 
 // choose shows hero i, len(presets) for the player's own.
@@ -222,6 +255,19 @@ func (s *HeroPickScreen) card(portrait, name string, i int) *widget.Container {
 	return c
 }
 
+// randomPortrait picks a portrait for the player's own hero to start with: not that of
+// a built-in hero, to tell them apart in the dungeon.
+func randomPortrait(presets []party.Unit) string {
+	keys := slices.DeleteFunc(slices.Clone(ui.Portraits()), func(key string) bool {
+		return slices.ContainsFunc(presets, func(u party.Unit) bool { return u.Portrait == key })
+	})
+	if len(keys) == 0 {
+		return newUnitPortrait(1)
+	}
+
+	return keys[rand.IntN(len(keys))] //nolint:gosec // a face, not a secret
+}
+
 // adventurePresets returns the built-in heroes as they go down the
 // dungeon: without their arena abilities, and all on one stat budget. The
 // arena takes a point for fighting from afar; in the dungeon a weapon says
@@ -241,78 +287,78 @@ func adventurePresets() []party.Unit {
 	return units
 }
 
-// presetDetails shows a built-in hero: who they are and their stats on
-// the left, the weapon they set out with on the right.
+// presetDetails shows a built-in hero: who they are, their stats and their
+// personality on the left, the weapon they set out with on the right, and under them
+// their story.
 func presetDetails(u *party.Unit, weapon dungeon.ItemID) *widget.Container {
-	return detailsColumns(
-		column(12, //nolint:mnd
-			row(16, //nolint:mnd
+	details := column(heroPickStoryGap, detailsColumns(
+		column(heroPickStoryGap,
+			row(heroPickPortraitGap,
 				widget.NewGraphic(widget.GraphicOpts.Image(ui.PortraitImage(u.Portrait, heroPickPortraitL))),
-				column(6, //nolint:mnd
+				column(4, //nolint:mnd
 					rosterText(u.Name, 22, leaderboardTextColor),                                                    //nolint:mnd
 					rosterText(u.Description, 14, leaderboardMutedColor, widget.TextOpts.MaxWidth(heroPickBesideW)), //nolint:mnd
+					statsLine(u, nil),
 				),
 			),
-			statsLine(u, nil),
+			column(10, formLabel("Personality"), personalityInfo(presetPersonality(u), true)), //nolint:mnd
 		),
 		column(10, //nolint:mnd
 			formLabel("Starting weapon"),
 			weaponInfo(dungeon.ItemByID(weapon)),
 		),
-	)
+	))
+	if story := heroStories[u.Name]; story != "" {
+		details.AddChild(heroPickDivider(), rosterText(story, heroPickStoryText, leaderboardTextColor,
+			widget.TextOpts.MaxWidth(heroPickDetailsW)))
+	}
+
+	return details
 }
 
 // ownForm is the form of the player's own hero: portrait, name,
-// description, weapon and stats.
+// description, weapon, personality and stats.
 func (s *HeroPickScreen) ownForm() *widget.Container {
-	name := rosterInput("Hero name", party.MaxNameLen, heroPickBesideW, func(text string) { //nolint:mnd
+	name := rosterInput("Your name", party.MaxNameLen, heroPickBesideW, func(text string) { //nolint:mnd
 		s.own.Name = text
 		s.renderCards()
 		s.renderProblems()
 	})
 	name.SetText(s.own.Name)
 
-	desc := rosterInput("A line about the hero (optional)", party.MaxDescriptionLen, heroPickBesideW, func(text string) {
+	story := ui.NewFocusTextBox(heroPickStoryW, heroPickStoryLines, heroPickStoryText, party.MaxDescriptionLen, "Your story")
+	story.SetText(s.own.Description)
+	story.OnChange = func(text string) {
 		s.own.Description = text
 		s.renderProblems()
-	})
-	desc.SetText(s.own.Description)
-
-	// The portrait stands as tall as the name and the description together.
-	// An input knows its size only once validated.
-	name.Validate()
-	desc.Validate()
-	_, nh := name.PreferredSize()
-	_, dh := desc.PreferredSize()
-	s.portraitSize = nh + heroPickInputGap + dh - 2*portraitButtonPad
-	// The inputs take the rest of the column beside it.
-	beside := heroPickDetailsW - s.portraitSize - 2*portraitButtonPad - heroPickPortraitGap
-	name.GetWidget().MinWidth = beside
-	desc.GetWidget().MinWidth = beside
+	}
 
 	s.portrait = column(0)
 	s.weapon = column(6)                                                                          //nolint:mnd
+	s.trait = column(6)                                                                           //nolint:mnd
 	s.stats = column(6)                                                                           //nolint:mnd
 	s.problems = rosterText("", 14, rosterErrorColor, widget.TextOpts.MaxWidth(heroPickDetailsW)) //nolint:mnd
 	s.renderPortrait()
 	s.renderWeapon()
+	s.renderPersonality()
 	s.renderStats()
 
-	return detailsColumns(
-		column(12, //nolint:mnd
-			row(heroPickPortraitGap, s.portrait, column(heroPickInputGap, name, desc)),
-			s.stats,
-			s.problems,
+	columns := detailsColumns(
+		column(heroPickStoryGap,
+			row(heroPickPortraitGap, s.portrait, column(8, name, s.stats)), //nolint:mnd
+			column(10, formLabel("Personality"), s.trait),                  //nolint:mnd
 		),
 		column(10, //nolint:mnd
 			formLabel("Starting weapon"), s.weapon,
 		),
 	)
+
+	return column(heroPickStoryGap, columns, heroPickDivider(), story, s.problems)
 }
 
 func (s *HeroPickScreen) renderPortrait() {
 	s.portrait.RemoveChildren()
-	s.portrait.AddChild(portraitButton(s.own.Portrait, s.portraitSize, false, func() {
+	s.portrait.AddChild(portraitButton(s.own.Portrait, heroPickOwnPortrait, false, func() {
 		if s.modal != nil {
 			return
 		}
@@ -345,6 +391,25 @@ func (s *HeroPickScreen) setWeapon(id dungeon.ItemID) {
 	s.ownWeapon = id
 	s.renderWeapon()
 }
+
+// renderPersonality shows the personalities to choose from for own, each with its
+// card over it, the chosen one framed and told about under them.
+func (s *HeroPickScreen) renderPersonality() {
+	s.trait.RemoveChildren()
+	choices := row(heroPickTraitGap)
+	for _, id := range dungeon.Personalities {
+		sk := dungeon.SkillByID(id)
+		bg := arena.AbilityCardBgColor(ability.ByID(sk.Ability))
+		choices.AddChild(coloredIconButton(asset.Image(sk.Icon, heroPickTrait), bg, rosterSlotHover,
+			id == s.ownPersonality, false, func() {
+				s.ownPersonality = id
+				s.renderPersonality()
+			}, nil,
+			widget.ButtonOpts.WidgetOpts(widget.WidgetOpts.ToolTip(crawler.SkillToolTip(sk)))))
+	}
+	s.trait.AddChild(choices, personalityInfo(s.ownPersonality, false))
+}
+
 func (s *HeroPickScreen) renderStats() {
 	s.stats.RemoveChildren()
 	s.stats.AddChild(statsLine(&s.own, func() {
@@ -379,7 +444,9 @@ func (s *HeroPickScreen) setOut() {
 		return
 	}
 	s.main.music.FadeOut(practiceMusicFade)
-	s.next = NewCrawlerScreen(s.ctx, crawler.Hero{Unit: *s.hero(), Weapon: s.heroWeapon()}, s.otherHeroes())
+	s.next = NewCrawlerScreen(s.ctx, crawler.Hero{
+		Unit: *s.hero(), Weapon: s.heroWeapon(), Personality: s.heroPersonality(),
+	}, s.otherHeroes())
 }
 
 // otherHeroes returns the built-in heroes but the one chosen: those the
@@ -388,7 +455,7 @@ func (s *HeroPickScreen) otherHeroes() []crawler.Hero {
 	var others []crawler.Hero
 	for i, u := range s.presets {
 		if i != s.chosen {
-			others = append(others, crawler.Hero{Unit: u, Weapon: s.weapons[i]})
+			others = append(others, crawler.Hero{Unit: u, Weapon: s.weapons[i], Personality: presetPersonality(&u)})
 		}
 	}
 
@@ -422,13 +489,19 @@ func (s *HeroPickScreen) tallestDetails() int {
 		h = max(h, ph)
 	}
 
-	own := s.own
+	own, personality := s.own, s.ownPersonality
 	s.own.ATK--
 	s.startBtn.GetWidget().Disabled = true
 	form := s.ownForm()
 	s.problems.Label = "Name is required"
 	_, fh := form.PreferredSize()
-	s.own = own
+	for _, id := range dungeon.Personalities {
+		s.ownPersonality = id
+		s.renderPersonality()
+		_, ph := form.PreferredSize()
+		fh = max(fh, ph)
+	}
+	s.own, s.ownPersonality = own, personality
 
 	return max(h, fh)
 }
@@ -452,6 +525,40 @@ func presetWeapon(u *party.Unit) dungeon.ItemID {
 	return dungeon.ItemGladius
 }
 
+// presetPersonality returns the personality of a built-in hero: their passive ability
+// in the arena, as it is in the dungeon.
+func presetPersonality(u *party.Unit) dungeon.SkillID {
+	for _, d := range party.Default().Units {
+		if d.Name == u.Name {
+			return dungeon.PersonalityOf(d.Abilities[party.Passive])
+		}
+	}
+
+	return ""
+}
+
+// personalityInfo tells about a personality: its name and what it does, beside its
+// picture if picture is set.
+func personalityInfo(id dungeon.SkillID, picture bool) *widget.Container {
+	sk := dungeon.SkillByID(id)
+	if sk == nil {
+		return row(0)
+	}
+	w := heroPickWhoW
+	if picture {
+		w -= heroPickWeapon + 10 //nolint:mnd
+	}
+	about := column(2, //nolint:mnd
+		rosterText(sk.Name, 16, leaderboardTextColor),                                               //nolint:mnd
+		rosterText(sk.Description, 13, leaderboardMutedColor, widget.TextOpts.MaxWidth(float64(w))), //nolint:mnd
+	)
+	if !picture {
+		return about
+	}
+
+	return row(10, abilityTile(ability.ByID(sk.Ability), heroPickWeapon, heroPickWeapon-2*portraitButtonPad), about) //nolint:mnd
+}
+
 // weaponInfo tells about a weapon: its picture and name, how it is held
 // and used. Its picture shows the weapon's card, with the skill it gives.
 func weaponInfo(it *dungeon.Item) *widget.Container {
@@ -472,13 +579,13 @@ func weaponInfo(it *dungeon.Item) *widget.Container {
 // detailsColumns puts a hero's details side by side: who they are on the
 // left, how they fight on the right.
 func detailsColumns(who widget.PreferredSizeLocateableWidget, how *widget.Container) *widget.Container {
-	who.GetWidget().MinWidth = heroPickDetailsW
-	how.GetWidget().MinWidth = heroPickDetailsW
+	who.GetWidget().MinWidth = heroPickWhoW
+	how.GetWidget().MinWidth = heroPickHowW
 
 	return row(heroPickColumnGap, who, how)
 }
 
-// heroPickDivider is a thin line across the panel, under the heroes.
+// heroPickDivider is a thin line across the panel.
 func heroPickDivider() *widget.Container {
 	return widget.NewContainer(
 		widget.ContainerOpts.BackgroundImage(eimage.NewNineSliceColor(heroPickLineColor)),
@@ -512,7 +619,7 @@ func statsLine(u *party.Unit, changed func()) *widget.Container {
 			return
 		}
 		button := func(text string, d int, show bool) *widget.Button {
-			b := ui.TightButton(text, 14, func(_ *widget.ButtonClickedEventArgs) { //nolint:mnd
+			b := ui.RoundButton(text, 14, heroPickStepButton, func(_ *widget.ButtonClickedEventArgs) { //nolint:mnd
 				*field += d
 				changed()
 			})

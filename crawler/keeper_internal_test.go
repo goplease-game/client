@@ -154,3 +154,22 @@ func TestKeysCostMoreDeeperDown(t *testing.T) {
 		}
 	}
 }
+
+// The deeper the smith is, the more an improvement costs.
+func TestImprovementsCostMoreFurtherDown(t *testing.T) {
+	r := NewRun(1, 1)
+	for _, tc := range []struct {
+		depth, want int
+		id          ItemID
+	}{
+		{1, improveCost, ItemGladius},
+		{1, 3 * improveCost, ItemGladius + "+2"},
+		{8, 8 * improveCost, ItemGladius},
+		{8, 24 * improveCost, ItemGladius + "+2"},
+	} {
+		r.Level.Depth = tc.depth
+		if _, cost, ok := r.Improved(tc.id); !ok || cost != tc.want {
+			t.Errorf("%s on level %d costs %d, want %d", tc.id, tc.depth, cost, tc.want)
+		}
+	}
+}

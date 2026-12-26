@@ -14,8 +14,8 @@ func twoPacks(t *testing.T) *Run {
 	r := NewRun(1, 1)
 	cells := nearest(r.Level.Exit, 4, r.Level.IsFloor, func(c ds.HexCoord) bool { return c != r.Level.Exit })
 	r.packs = []Pack{
-		{Room: 1, Enemies: []Enemy{{Foe: FoeGoblin, Cell: cells[0], Aggro: 3}, {Foe: FoeBandit, Cell: cells[1], Aggro: 3}}},
-		{Room: 2, Enemies: []Enemy{{Foe: FoeGoblin, Cell: cells[2], Aggro: 3}}},
+		{Room: 1, Enemies: []Enemy{{Foe: FoeRat, Cell: cells[0], Aggro: 3}, {Foe: FoeBully, Cell: cells[1], Aggro: 3}}},
+		{Room: 2, Enemies: []Enemy{{Foe: FoeRat, Cell: cells[2], Aggro: 3}}},
 	}
 	r.facing, r.fighting = 0, true
 
@@ -30,7 +30,7 @@ func TestEscapeLeavesTheFoesAsTheyAre(t *testing.T) {
 		t.Fatalf("%d packs left, %d coins, %d HP", len(r.packs), r.Coins(), r.Stats(0).HP)
 	}
 	p := r.packs[0]
-	if len(p.Enemies) != 1 || p.Enemies[0].HP != 7 || p.Enemies[0].Cell != to || p.Enemies[0].Foe != FoeBandit || p.size() != 2 {
+	if len(p.Enemies) != 1 || p.Enemies[0].HP != 7 || p.Enemies[0].Cell != to || p.Enemies[0].Foe != FoeBully || p.size() != 2 {
 		t.Fatalf("the pack is %+v", p)
 	}
 	if _, facing := r.Facing(); facing || !r.WalkTo(anotherCell(r)) {

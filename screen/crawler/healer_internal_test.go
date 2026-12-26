@@ -74,7 +74,7 @@ func TestGamblerFadesAway(t *testing.T) {
 	v.Keeper, v.Open = dungeon.KeeperGambler, true
 	before := len(s.run.Keepers())
 	s.sendGamblerAway()
-	if len(s.run.Keepers()) != before-1 || len(s.leaving) != 1 || s.leaving[0].Keeper != dungeon.KeeperGambler {
+	if len(s.run.Keepers()) != before-1 || len(s.leaving) != 1 || s.leaving[0].portrait != keepers[dungeon.KeeperGambler].portrait {
 		t.Fatalf("%v fade away", s.leaving)
 	}
 	s.fadeLeaving(leaveTime / 2)
@@ -85,5 +85,26 @@ func TestGamblerFadesAway(t *testing.T) {
 	s.fadeLeaving(leaveTime)
 	if len(s.leaving) != 0 {
 		t.Fatal("still there")
+	}
+}
+
+func TestTeacherLeavesAfterTheTalk(t *testing.T) {
+	s := NewScreen([]Hero{{Unit: party.Unit{Name: "Bas", HP: 20, ATK: 2, MP: 3}, Weapon: dungeon.ItemGladius}}, nil,
+		func() int64 { return 1 })
+	v := &s.run.Level.Vaults[0]
+	v.Keeper, v.Open = dungeon.KeeperTeacher, true
+	s.teach()
+	s.resume()
+	if len(s.leaving) != 0 || len(s.run.Keepers()) != 1 {
+		t.Fatal("the teacher leaves with a lesson to give")
+	}
+	s.teach()
+	s.run.Teach(0, dungeon.StatHP)
+	if len(s.run.Keepers()) != 1 {
+		t.Fatal("the teacher leaves in the middle of the talk")
+	}
+	s.resume()
+	if len(s.leaving) != 1 || len(s.run.Keepers()) != 0 {
+		t.Fatal("the teacher stays")
 	}
 }

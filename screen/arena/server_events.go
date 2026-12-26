@@ -27,7 +27,7 @@ func (s *Screen) handleServerMessage(msg ws.InMessage) {
 	case ws.YouWin, ws.YouLose, ws.OpponentSurrendered, ws.OppDisconnectedAction:
 		s.handleGameOver(msg)
 	case ws.EscapedAction:
-		s.handleEscaped(msg.Data)
+		s.handleEscaped()
 	case ws.PlaceUnitAction:
 		s.handlePlaceUnit()
 	case ws.EndTurnAction:
@@ -97,6 +97,7 @@ func (s *Screen) handleServerError(data json.RawMessage) {
 		log.Fatal("handleServerError unmarshal:", err)
 	}
 
+	s.autoBattleRefused()
 	s.setStatus("ERROR: " + msg.Message)
 }
 
@@ -119,7 +120,6 @@ func (s *Screen) handleGameOver(msg ws.InMessage) {
 		return
 	}
 
-	s.tellStats(&stats)
 	switch msg.Action {
 	case ws.YouWin, ws.OpponentSurrendered, ws.OppDisconnectedAction:
 		if msg.Action == ws.YouWin && s.snapshot.Tutorial.Briefing {
@@ -135,14 +135,6 @@ func (s *Screen) handleGameOver(msg ws.InMessage) {
 		s.showGameOverOverlay(true, explain, &stats, s.player.ID)
 	case ws.YouLose:
 		s.showGameOverOverlay(false, "", &stats, s.player.ID)
-	}
-}
-
-// tellStats gives OnStats what the player's side did in a battle over.
-func (s *Screen) tellStats(stats *server.Stats) {
-	if s.OnStats != nil {
-		own, _ := splitPlayerStats(stats, s.player.ID)
-		s.OnStats(own, stats.Duration())
 	}
 }
 
@@ -178,12 +170,16 @@ func (s *Screen) handlePlayUnit(data json.RawMessage) {
 	unit.CurrentAP = unit.BaseAP
 	unit.PhantomAPUsedThisTurn = 0
 	unit.ItemUsedThisTurn = false
+	unit.MovedThisTurn = false
 
-
+	s.auto.plan = nil // it is another turn
 	s.activeUnitID = payload.UnitID
 	s.deselectUnit()
 	s.highlightActiveUnit()
 	s.showAbilityPanel(unit)
+	if s.botPlays() {
+		s.disableNextActionBtn()
+	}
 	s.enableNextActionBtn()
 	s.updateActiveUnitStatusLabel()
 
@@ -439,6 +435,12 @@ func (s *Screen) applyStateImmediate(target *ds.Unit, st ds.ApplyState) {
 	for t, value := range st.SetStatusValue {
 		if sv, ok := target.Statuses[t]; ok {
 			sv.Value = value
+			target.Statuses[t] = sv
+		}
+	}
+	for t, gained := range st.SetStatusGained {
+		if sv, ok := target.Statuses[t]; ok {
+			sv.Gained = gained
 			target.Statuses[t] = sv
 		}
 	}

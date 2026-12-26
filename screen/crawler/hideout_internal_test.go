@@ -80,7 +80,7 @@ func TestSecretsHintAtTheSecretRoom(t *testing.T) {
 // visit: the mini-map shows it, all of it within the frame.
 func askForTheRoom(t *testing.T, s *Screen) {
 	t.Helper()
-	s.run.AddCoins(2*s.run.SecretPrice(dungeon.SecretFoes) + s.run.SecretPrice(dungeon.SecretHideout))
+	s.run.AddCoins(4 * s.run.SecretPrice(dungeon.SecretHideout))
 	s.run.Buy(dungeon.SecretFoes)
 	s.run.Buy(dungeon.SecretChests)
 	s.whisper()
@@ -101,9 +101,13 @@ func askForTheRoom(t *testing.T, s *Screen) {
 	}
 }
 
-func TestDoubtsFit(t *testing.T) {
+func TestWhatIsAskedFits(t *testing.T) {
 	icon := coinsImage(gearCoins).Bounds().Dx()
-	for _, l := range doubts {
+	lines := slices.Clone(doubts)
+	for _, o := range offers {
+		lines = append(lines, o.asks...)
+	}
+	for _, l := range lines {
 		str := fmt.Sprintf("%d - %s", 275, l) // on the last level
 		if w, _ := text.Measure(str, ui.TextFace(talkText), 0); w > float64(talkWidth-2*talkPad-icon-gearGap) {
 			t.Errorf("%q is %v pixels wide", str, w)

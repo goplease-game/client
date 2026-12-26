@@ -2,10 +2,12 @@ package crawler
 
 import (
 	"fmt"
+	"image/color"
 
 	"github.com/ebitenui/ebitenui/widget"
 	"github.com/goplease-game/client/asset"
 	dungeon "github.com/goplease-game/client/crawler"
+	"github.com/goplease-game/client/ds"
 	"github.com/goplease-game/client/sfx"
 	"github.com/hajimehoshi/ebiten/v2"
 )
@@ -49,7 +51,7 @@ func (s *Screen) heal() {
 		}
 	}
 	render()
-	s.talkTo(dungeon.KeeperHealer, coins, options, end.box)
+	s.talkTo(dungeon.KeeperHealer, end, coins, options)
 }
 
 // gamble opens the talk with the gambler: a game of dice for each stake
@@ -75,7 +77,7 @@ func (s *Screen) gamble() {
 			note = "Three games is my limit. Come back never."
 		}
 		options.AddChild(label(note, talkText, gearLabelColor))
-		for _, stake := range dungeon.Stakes {
+		for _, stake := range s.run.Stakes() {
 			var play func()
 			if s.dice == nil && left > 0 && s.run.Coins() >= stake {
 				play = func() {
@@ -105,18 +107,45 @@ func (s *Screen) gamble() {
 		}
 	}
 	render()
-	s.talkTo(dungeon.KeeperGambler, coins, table, options, end.box)
+	s.talkTo(dungeon.KeeperGambler, end, coins, table, options)
 }
 
 // sendGamblerAway has the gambler fade away where he stands, for good.
 func (s *Screen) sendGamblerAway() {
 	for _, p := range s.run.Keepers() {
 		if p.Keeper == dungeon.KeeperGambler {
-			s.leaving = append(s.leaving, p)
+			s.fadeAway(keeperLeaves(p))
 		}
 	}
-	s.leavingFor = leaveTime
 	s.run.SwearOffDice()
+}
+
+// leaver is someone fading away: where they stood and how they look.
+type leaver struct {
+	cell     ds.HexCoord
+	portrait string
+	bg       color.Color
+}
+
+func keeperLeaves(p dungeon.KeeperPost) leaver {
+	return leaver{p.Cell, keepers[p.Keeper].portrait, keeperBg}
+}
+
+// letGo has the keepers with nothing more to offer the party fade away.
+func (s *Screen) letGo() {
+	var gone []leaver
+	for _, p := range s.run.DismissKeepers() {
+		gone = append(gone, keeperLeaves(p))
+	}
+	if len(gone) > 0 {
+		s.fadeAway(gone...)
+	}
+}
+
+// fadeAway has those in gone fade away where they stand.
+func (s *Screen) fadeAway(gone ...leaver) {
+	s.leaving = append(s.leaving, gone...)
+	s.leavingFor = leaveTime
 	sfx.Play("teleport_out.ogg")
 }
 
@@ -129,10 +158,10 @@ func (s *Screen) fadeLeaving(dt float64) {
 
 // drawLeaving draws those who leave, fainter and fainter.
 func (s *Screen) drawLeaving(screen *ebiten.Image) {
-	for _, p := range s.leaving {
-		cx, cy := s.cellScreen(p.Cell)
-		drawPortrait(screen, cx, cy, asset.Image(keepers[p.Keeper].portrait, portraitSize), keeperBg,
-			s.tokenAlpha(p.Cell)*s.leavingFor/leaveTime)
+	for _, l := range s.leaving {
+		cx, cy := s.cellScreen(l.cell)
+		drawPortrait(screen, cx, cy, asset.Image(l.portrait, portraitSize), l.bg,
+			s.tokenAlpha(l.cell)*s.leavingFor/leaveTime)
 	}
 }
 

@@ -12,7 +12,7 @@ import (
 // A second click on the same unit deselects it.
 // No-ops if the unit has already moved this turn.
 func (s *Screen) selectUnit(u *ds.Unit) {
-	if !u.CanMove() {
+	if s.botPlays() || !u.CanMove() {
 		return
 	}
 	if s.selectedUnitID == u.ID {
@@ -66,9 +66,13 @@ func (s *Screen) deselectUnit() {
 }
 
 // onReachableCellClicked is called when the player clicks a highlighted reachable cell.
-// It starts the movement animation and immediately notifies the server.
 func (s *Screen) onReachableCellClicked(to ds.HexCoord) {
-	u := s.unitByID(s.selectedUnitID)
+	s.walkTo(s.unitByID(s.selectedUnitID), to)
+}
+
+// walkTo has u, the player's acting unit, walk to to. It starts the
+// movement animation and immediately notifies the server.
+func (s *Screen) walkTo(u *ds.Unit, to ds.HexCoord) {
 	from := ds.HexCoord{Q: u.Pos.Q, R: u.Pos.R}
 
 	s.deselectUnit()
@@ -78,6 +82,7 @@ func (s *Screen) onReachableCellClicked(to ds.HexCoord) {
 		w.RemoveChildren()
 	}
 
+	u.MovedThisTurn = true
 	s.addMoveAnim(s.walkUnitAnim(u, to))
 
 	// Notify the server immediately — it does not need to wait for the animation.

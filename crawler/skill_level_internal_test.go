@@ -140,3 +140,20 @@ func TestChangesSayWhatTheHeroCanDoNow(t *testing.T) {
 		t.Fatalf("the changes are %+v", got)
 	}
 }
+
+// Each ability but a hero's fists and personality is by a thing they wear.
+func TestAbilitiesAreGivenByThings(t *testing.T) {
+	r := NewRun(1, 1)
+	r.gear[0] = Equipment{}
+	fists := r.Abilities(0)[0]
+	if it, _ := r.GivenBy(0, fists); it != nil {
+		t.Errorf("%s gives the fists", it.Name)
+	}
+	r.gear[0].Equip(ItemGladius)
+	if it, in := r.GivenBy(0, r.Abilities(0)[0]); it == nil || it.ID != ItemGladius || in != SlotMainHand {
+		t.Errorf("the strike is given by %v in %v", it, in)
+	}
+	if it, _ := r.GivenBy(0, ability.AtLevel(ability.AdventureHeal, 2)); it != nil {
+		t.Errorf("%s gives what the hero cannot do", it.Name)
+	}
+}

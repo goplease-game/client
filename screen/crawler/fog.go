@@ -54,7 +54,7 @@ func (s *Screen) drawGround(screen *ebiten.Image) {
 	s.dim.Clear()
 
 	l := s.run.Level
-	var bands, rocks vector.Path
+	var bands, rocks, rims vector.Path
 	var floor cellPaths
 	var vs []ebiten.Vertex
 	var is []uint16
@@ -65,12 +65,14 @@ func (s *Screen) drawGround(screen *ebiten.Image) {
 			continue
 		}
 		switch {
-		case l.IsFloor(c), l.LockedDoor(c):
-			floor.add(cx, cy, cornersOf(l, c))
+		case l.IsFloor(c), s.doorAt(c):
+			floor.add(cx, cy, s.cornersOf(c))
 		case isRock(l, c):
 			// Floor shows where the rock's corners are rounded off.
 			appendFill(&floor.fill, cx, cy, corners{})
-			appendFill(&rocks, cx, cy, rockCornersOf(l, c))
+			round := rockCornersOf(l, c)
+			appendFill(&rocks, cx, cy, round)
+			appendRim(&rims, l, c, cx, cy, round)
 		default:
 			s.appendBands(&bands, c)
 		}
@@ -79,11 +81,11 @@ func (s *Screen) drawGround(screen *ebiten.Image) {
 
 	// The walls go first, the floor over them, and the rocks on it.
 	for _, d := range [2]struct {
-		dst               *ebiten.Image
-		wall, floor, grid color.Color
+		dst                    *ebiten.Image
+		wall, floor, grid, rim color.Color
 	}{
-		{s.lit, wallLit, floorLit, gridLit},
-		{s.dim, wallDim, floorDim, gridDim},
+		{s.lit, wallLit, floorLit, gridLit, rimLit},
+		{s.dim, wallDim, floorDim, gridDim, rimDim},
 	} {
 		// A band is stroked twice wallBand wide along its edge, so that
 		// wallBand of it lies in the wall; the floor covers the rest. Its ends
@@ -98,7 +100,21 @@ func (s *Screen) drawGround(screen *ebiten.Image) {
 		fill(d.dst, &floor.fill, d.floor)
 		stroke(d.dst, &floor.edge, gridWidth, d.grid)
 		fill(d.dst, &rocks, d.wall)
+		stroke(d.dst, &rims, rimWidth, d.rim)
 	}
+	if !s.underArena {
+		s.drawWays()
+	}
+
+	op := &ebiten.DrawTrianglesShaderOptions{}
+	op.Images[0], op.Images[1] = s.lit, s.dim
+	s.drawPockets(screen)
+	screen.DrawTrianglesShader(vs, is, loadFogShader(), op)
+}
+
+// drawWays draws the stairs and the locked doors the party has seen on the ground.
+func (s *Screen) drawWays() {
+	l := s.run.Level
 	for _, c := range l.Stairs() {
 		if s.reveal.alpha(c) > 0 {
 			pic := gatePic
@@ -115,10 +131,12 @@ func (s *Screen) drawGround(screen *ebiten.Image) {
 			s.drawPictured(s.dim, v.Door, doorPic, doorDim)
 		}
 	}
+}
 
-	op := &ebiten.DrawTrianglesShaderOptions{}
-	op.Images[0], op.Images[1] = s.lit, s.dim
-	screen.DrawTrianglesShader(vs, is, loadFogShader(), op)
+// hexCorners are where the corners of a cell are from its middle, from the top one on.
+var hexCorners = [6][2]float64{
+	{0, -hexR}, {hexW / 2, -hexR / 2}, {hexW / 2, hexR / 2}, //nolint:mnd
+	{0, hexR}, {-hexW / 2, hexR / 2}, {-hexW / 2, -hexR / 2}, //nolint:mnd
 }
 
 // appendLooks appends cell c, six triangles round its middle, to the mesh
@@ -131,11 +149,7 @@ func (s *Screen) appendLooks(vs []ebiten.Vertex, is []uint16, c ds.HexCoord) ([]
 
 	first := uint16(len(vs)) //nolint:gosec // a screen has a few thousand cells at most
 	vs = append(vs, lookVertex(x, y, middle))
-	corners := [6][2]float64{
-		{0, -hexR}, {hexW / 2, -hexR / 2}, {hexW / 2, hexR / 2}, //nolint:mnd
-		{0, hexR}, {-hexW / 2, hexR / 2}, {-hexW / 2, -hexR / 2}, //nolint:mnd
-	}
-	for i, at := range corners {
+	for i, at := range hexCorners {
 		vs = append(vs, lookVertex(x+at[0], y+at[1], round[i]))
 		is = append(is, first, first+1+uint16(i), first+1+uint16((i+1)%6)) //nolint:gosec,mnd // 0 to 5
 	}
@@ -198,5 +212,5 @@ func (s *Screen) looks(c ds.HexCoord) (middle look, round [6]look) {
 // isGround reports whether c is floor, a rock standing in it or a locked door.
 func (s *Screen) isGround(c ds.HexCoord) bool {
 	l := s.run.Level
-	return l.IsFloor(c) || isRock(l, c) || l.LockedDoor(c)
+	return l.IsFloor(c) || isRock(l, c) || s.doorAt(c)
 }

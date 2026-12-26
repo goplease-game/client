@@ -1,7 +1,11 @@
 package crawler
 
 import (
+	"math/rand/v2"
+	"os"
 	"slices"
+	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/goplease-game/client/asset"
@@ -34,12 +38,10 @@ func TestPacksStandApart(t *testing.T) {
 					t.Fatalf("seed %d depth %d: a pack of %d", seed, depth, len(p.Enemies))
 				}
 				for _, e := range p.Enemies {
-					f, ok := FoeByID(e.Foe)
+					_, ok := FoeByID(e.Foe)
 					switch {
 					case !ok:
 						t.Fatalf("no foe %q", e.Foe)
-					case f.From > depth:
-						t.Fatalf("depth %d: %s is met from %d", depth, f.Name, f.From)
 					case !l.IsFloor(e.Cell) || e.Cell == l.Exit || taken[e.Cell]:
 						t.Fatalf("seed %d depth %d: a foe on %v", seed, depth, e.Cell)
 					case grid.Distance(e.Cell, l.Start) <= quietRadius:
@@ -81,7 +83,7 @@ func TestPartyFacesFoesItComesNear(t *testing.T) {
 		t.Fatal("the party walks away from the foes it faces")
 	}
 	for range 60 {
-		r.Update(1.0 / 60) //nolint:mnd
+		r.Tick()
 	}
 	if r.Walking() {
 		t.Fatal("the party walks on, facing foes")
@@ -133,7 +135,7 @@ func walkIntoFoes(t *testing.T, r *Run, foe ds.HexCoord) {
 			stopped = stopped || slices.ContainsFunc(r.packs, func(p Pack) bool { return p.noticed })
 			r.WalkTo(goal)
 		}
-		switch r.Update(1.0 / 60) { //nolint:mnd
+		switch r.Tick() {
 		case EventEncounter:
 			p, _ := r.Facing()
 			if !slices.ContainsFunc(p.Enemies, r.provokes) {
@@ -246,19 +248,68 @@ func samePacks(a, b []Pack) bool {
 
 func TestFoesGrowWithDepth(t *testing.T) {
 	for _, f := range Foes {
-		if u := f.Unit(1, f.From); f.HP <= 0 || u.HP != f.HP || u.ATK != f.ATK || u.MP != f.MP {
-			t.Errorf("%s first has %d HP, %d ATK and %d MP", f.Name, u.HP, u.ATK, u.MP)
-		}
-		for depth := f.From + 1; depth <= MaxDepth; depth++ {
+		for depth := 2; depth <= MaxDepth; depth++ {
 			was, now := f.Unit(1, depth-1), f.Unit(1, depth)
-			if now.HP <= was.HP || now.ATK < was.ATK || now.MP != was.MP {
+			if was.HP <= 0 || was.ATK <= 0 || now.HP <= was.HP || now.ATK < was.ATK || now.MP != was.MP {
 				t.Errorf("%s on level %d: %d HP, %d ATK; a level above: %d and %d", f.Name, depth, now.HP, now.ATK, was.HP, was.ATK)
 			}
 		}
-		hp, atk := f.StatsOn(MaxDepth)
-		t.Logf("%s on level %d: %d HP, %d ATK", f.Name, MaxDepth, hp, atk)
+		hp, atk := f.StatsOn(1)
+		deepHP, deepATK := f.StatsOn(MaxDepth)
+		t.Logf("%s: %d HP, %d ATK on level 1; %d and %d on level %d", f.Name, hp, atk, deepHP, deepATK, MaxDepth)
 	}
-	if hp, atk := Foes[0].StatsOn(9); hp != 13 || atk != 6 {
-		t.Errorf("a goblin on level 9 has %d HP and %d ATK", hp, atk)
+	if hp, atk := chok.StatsOn(9); hp != 13 || atk != 6 {
+		t.Errorf("Chok on level 9 has %d HP and %d ATK", hp, atk)
+	}
+}
+
+// Each picture in the folders of the tiers is a foe of that tier.
+func TestEveryPictureIsAFoe(t *testing.T) {
+	for tier := 1; tier <= tiers; tier++ {
+		dir := "adventure/" + strconv.Itoa(tier) + "/"
+		files, err := os.ReadDir("../asset/data/units/" + dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, file := range files {
+			key := dir + strings.TrimSuffix(file.Name(), ".png")
+			if !slices.ContainsFunc(Foes, func(f Foe) bool { return f.Portrait == key && f.Tier == tier }) {
+				t.Errorf("nobody looks like %s", key)
+			}
+		}
+	}
+}
+
+// The first level is the first tier's, with some of the second and very few of the third; the
+// last one is the fourth's, with some of the third and very few of the second.
+func TestTiersShiftWithDepth(t *testing.T) {
+	const picks = 20000
+	rng := rand.New(rand.NewPCG(1, 2)) //nolint:gosec // a test
+	var met [MaxDepth + 1][tiers + 1]int
+	was := 0
+	for depth := 1; depth <= MaxDepth; depth++ {
+		sum := 0
+		for range picks {
+			tier := tierFor(rng, depth)
+			met[depth][tier]++
+			sum += tier
+		}
+		if sum <= was {
+			t.Errorf("level %d does not go further than the one above", depth)
+		}
+		was = sum
+		t.Logf("level %d: %v of %d", depth, met[depth][1:], picks)
+	}
+	first, last := met[1], met[MaxDepth]
+	for i := 1; i <= tiers; i++ {
+		if first[i] != 0 && first[i] < picks/100 || (first[i] == 0) != (i == tiers) || (last[i] == 0) != (i == 1) {
+			t.Errorf("tier %d: %d on the first level, %d on the last", i, first[i], last[i])
+		}
+	}
+	if first[1] < 5*first[3] || first[2] < 2*first[3] || last[4] < 5*last[2] || last[3] < 2*last[2] {
+		t.Errorf("the first level has %v, the last %v", first[1:], last[1:])
+	}
+	if deeper := tierFor(rng, MaxDepth+hideoutDeeper); deeper < 1 || deeper > tiers {
+		t.Errorf("tier %d in a secret room of the last level", deeper)
 	}
 }

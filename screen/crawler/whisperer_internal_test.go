@@ -31,10 +31,10 @@ func TestSecretsShowUnderTheMiniMap(t *testing.T) {
 	s.run.Level.Exit = s.run.Hero(0)
 	s.camX += 5000
 
-	s.run.AddCoins(3 * s.run.SecretPrice(dungeon.SecretLand))
+	s.run.AddCoins(6 * s.run.SecretPrice(dungeon.SecretLand))
 	for n, o := range offers {
 		if !s.run.Buy(o.secret) || len(s.knownSecrets()) != n+1 {
-			t.Fatalf("%q is not told", o.ask)
+			t.Fatalf("%q is not told", o.asks)
 		}
 		s.updateStairsBtn()
 		s.hud.Draw(canvas)
@@ -52,7 +52,7 @@ func TestSecretsShowUnderTheMiniMap(t *testing.T) {
 // all the level is cleared, known by the secrets or not.
 func TestSecretsAreTickedOff(t *testing.T) {
 	s := NewScreen([]Hero{{Unit: party.Unit{Name: "Bas", HP: 20}, Weapon: dungeon.ItemGladius}}, nil, func() int64 { return 1 })
-	s.run.AddCoins(3 * s.run.SecretPrice(dungeon.SecretLand))
+	s.run.AddCoins(6 * s.run.SecretPrice(dungeon.SecretLand))
 	s.run.Buy(dungeon.SecretLand)
 	s.run.Buy(dungeon.SecretChests)
 	for i := range s.run.Chests() {
@@ -126,5 +126,21 @@ func TestStairsButtonMovesDuringTheTalk(t *testing.T) {
 	s.hud.Draw(canvas)
 	if got, want := s.stairsBtn.GetWidget().Rect.Min.Y-before, secretsHeight(1); got != want {
 		t.Errorf("the button moved by %d, want %d", got, want)
+	}
+}
+
+// With all told the whisperer stays, secret room or not: leaving would tell which.
+func TestWhispererStaysOnceAllIsTold(t *testing.T) {
+	s := NewScreen([]Hero{{Unit: party.Unit{Name: "Bas", HP: 20}, Weapon: dungeon.ItemGladius}}, nil, func() int64 { return 1 })
+	s.run.AddCoins(6 * s.run.SecretPrice(dungeon.SecretLand))
+	for _, o := range offers {
+		s.run.Buy(o.secret)
+	}
+	for _, room := range []*dungeon.Hideout{nil, {}, {Open: true}} {
+		s.run.Level.Hideout = room
+		s.letGo()
+		if _, ok := s.run.Whisperer(); !ok || len(s.leaving) != 0 {
+			t.Errorf("with the secret room %+v the whisperer leaves", room)
+		}
 	}
 }

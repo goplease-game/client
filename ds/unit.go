@@ -37,6 +37,8 @@ type Unit struct {
 
 	IsOpponent bool `json:"is_opponent"`
 	IsDead     bool `json:"is_dead"`
+	// Pet is whether the unit fights for the player as it likes: they do not command it.
+	Pet bool `json:"pet,omitempty"`
 
 	PhantomAPUsedThisTurn int `json:"phantom_ap_used_this_turn"`
 
@@ -47,6 +49,10 @@ type Unit struct {
 	// may carry another by then, for the next turn.
 	ItemUsedThisTurn bool `json:"item_used_this_turn,omitempty"`
 
+	// MovedThisTurn is set once the player's unit has walked in its turn, or gone
+	// elsewhere by an ability of its own.
+	MovedThisTurn bool `json:"-"`
+
 	// Graphic reference to the board portrait widget, nil if not on board
 	Graphic *widget.Graphic `json:"-"`
 }
@@ -56,7 +62,7 @@ type Unit struct {
 type Item struct {
 	ID string `json:"id"`
 	// HealPercent is how much HP the item gives back, in percent of the
-	// unit's base HP, rounded up.
+	// unit's base HP, rounded down.
 	HealPercent int `json:"heal_percent,omitempty"`
 }
 

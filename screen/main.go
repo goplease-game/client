@@ -56,6 +56,10 @@ type MainScreen struct {
 	descBox    *widget.Container // holds descText over its shadow
 	descFor    *widget.Button    // the button the shown description is for
 	descAlpha  float64           // the description's opacity, 0 to 1, while it fades
+	// descPic is shown in place of descBox for its button; nil if there is none.
+	// descShown is the one of them shown last.
+	descPic   *menuPicture
+	descShown widget.PreferredSizeLocateableWidget
 
 	descRect  stdImage.Rectangle // where the description settles
 	descSlide float64            // how far right of descRect it is, sliding in
@@ -71,6 +75,8 @@ type MainScreen struct {
 	menuOpen   *menuGroup
 
 	music *sfx.MusicTrack
+
+	adventure *savedAdventure // the one to go on with; nil if there is none
 
 	userBarC      *widget.Container
 	guestIcon     *widget.Graphic   // user icon left of "Guest"
@@ -104,6 +110,12 @@ type MainScreen struct {
 	// posts is the news column on the right; footer the bar under it.
 	posts  *postsPanel
 	footer *widget.Container
+}
+
+// adventurePictures are what the button to go on with an adventure shows, one at a time.
+var adventurePictures = []string{
+	"move.png", "chest.png", "coins.png", "skeleton-key.png", "stairs.png", "closed-doors.png",
+	"flask.png", "chalk.png", "troll.png", "dungeon_gate_stairs.png",
 }
 
 // NewMainScreen creates the main menu screen with Play, Practice, Settings,
@@ -389,6 +401,7 @@ func (s *MainScreen) mainMenu(ctx *game.Context) *widget.Container {
 	s.descBox.AddChild(s.descShadow, s.descText)
 	s.descBox.GetWidget().SetVisibility(widget.Visibility_Hide)
 	s.descArea.AddChild(s.descBox)
+	s.descShown = s.descBox
 
 	pvp := s.newMenuGroup("PvP Arena", asset.IconSwords, 22, "Play against other players online", func() {
 		s.mainMenuButtonWithDesc("Find match", asset.IconSwords, 16, "Challenge other players online",
@@ -440,10 +453,23 @@ func (s *MainScreen) mainMenu(ctx *game.Context) *widget.Container {
 			})
 	})
 
-	adventureButton := s.mainMenuButtonWithDesc("Adventure", asset.IconSpider, 22,
-		"Find the way down through ten levels of the dungeon",
+	adventureText := "Adventure"
+	if s.adventure = loadSavedAdventure(); s.adventure != nil {
+		adventureText = "New Adventure"
+		s.menuMain = append(s.menuMain, s.menuButtonWithDesc(ui.NewPrimarySlidingMenuButton, "Continue adventure", "", 18, s.adventure.where(),
+			func(_ *widget.ButtonClickedEventArgs) {
+				s.goOnAdventure()
+			}))
+		s.menuBtns[len(s.menuBtns)-1].WithPictures(adventurePictures...)
+		if s.adventure.picture != nil {
+			s.descPic = newMenuPicture(s.menuBtns[len(s.menuBtns)-1].Button, s.adventure.picture)
+			s.descArea.AddChild(s.descPic)
+		}
+	}
+	adventureButton := s.mainMenuButtonWithDesc(adventureText, asset.IconSpider, 22,
+		"Find your way to the bottom of the dungeon",
 		func(_ *widget.ButtonClickedEventArgs) {
-			s.nextScreen = NewHeroPickScreen(ctx, s)
+			s.newAdventure()
 		})
 
 	rosterButton := s.mainMenuButtonWithDesc("Roster", asset.IconUsersGroup, 16,
@@ -485,13 +511,13 @@ func (s *MainScreen) mainMenu(ctx *game.Context) *widget.Container {
 		)),
 		widget.ContainerOpts.WidgetOpts(widget.WidgetOpts.LayoutData(widget.RowLayoutData{Stretch: true})),
 	)
-	s.menuMain = []widget.PreferredSizeLocateableWidget{
-		pvp.header.Button, trials.header.Button, adventureButton,
+	s.menuMain = append(s.menuMain,
+		adventureButton, pvp.header.Button, trials.header.Button,
 		menuGap(),
 		rosterButton, settButton,
 		menuGap(),
 		aboutButton,
-	}
+	)
 	if lastBtn != nil {
 		s.menuMain = append(s.menuMain, lastBtn)
 	}
@@ -560,9 +586,15 @@ func (s *MainScreen) showDesc(btn *widget.Button, desc string) {
 	s.descFor = btn
 	s.descText.Label = desc
 	s.descShadow.Label = desc
+	s.descShown.GetWidget().SetVisibility(widget.Visibility_Hide)
+	s.descShown = s.descBox
+	if s.descPic != nil && s.descPic.btn == btn {
+		s.descShown = s.descPic
+		s.descPic.fade(0)
+	}
 
 	b := btn.GetWidget().Rect
-	w, h := s.descBox.PreferredSize()
+	w, h := s.descShown.PreferredSize()
 	h = max(h, b.Dy())
 	x := b.Max.X + descGap
 	s.descRect = stdImage.Rect(x, b.Min.Y, x+w, b.Min.Y+h)
@@ -571,9 +603,9 @@ func (s *MainScreen) showDesc(btn *widget.Button, desc string) {
 	// right, as the button's text slides over to meet it.
 	s.descAlpha = 0
 	s.descSlide = descSlideFrom
-	s.descBox.SetLocation(s.descRect.Add(stdImage.Pt(descSlideFrom, 0)))
+	s.descShown.SetLocation(s.descRect.Add(stdImage.Pt(descSlideFrom, 0)))
 	s.descBox.RequestRelayout()
-	s.descBox.GetWidget().SetVisibility(widget.Visibility_Show)
+	s.descShown.GetWidget().SetVisibility(widget.Visibility_Show)
 }
 
 // updateDescFade fades the description in, and slides it into place,
@@ -585,7 +617,7 @@ func (s *MainScreen) updateDescFade() {
 		target, dur = 1, descFadeIn
 		if s.descSlide != 0 {
 			s.descSlide = ui.SlideToward(s.descSlide, 0)
-			s.descBox.SetLocation(s.descRect.Add(stdImage.Pt(int(math.Round(s.descSlide)), 0)))
+			s.descShown.SetLocation(s.descRect.Add(stdImage.Pt(int(math.Round(s.descSlide)), 0)))
 			s.descBox.RequestRelayout()
 		}
 	}
@@ -602,8 +634,11 @@ func (s *MainScreen) updateDescFade() {
 
 	s.descText.SetColor(withAlpha(ui.MenuButtonTextColor, s.descAlpha))
 	s.descShadow.SetColor(withAlpha(descShadowColor, s.descAlpha))
+	if s.descPic != nil && s.descShown == s.descPic {
+		s.descPic.fade(s.descAlpha)
+	}
 	if s.descAlpha == 0 {
-		s.descBox.GetWidget().SetVisibility(widget.Visibility_Hide)
+		s.descShown.GetWidget().SetVisibility(widget.Visibility_Hide)
 	}
 }
 
@@ -639,7 +674,7 @@ const (
 	descShadowOffset = 2
 	// mainMenuWidth is the width of the main menu's buttons, and of the
 	// logo above them.
-	mainMenuWidth = 240
+	mainMenuWidth = 300
 	// mainMenuLeft is the space left of the main menu.
 	mainMenuLeft = 50
 	// mainMenuSpacing is the space between the main menu's buttons.
@@ -703,8 +738,14 @@ func playOffline(ctx *game.Context, sc *scenario.Scenario) ds.GameSnapshot {
 		session.IdleAfter = 0 // in an adventure nobody waits for the player
 	}
 
+	if sc.OnSession != nil {
+		sc.OnSession(session)
+	}
 	if !sc.DisableBot {
 		b := bot.NewWithSession(sc.P2.ID, session)
+		if sc.BotSeed != 0 {
+			b.Seed(sc.BotSeed)
+		}
 		go b.Run()
 	}
 

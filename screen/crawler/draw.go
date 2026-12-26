@@ -36,6 +36,8 @@ const (
 	fillBleed = 0.75
 	// wallBand is how thick a wall is drawn along the floor's edge.
 	wallBand = 12
+	// rimWidth is how thick the rim of a rock is.
+	rimWidth = 3
 	// fogAlpha is how opaque a foe or a stranger is, found and out of sight
 	// now.
 	fogAlpha = 0.45
@@ -54,6 +56,9 @@ var (
 	floorDim = ui.RGBFromHex("26323b")
 	wallLit  = ui.RGBFromHex("2d323b")
 	wallDim  = ui.RGBFromHex("171b21")
+	// The rocks in the rooms have a rim, to tell them from the fog, which is about as dark.
+	rimLit = ui.RGBFromHex("6c8593")
+	rimDim = ui.RGBFromHex("394853")
 	// The grid between the floor's cells is barely there, as on the arena's
 	// board: a shade darker than the floor. The walls have none.
 	gridLit = ui.DarkenRGB(floorLit, gridShade)
@@ -154,16 +159,25 @@ var edgeDirs = [6]ds.HexCoord{{Q: 1, R: -1}, {Q: 1}, {R: 1}, {Q: -1, R: 1}, {Q: 
 
 // cornersOf returns the rounded corners of floor cell c: as on the arena's
 // board, those that stick out of the map, with nothing across either edge.
-// A rock is something, and so is a locked door: they are drawn whole, right up
-// to the corner.
-func cornersOf(l *dungeon.Level, c ds.HexCoord) corners {
+// A rock is something, and so is a locked door, if doors are drawn: they are drawn whole,
+// right up to the corner.
+func cornersOf(l *dungeon.Level, c ds.HexCoord, doors bool) corners {
 	var open corners
 	for i, d := range edgeDirs {
 		nb := ds.HexCoord{Q: c.Q + d.Q, R: c.R + d.R}
-		open[i] = !l.IsFloor(nb) && !isRock(l, nb) && !l.LockedDoor(nb)
+		open[i] = !l.IsFloor(nb) && !isRock(l, nb) && !(doors && l.LockedDoor(nb))
 	}
 
 	return open.round()
+}
+
+func (s *Screen) cornersOf(c ds.HexCoord) corners {
+	return cornersOf(s.run.Level, c, !s.underArena)
+}
+
+// doorAt reports whether a locked door is drawn on c. In a battle it is a wall as any other.
+func (s *Screen) doorAt(c ds.HexCoord) bool {
+	return !s.underArena && s.run.Level.LockedDoor(c)
 }
 
 // rockCornersOf returns the rounded corners of rock c: those with no rock
@@ -175,6 +189,16 @@ func rockCornersOf(l *dungeon.Level, c ds.HexCoord) corners {
 	}
 
 	return open.round()
+}
+
+// appendRim appends the edges of rock c, drawn at (cx, cy) with the corners round, that have
+// no rock across them to p.
+func appendRim(p *vector.Path, l *dungeon.Level, c ds.HexCoord, cx, cy float64, round corners) {
+	for i, d := range edgeDirs {
+		if !isRock(l, ds.HexCoord{Q: c.Q + d.Q, R: c.R + d.R}) {
+			appendEdge(p, cx, cy, hexR, i, round)
+		}
+	}
 }
 
 // round returns the corners between two edges of open, where edge i runs
@@ -314,16 +338,22 @@ func stroke(dst *ebiten.Image, p *vector.Path, width float32, c color.Color) {
 // drawLevel draws what the hero has seen of the level, the walk planned,
 // and the hero.
 func (s *Screen) drawLevel(screen *ebiten.Image) {
-	l := s.run.Level
-
 	s.drawGround(screen)
+	// In a battle there are only those who fight or may join, on bare floor.
+	if s.underArena {
+		s.drawFoes(screen)
+		s.drawHeroes(screen)
+
+		return
+	}
 	s.drawSign(screen)
+	s.drawWind(screen)
 	s.drawChests(screen)
 
-	if s.hoverOK && s.menu == nil && !s.underArena && (s.run.CanWalkTo(s.hover) || s.overDoor() || s.overHiddenWay()) {
+	if s.hoverOK && s.menu == nil && (s.run.CanWalkTo(s.hover) || s.overDoor() || s.overHiddenWay()) {
 		var p vector.Path
 		cx, cy := s.cellScreen(s.hover)
-		appendHex(&p, cx, cy, cornersOf(l, s.hover))
+		appendHex(&p, cx, cy, s.cornersOf(s.hover))
 		fill(screen, &p, hoverColor)
 	}
 
@@ -337,11 +367,16 @@ func (s *Screen) drawLevel(screen *ebiten.Image) {
 	}
 
 	s.drawFoes(screen)
+	s.drawThief(screen)
 	s.drawStranger(screen)
 	s.drawWhisperer(screen)
+	s.drawCat(screen)
+	s.drawFarm(screen)
 	s.drawKeepers(screen)
 	s.drawLeaving(screen)
+	s.drawFriend(screen)
 	s.drawHeroes(screen)
+	s.drawTheft(screen)
 	s.drawTalkBubble(screen)
 }
 
@@ -351,11 +386,11 @@ func (s *Screen) appendBands(p *vector.Path, c ds.HexCoord) {
 	l := s.run.Level
 	for i, d := range edgeDirs {
 		nb := ds.HexCoord{Q: c.Q - d.Q, R: c.R - d.R} // c is across its edge i
-		if !l.IsFloor(nb) && !l.LockedDoor(nb) || s.reveal.alpha(nb) == 0 {
+		if !l.IsFloor(nb) && !s.doorAt(nb) || s.reveal.alpha(nb) == 0 {
 			continue
 		}
 		x, y := s.cellScreen(nb)
-		appendEdge(p, x, y, hexR, i, cornersOf(l, nb))
+		appendEdge(p, x, y, hexR, i, s.cornersOf(nb))
 	}
 }
 
@@ -364,7 +399,7 @@ func (s *Screen) appendBands(p *vector.Path, c ds.HexCoord) {
 func (s *Screen) drawPictured(dst *ebiten.Image, c ds.HexCoord, pic string, bg color.Color) {
 	cx, cy := s.cellScreen(c)
 	var p cellPaths
-	p.add(cx, cy, cornersOf(s.run.Level, c))
+	p.add(cx, cy, s.cornersOf(c))
 	fill(dst, &p.fill, bg)
 	stroke(dst, &p.edge, 2, stairsColor) //nolint:mnd
 
@@ -388,7 +423,11 @@ func (s *Screen) drawPath(screen *ebiten.Image, path []ds.HexCoord, alpha uint8)
 func (s *Screen) drawFoes(screen *ebiten.Image) {
 	for n, p := range s.run.Packs() {
 		// Under the arena, the packs it fights are the arena's to draw.
-		if s.underArena && s.run.InBattle(n) {
+		if s.underArena && s.run.InBattle(n) || p.Hiding() {
+			continue
+		}
+		if p.Hunting() {
+			s.drawHunter(screen)
 			continue
 		}
 		for _, e := range p.Enemies {
@@ -400,6 +439,49 @@ func (s *Screen) drawFoes(screen *ebiten.Image) {
 			cx, cy := s.cellScreen(e.Cell)
 			drawToken(screen, cx, cy, f.Portrait, foeBg, a)
 		}
+	}
+}
+
+// drawHunter draws the foe who goes after the party, while it sees him.
+func (s *Screen) drawHunter(screen *ebiten.Image) {
+	at, next, t, _, _ := s.run.Hunter()
+	alpha := s.sightAlpha(at, next, t)
+	if alpha == 0 {
+		return
+	}
+	f, _ := dungeon.FoeByID(dungeon.FoeChuk)
+	cx, cy := s.toScreen(between(at, next, t))
+	drawToken(screen, cx, cy, f.Portrait, foeBg, alpha)
+}
+
+// sightAlpha returns how opaque one who is t of the way from cell at to next is drawn: not at
+// all out of the party's sight.
+func (s *Screen) sightAlpha(at, next ds.HexCoord, t float64) float64 {
+	seen := func(c ds.HexCoord) float64 { return s.reveal.alpha(c) * s.reveal.lightness(c) }
+
+	return seen(at)*(1-t) + seen(next)*t
+}
+
+// between returns where one who is t of the way from cell at to next is in world pixels.
+func between(at, next ds.HexCoord, t float64) (x, y float64) {
+	return world(float64(at.Q)+float64(next.Q-at.Q)*t, float64(at.R)+float64(next.R-at.R)*t)
+}
+
+// drawThief draws the one who runs for the chalk, or off with it, while the party sees him.
+func (s *Screen) drawThief(screen *ebiten.Image) {
+	at, next, t, ok := s.run.Thief()
+	if !ok {
+		return
+	}
+	alpha := s.sightAlpha(at, next, t)
+	if alpha == 0 {
+		return
+	}
+	f, _ := dungeon.FoeByID(dungeon.FoeChok)
+	cx, cy := s.thiefScreen()
+	drawToken(screen, cx, cy, f.Portrait, foeBg, alpha)
+	if s.carried() {
+		drawChalk(screen, cx+portraitSize/2, cy-portraitSize/2, carriedChalk, 0, alpha) //nolint:mnd
 	}
 }
 
@@ -424,6 +506,7 @@ func (s *Screen) drawHeroes(screen *ebiten.Image) {
 // they are hurt.
 func (s *Screen) drawHero(screen *ebiten.Image, i int) {
 	cx, cy := s.toScreen(world(s.run.HeroPos(i)))
+	cx += s.theft.shake(i)
 	st := s.run.Stats(i)
 	drawToken(screen, cx, cy, s.portrait(i), heroBg, 1)
 	if st.HP < st.MaxHP {
@@ -453,7 +536,7 @@ func drawPortrait(screen *ebiten.Image, cx, cy float64, img *ebiten.Image, bg co
 // drawHUD draws the level the hero is on, the controls hint and, on
 // arrival, the level's name.
 func (s *Screen) drawHUD(screen *ebiten.Image) {
-	drawText(screen, s.placeName(),
+	drawText(screen, placeName(s.run.Level),
 		ui.TextFaceBold(depthSize), hudPadding, hudPadding, textColor, 1, text.AlignStart)
 	drawText(screen, "Click to walk, hold to lead.  Right click: stop.  Tab: gear, next hero.  Esc: menu",
 		ui.TextFace(hintSize), hudPadding, float64(s.h-hudPadding-hintSize-4), hintColor, 1, text.AlignStart) //nolint:mnd
@@ -471,13 +554,13 @@ func (s *Screen) drawHUD(screen *ebiten.Image) {
 	}
 }
 
-// placeName returns where the party is: which level, if on one, and its name.
-func (s *Screen) placeName() string {
-	if s.run.Level.Rest {
-		return s.banner
+// placeName returns what place l is: which level, if it is one, and its name.
+func placeName(l *dungeon.Level) string {
+	if l.Rest {
+		return l.Name()
 	}
 
-	return fmt.Sprintf("Level %d: %s", s.run.Depth(), s.banner)
+	return fmt.Sprintf("Level %d: %s", l.Depth, l.Name())
 }
 
 // bannerFace returns the face a level's name is shown in: bannerSize, or as

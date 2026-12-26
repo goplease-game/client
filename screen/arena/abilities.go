@@ -114,11 +114,11 @@ func (s *Screen) buildAbilityCard(ab ability.Ability, slot int) (*widget.Contain
 	iconGraphic := buildAbilityIcon(ab)
 	card := s.buildAbilityCardContainer(ab, bgColor, blocked, iconGraphic)
 	card.AddChild(iconGraphic)
-	if key := abilityKeyForSlot(slot); key != nil {
+	if key := abilityKeyForSlot(slot); key != nil && !ab.IsPassive {
 		card.AddChild(buildKeyHint(key))
 	}
 	if u != nil {
-		if dmg := abilityDamage(ab, u.CurrentAtk); dmg != "" {
+		if dmg := abilityDamage(ab, u.CurrentAtk+steadyAimBonus(u, ab)); dmg != "" {
 			card.AddChild(buildCardBadge(dmg, widget.AnchorLayoutPositionStart, widget.AnchorLayoutPositionStart))
 		}
 	}
@@ -238,7 +238,7 @@ func moveButtonImage(bgColor color.Color) *image.NineSlice {
 // the unit on the board would, then refreshes the panel to reflect the new
 // selection state (highlight on/off).
 func (s *Screen) onMoveButtonClicked(u *ds.Unit) {
-	if !u.CanMove() {
+	if s.botPlays() || !u.CanMove() {
 		sfx.Play(selectError)
 		return
 	}
@@ -374,6 +374,50 @@ func (s *Screen) buildDisabledOverlay(opacityOpt ...int) *widget.Container {
 	)
 }
 
+// steadyAimBonus returns what Steady Aim adds to the damage of ab, used by u now: it does
+// to the basic attack of one who has not moved this turn.
+func steadyAimBonus(u *ds.Unit, ab ability.Ability) int {
+	if u.MovedThisTurn || !ab.IsBasicAttack() {
+		return 0
+	}
+	for _, id := range u.Abilities {
+		if id.Is(ability.SteadyAim) {
+			return ability.ByID(id).Effect.BonusDamage
+		}
+	}
+
+	return 0
+}
+
+// attackStatuses are the statuses that add to the ATK of a unit, in the order they are told of.
+var attackStatuses = []status.Type{status.Rallied, status.Frenzied, status.Sharpened, status.Impatience}
+
+// statusBonus is how much ATK a unit has by a status.
+type statusBonus struct {
+	by  status.Type
+	atk int
+}
+
+// statusBonuses returns how much of the damage of ab, used by u now, is by each of the
+// statuses they are in.
+func statusBonuses(u *ds.Unit, ab ability.Ability) (bonuses []statusBonus) {
+	if !strings.Contains(ab.DamageHint, ability.HintCurrentATK) {
+		return nil
+	}
+	for _, st := range attackStatuses {
+		sv := u.Statuses[st]
+		atk := sv.Value
+		if st == status.Impatience { // more each turn
+			atk = sv.Gained
+		}
+		if atk > 0 {
+			bonuses = append(bonuses, statusBonus{by: st, atk: atk})
+		}
+	}
+
+	return bonuses
+}
+
 // abilityDamage returns the damage ab deals when used by a unit with the
 // given ATK, such as "3", or "3/6" when it depends on the situation. It is
 // empty for an ability that deals none.
@@ -452,7 +496,7 @@ func (s *Screen) activateAbilitySlot(ab ability.Ability, card *widget.Container,
 	u := s.unitByID(s.activeUnitID)
 	onCooldown := u != nil && !u.AbilityReady(ab.ID)
 	disabled := !onCooldown && u != nil && !ab.IsPassive && (!s.unitCanAct(u) || disruptedFor(u, ab))
-	if onCooldown || disabled {
+	if s.botPlays() || onCooldown || disabled {
 		sfx.Play(selectError)
 		return
 	}
@@ -492,12 +536,25 @@ func abilityImage(abilityID string, sizeOpt ...int) *ebiten.Image {
 // buildAbilityToolTip constructs the tooltip content for an ability card,
 // including icon, name, description, and optional stat rows (cooldown, range, passive).
 func (s *Screen) buildAbilityToolTip(ab ability.Ability) *widget.Container {
-	atk := -1
-	if u := s.unitByID(s.activeUnitID); u != nil {
-		atk = u.CurrentAtk
+	u := s.unitByID(s.activeUnitID)
+	if u == nil {
+		return abilityToolTipContent(ab, -1)
+	}
+	atk := u.CurrentAtk
+	var plates []*widget.Container
+	plate := func(icon *ebiten.Image, bonus int) {
+		plates = append(plates, ui.Plate(icon, fmt.Sprintf("+%d", bonus)))
+	}
+	// What the statuses add is in the unit's ATK already: it is told of apart.
+	for _, b := range statusBonuses(u, ab) {
+		atk -= b.atk
+		plate(asset.Image(fmt.Sprintf("statuses/%s.png", b.by), bonusIcon), b.atk)
+	}
+	if bonus := steadyAimBonus(u, ab); bonus > 0 {
+		plate(abilityImage(string(ability.SteadyAim), bonusIcon), bonus)
 	}
 
-	return abilityToolTipContent(ab, atk)
+	return abilityToolTipContent(ab, atk, plates...)
 }
 
 // AbilityToolTip is the tooltip of an ability card, shown above the card:
@@ -510,6 +567,11 @@ func AbilityToolTip(ab ability.Ability, atk int, hint string) *widget.ToolTip {
 		content.AddChild(buildToolTipRow(hint, ttHintColor))
 	}
 
+	return aboveCard(content)
+}
+
+// aboveCard is the tooltip with content, shown above the card it is of.
+func aboveCard(content *widget.Container) *widget.ToolTip {
 	return widget.NewToolTip(
 		widget.ToolTipOpts.Content(content),
 		widget.ToolTipOpts.Position(widget.TOOLTIP_POS_WIDGET),
@@ -521,7 +583,12 @@ func AbilityToolTip(ab ability.Ability, atk int, hint string) *widget.ToolTip {
 	)
 }
 
-func abilityToolTipContent(ab ability.Ability, atk int) *widget.Container {
+// bonusIcon is the size of the picture of an ability or a status by what it adds to the damage.
+const bonusIcon = 15
+
+// abilityToolTipContent is what a tooltip tells of ab, used by one with the given atk; see
+// AbilityToolTip. more goes after the damage, on the same line.
+func abilityToolTipContent(ab ability.Ability, atk int, more ...*widget.Container) *widget.Container {
 	level := ""
 	if ab.Level > 0 {
 		level = fmt.Sprintf("Lv.%d", ab.Level)
@@ -535,7 +602,12 @@ func abilityToolTipContent(ab ability.Ability, atk int) *widget.Container {
 
 	if ab.DamageHint != "" && atk >= 0 {
 		val := strings.ReplaceAll(ab.DamageHint, ability.HintCurrentATK, strconv.Itoa(atk))
-		c.AddChild(buildToolTipRow("Damage: "+val, colornames.Orange))
+		row := buildToolTipRow("Damage: "+val, colornames.Orange)
+		for _, m := range more {
+			m.GetWidget().LayoutData = widget.RowLayoutData{Position: widget.RowLayoutPositionCenter}
+			row.AddChild(m)
+		}
+		c.AddChild(row)
 	}
 	if ab.Cooldown > 0 {
 		c.AddChild(buildToolTipRow(fmt.Sprintf("Cooldown: %d", ab.Cooldown), colornames.Skyblue))

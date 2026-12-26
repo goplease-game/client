@@ -52,7 +52,7 @@ func walkAll(run *dungeon.Run, c ds.HexCoord) {
 	for range 10 {
 		run.WalkTo(c)
 		for run.Walking() {
-			run.Update(tick)
+			run.Tick()
 		}
 	}
 }
@@ -104,7 +104,7 @@ func TestMinimapMarksWhatIsFound(t *testing.T) {
 			}
 			run.WalkTo(frontier(run))
 			for run.Walking() {
-				run.Update(tick)
+				run.Tick()
 			}
 		}
 		// Seen from too near, the foe attacks, and there is no way back.
@@ -137,4 +137,115 @@ func TestMinimapMarksWhatIsFound(t *testing.T) {
 		t.Error("no foe was found and left out of sight")
 	}
 	t.Logf("foes left out of sight on %d levels", outOfSight)
+}
+
+// Chalk draws the map in the order the party has found its way, and in no more than
+// sketchTime, however much there is.
+func TestChalkDrawsTheMapAsItWasFound(t *testing.T) {
+	s := NewScreen([]Hero{adventurer("Bas", 0)}, nil, fixedSeed)
+	s.follow(tick)
+	first := len(s.mini.found)
+	for range 30 {
+		s.run.WalkTo(frontier(s.run))
+		for s.run.Walking() {
+			s.run.Tick()
+			s.follow(tick)
+		}
+	}
+	start := s.run.Level.Start
+	if n := s.mini.found[start]; n != 0 || first == 0 || len(s.mini.found) <= first {
+		t.Fatalf("the way in is cell %d, %d were seen from it, %d in all", n, first, len(s.mini.found))
+	}
+
+	s.mini.sketch()
+	last, was := s.run.Hero(0), 0
+	if !s.mini.onMap(start) && s.mini.sketchRate == 0 {
+		t.Fatal("the map is not being drawn")
+	}
+	n := 0
+	for ; s.mini.sketchRate > 0; n++ {
+		drawn := 0
+		for c := range s.mini.found {
+			if s.mini.onMap(c) {
+				drawn++
+			}
+		}
+		if drawn < was || n > 0 && !s.mini.onMap(start) {
+			t.Fatalf("%d cells are drawn after %d", drawn, was)
+		}
+		was = drawn
+		s.follow(tick)
+	}
+	if secs := float64(n) * tick; secs > sketchTime+tick || secs < 0.5 {
+		t.Errorf("the map took %.1f s", secs)
+	}
+	if !s.mini.onMap(last) {
+		t.Error("not all of the map is drawn")
+	}
+}
+
+func TestLargeMapTakesNoLonger(t *testing.T) {
+	m := minimap{found: map[ds.HexCoord]int{}}
+	for i := range 3000 {
+		m.found[ds.HexCoord{Q: i}] = i
+	}
+	m.sketch()
+	if secs := m.sketchEnd / m.sketchRate; secs > sketchTime {
+		t.Errorf("the map takes %.1f s", secs)
+	}
+}
+
+// explored is a party that has explored so much of a level, one way left.
+type explored struct{ floor, percent int }
+
+func (e *explored) SeenFloor() int            { return e.floor }
+func (e *explored) Explored() int             { return e.percent }
+func (e *explored) Unexplored() []ds.HexCoord { return []ds.HexCoord{{Q: 1}} }
+
+// Where the party has not gone on is shown late, and only to one who finds nothing new.
+func TestMinimapShowsOpenWaysLate(t *testing.T) {
+	var m minimap
+	e := &explored{floor: 100, percent: openExplored}
+	wait := func(secs int) {
+		for range secs {
+			m.lookForOpen(e, 1)
+		}
+	}
+	wait(openAfter * 2)
+	if m.open != nil {
+		t.Fatal("it shows with too little explored")
+	}
+	e.floor, e.percent = 101, openExplored+1
+	wait(openAfter) // the first second is for what has just been seen
+	if m.open != nil {
+		t.Fatal("it shows too early")
+	}
+	wait(1)
+	if len(m.open) == 0 || m.openAlpha() > 0.01 {
+		t.Fatalf("%v shows, %.2f bright", m.open, m.openAlpha())
+	}
+	m.lookForOpen(e, openFlash/2)
+	if m.openAlpha() < 0.99 {
+		t.Fatalf("half a flash on it is %.2f bright", m.openAlpha())
+	}
+	for _, tc := range []struct {
+		after  float64
+		bright bool
+	}{
+		{1.5 * openFlash, true},
+		{2.5 * openFlash, false},
+		{openAfter - 0.1, false},
+		{openAfter + openFlash/2, true},
+		{openAfter + 2.5*openFlash, false},
+	} {
+		m.idle = openAfter + tc.after
+		if got := m.openAlpha() > 0.99; got != tc.bright {
+			t.Errorf("%.1f seconds on it is %.2f bright", tc.after, m.openAlpha())
+		}
+	}
+	e.floor++
+	wait(1)
+	if m.open != nil {
+		t.Fatal("it shows on after something new is seen")
+	}
 }

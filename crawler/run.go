@@ -6,13 +6,17 @@ import (
 
 	"github.com/goplease-game/client/ds"
 	"github.com/goplease-game/client/grid"
+	"github.com/goplease-game/game-server/ability"
 )
 
 const (
 	// PartySize is how many heroes at most go down the dungeon together.
 	PartySize = 4
-	// HeroSpeed is how many cells a second a hero walks.
-	HeroSpeed = 6.0
+	// TicksPerSecond is how many times a second Tick is to be called.
+	TicksPerSecond = 60
+	// StepTicks is how many ticks a hero walks from a cell to the next. They are
+	// whole numbers for an adventure to go the same anywhere, see Journal.
+	StepTicks = 10
 	// SightRadius is how many cells far a hero sees, walls permitting.
 	SightRadius = 7
 	// A hero whose stats are not set has these.
@@ -41,6 +45,8 @@ const (
 	EventHealer
 	EventGambler
 	EventSecret // the party has opened the secret room
+	EventCat    // the party has caught the cat
+	EventFarm   // the party has come up to the farmer and his animals
 )
 
 // Run is one adventure through the dungeon: the level the party is on,
@@ -71,6 +77,26 @@ type Run struct {
 	// how many times in a row it has found none.
 	hasMap      bool
 	chalkMisses int
+	// thief is the one who has come for the chalk, while he is about; thiefCame is whether he
+	// ever has: he comes once in an adventure.
+	thief     *thief
+	thiefCame bool
+	// revenge is the level from which on the avenger comes, 0 for none; stride is the step he
+	// takes, once he is there.
+	revenge int
+	stride  stride
+	// cat is the cat on the level, nil if it is not there; lore is what was between them.
+	cat  *cat
+	lore catLore
+	// farm is the farmer and his animals, nil if they are not there; farmCame is whether they
+	// ever were; friend is who of them goes with the party, "" for nobody, and mate where they are.
+	farm     *farm
+	farmCame bool
+	friend   FoeID
+	mate     mate
+	// oldMap is what the party had drawn of the level when its chalk was stolen; empty if it
+	// was not, or the party has a whole map again.
+	oldMap map[ds.HexCoord]bool
 	// hideoutMisses is how many levels in a row the party found no secret room on.
 	hideoutMisses int
 	// afterRest is the level the stairs of the place to rest lead to.
@@ -85,6 +111,9 @@ type Run struct {
 	// hidden is how many wounds a hero has past their last HP, by hero: taking
 	// off a thing that gives HP kills no one, see rewear.
 	hidden []int
+	// order is in what order the player has put the abilities of a hero, by hero, each as
+	// placeOf has it, those they have no thing for now too; nil if in none.
+	order [][]ability.ID
 
 	// packs are the foes on this level not yet beaten; facing is the index
 	// of the one the party faces, or -1; fighting is set once the heroes
@@ -105,6 +134,9 @@ type Run struct {
 	taught bool
 	// noGambler is set once the party has sworn off dice.
 	noGambler bool
+	// dismissed are the keepers who have left this level, with nothing more to
+	// offer.
+	dismissed []Keeper
 	// smithed is how many improvements the smith on this level has made.
 	smithed int
 	// games is how many times the party has played dice on this level.
@@ -138,6 +170,14 @@ type Run struct {
 	// come to by then, see Legs.
 	legs   []Leg
 	before Tally
+
+	// ticks is how many times Tick was called; journal is what the player has done, and
+	// acting is not 0 while something is being done, see act.
+	ticks   int
+	journal Journal
+	acting  int
+	// unfought is what the party had seen before the battle it is in, see retrace.
+	unfought *sight
 }
 
 // Stats are how tough a hero is, and how hurt: HP left of MaxHP.
@@ -149,18 +189,19 @@ type Stats struct {
 type walker struct {
 	cell ds.HexCoord   // the cell the hero stands on, or leaves
 	path []ds.HexCoord // the cells still to walk, the next one first
-	// step is how far the hero is from cell to path[0], 0 to 1.
-	step float64
+	// step is how many ticks of StepTicks the hero is on the way from cell to path[0].
+	step int
 }
 
 // NewRun starts an adventure from seed on the first level for a party of
 // heroes, 1 to PartySize.
 func NewRun(seed int64, heroes int) *Run {
-	r := &Run{Seed: seed, size: min(max(heroes, 1), PartySize)}
+	r := &Run{Seed: seed, size: min(max(heroes, 1), PartySize), journal: Journal{Whole: true}, lore: catLore{Chance: catChance}}
 	r.gear = make([]Equipment, r.size)
 	r.stats = make([]Stats, r.size)
 	r.skills = make([]skillBook, r.size)
 	r.hidden = make([]int, r.size)
+	r.order = make([][]ability.ID, r.size)
 	for i := range r.stats {
 		r.stats[i] = Stats{HP: defaultHP, MaxHP: defaultHP, ATK: defaultATK, MP: defaultMP}
 	}
@@ -210,8 +251,8 @@ func (r *Run) HeroPos(i int) (q, r2 float64) {
 	}
 	next := w.path[0]
 
-	return float64(w.cell.Q) + float64(next.Q-w.cell.Q)*w.step,
-		float64(w.cell.R) + float64(next.R-w.cell.R)*w.step
+	return float64(w.cell.Q) + float64(next.Q-w.cell.Q)*w.done(),
+		float64(w.cell.R) + float64(next.R-w.cell.R)*w.done()
 }
 
 // NextStep returns the cell hero i is stepping to and how far along the
@@ -222,7 +263,7 @@ func (r *Run) NextStep(i int) (next ds.HexCoord, t float64, ok bool) {
 		return w.cell, 0, false
 	}
 
-	return w.path[0], w.step, true
+	return w.path[0], w.done(), true
 }
 
 // Path returns the cells hero i still has to walk, the next one first.
@@ -248,7 +289,7 @@ func (r *Run) Visible(c ds.HexCoord) bool { return r.visible[c] }
 // CanWalkTo reports whether the party may be sent to c: a floor cell it
 // has seen, with no foe and nobody to talk to on it.
 func (r *Run) CanWalkTo(c ds.HexCoord) bool {
-	return r.Level.IsFloor(c) && r.seen[c] && !r.enemyAt(c) && !r.SomeoneAt(c)
+	return r.Level.IsFloor(c) && r.seen[c] && !r.enemyAt(c) && (!r.SomeoneAt(c) || r.catUnseen(c))
 }
 
 // PlanPath returns the walk the hero sent to c itself would take, over the
@@ -277,8 +318,9 @@ func (r *Run) PlanPath(c ds.HexCoord) []ds.HexCoord {
 // whether there is a way there; there is none while the party faces foes.
 // Sent to the stranger or the whisperer, a hero goes up to them, and EventMet
 // or EventWhisper follows; sent to a locked door, EventUnlocked or EventLocked; to a
-// HiddenWay, EventSecret.
+// HiddenWay, EventSecret; to the cat, EventCat, if it is still there.
 func (r *Run) WalkTo(c ds.HexCoord) bool {
+	defer r.act(DoWalk, c.Q, c.R)()
 	if r.won || r.lost || r.facing >= 0 {
 		return false
 	}
@@ -311,6 +353,7 @@ func (r *Run) WalkTo(c ds.HexCoord) bool {
 // WalkToStairs sends the party up to the stairs down, once it has seen them,
 // but not down them: a hero stops beside. It reports whether they set out.
 func (r *Run) WalkToStairs() bool {
+	defer r.act(DoWalkToStairs)()
 	if !r.seen[r.Level.Exit] {
 		return false
 	}
@@ -323,6 +366,7 @@ func (r *Run) WalkToStairs() bool {
 // cleared: there is nothing left to meet on the way. It reports whether it
 // did.
 func (r *Run) JumpToStairs() bool {
+	defer r.act(DoJumpToStairs)()
 	if r.won || r.lost || r.facing >= 0 || !r.Cleared() {
 		return false
 	}
@@ -342,6 +386,7 @@ func (r *Run) JumpToStairs() bool {
 // Stop has every hero stop at their next cell. Two who would stop on one
 // cell are parted: the later goes on to the nearest free one.
 func (r *Run) Stop() {
+	defer r.act(DoStop)()
 	r.talking = false
 	for i := range r.heroes {
 		w := &r.heroes[i]
@@ -370,27 +415,29 @@ func (r *Run) Stop() {
 	}
 }
 
-// Update walks the heroes dt seconds further. A hero who stops on the
+// Tick walks the heroes on for one tick of TicksPerSecond. A hero who stops on the
 // stairs takes the party down a level, or out of the dungeon from the
 // last one. The party stops when it first sees a pack of foes, to choose a
 // way, and when a hero comes within the aggression radius of one: then,
 // once the heroes stand still, a battle with it begins, and nothing moves
 // on its own until EndBattle.
-func (r *Run) Update(dt float64) Event {
+func (r *Run) Tick() Event {
+	r.acting++ // what comes of it by itself is no doing of the player
+	defer func() { r.acting-- }()
+	r.ticks++
 	if r.won || r.lost || r.fighting {
 		return EventNone
 	}
-	spent := time.Duration(dt * float64(time.Second))
-	r.tally.Time += spent
-	r.tally.Exploring += spent
+	r.tally.Time += time.Second / TicksPerSecond
+	r.tally.Exploring += time.Second / TicksPerSecond
 
 	moved, down := false, false
 	for i := range r.heroes {
 		w := &r.heroes[i]
-		w.step += dt * HeroSpeed
+		w.step++
 		arrived := false
-		for len(w.path) > 0 && w.step >= 1 {
-			w.step--
+		for len(w.path) > 0 && w.step >= StepTicks {
+			w.step = 0
 			w.cell = w.path[0]
 			w.path = w.path[1:]
 			arrived = true
@@ -410,11 +457,22 @@ func (r *Run) Update(dt float64) Event {
 		}
 		r.provoke()
 	}
+	r.moveMate()
+	if r.facing < 0 {
+		r.moveThief()
+	}
+	if r.facing < 0 {
+		r.moveHunter()
+	}
+	if r.facing < 0 {
+		r.moveCat()
+	}
 	if r.facing >= 0 {
 		if r.Walking() {
 			return EventNone
 		}
 		r.fighting = true
+		r.keepSight()
 
 		return EventEncounter
 	}
@@ -469,6 +527,7 @@ func (r *Run) Give(i int, id ItemID) bool {
 // it takes off goes to the bag in its place. It reports false, and
 // changes nothing, if there is no such thing or it does not fit s.
 func (r *Run) Wear(i, n int, s Slot) bool {
+	defer r.act(DoWear, i, n, int(s))()
 	if n < 0 || n >= len(r.bag) {
 		return false
 	}
@@ -486,6 +545,7 @@ func (r *Run) Wear(i, n int, s Slot) bool {
 // WearAny has hero i put on the thing at index n of the bag, in the slot
 // Equipment.SlotFor chooses. It reports whether they did.
 func (r *Run) WearAny(i, n int) bool {
+	defer r.act(DoWearAny, i, n)()
 	if n < 0 || n >= len(r.bag) {
 		return false
 	}
@@ -500,6 +560,7 @@ func (r *Run) WearAny(i, n int) bool {
 // TakeOff has hero i take off what they wear in slot s, into the bag. It
 // reports whether they wore anything there.
 func (r *Run) TakeOff(i int, s Slot) bool {
+	defer r.act(DoTakeOff, i, int(s))()
 	defer r.rewear(i, r.maxHP(i))
 	id := r.gear[i].Unequip(s)
 	if id == "" {
@@ -512,19 +573,28 @@ func (r *Run) TakeOff(i int, s Slot) bool {
 
 // Use uses up the bag's n-th thing and reports whether it could: only chalk
 // is used from the bag, once on a level. The party draws a map of the level
-// from then on.
+// from then on, unless it is robbed of the chalk, see rouseThief.
 func (r *Run) Use(n int) bool {
+	defer r.act(DoUse, n)()
 	if n < 0 || n >= len(r.bag) || r.bag[n] != ItemChalk || r.hasMap || r.Level.Rest {
 		return false
 	}
 	r.bag = slices.Delete(r.bag, n, n+1)
-	r.hasMap = true
+	r.hasMap, r.oldMap = true, nil
+	r.rouseThief()
 
 	return true
 }
 
 // HasMap reports whether the party draws a map of this level.
 func (r *Run) HasMap() bool { return r.hasMap }
+
+// OldMap returns the cells on the map the party goes by since its chalk was stolen: nothing
+// new is drawn on it. It is empty if the party has no such map.
+func (r *Run) OldMap() map[ds.HexCoord]bool { return r.oldMap }
+
+// OnMap reports whether c is on the map the party has, if any.
+func (r *Run) OnMap(c ds.HexCoord) bool { return r.hasMap && r.seen[c] || r.oldMap[c] }
 
 // Packs returns the foes on this level not yet beaten.
 func (r *Run) Packs() []Pack { return r.packs }
@@ -542,7 +612,7 @@ func (r *Run) Facing() (p Pack, ok bool) {
 // goneUpTo reports whether the party sent to c stops beside it: someone to
 // talk to stands there, or it is a locked door or a HiddenWay.
 func (r *Run) goneUpTo(c ds.HexCoord) bool {
-	return r.SomeoneAt(c) || r.Level.LockedDoor(c) || r.HiddenWay(c)
+	return r.SomeoneAt(c) && !r.catUnseen(c) || r.Level.LockedDoor(c) || r.HiddenWay(c)
 }
 
 // meet returns what comes of a hero having gone up to c; a door there is
@@ -556,6 +626,10 @@ func (r *Run) meet(c ds.HexCoord) Event {
 		return EventWhisper
 	case r.strangerAt(c):
 		return EventMet
+	case r.catAt(c):
+		return EventCat
+	case r.farmAt(c):
+		return EventFarm
 	case r.HiddenWay(c):
 		r.openHideout()
 		return EventSecret
@@ -645,8 +719,10 @@ func (r *Run) enter(depth int) { r.arrive(Generate(r.Seed, depth)) }
 // arrive puts the party at the way in of level l: the first hero on it, the
 // others on the floor nearest round.
 func (r *Run) arrive(l *Level) {
-	if r.Level != nil && !r.Level.Rest {
+	if r.Level != nil {
 		r.countLevel(&r.tally)
+	}
+	if r.Level != nil && !r.Level.Rest {
 		r.tally.Passed++
 		if h := r.Level.Hideout; h != nil && h.Open {
 			r.hideoutMisses = 0
@@ -659,7 +735,13 @@ func (r *Run) arrive(l *Level) {
 	}
 	r.keyFound, r.taught = false, false
 	r.games, r.winnings, r.smithed = 0, 0, 0
-	r.hasMap = false
+	r.dismissed = nil
+	r.hasMap, r.oldMap = false, nil
+	r.thief = nil
+	if r.hunter() >= 0 { // he does not give up
+		r.revenge = l.Depth
+	}
+	r.stride = stride{}
 	r.Level = l
 	cells := nearest(r.Level.Start, r.size, r.Level.IsFloor, func(c ds.HexCoord) bool {
 		return c != r.Level.Exit
@@ -674,8 +756,11 @@ func (r *Run) arrive(l *Level) {
 		r.stats[i].HP = r.maxHP(i)
 	}
 	r.packs, r.chests = nil, nil
+	r.cat, r.farm = nil, nil
 	r.hasStranger, r.hasWhisperer, r.talking = false, false, false
-	if !l.Rest {
+	if l.Rest {
+		r.furnishRest()
+	} else {
 		r.populate()
 	}
 	r.stockGoods()
@@ -686,28 +771,39 @@ func (r *Run) arrive(l *Level) {
 	r.joined = nil
 	r.seen = make(map[ds.HexCoord]bool)
 	r.seenFloor = 0
+	r.callMate()
 	r.look()
 }
 
 // populate puts on the level all there is to meet and to find.
 func (r *Run) populate() {
 	r.packs = Packs(r.Level)
-	r.chests = chestsOf(r.Level, r.packs, r.size == 1)
+	r.chests = chestsOf(r.Level, r.packs)
 	r.replaceGambler()
 	r.placeStranger()
 	r.placeWhisperer()
 	r.placeHideout()
+	r.placeFarm()
+	r.placeCat()
 }
 
 // look marks what the party sees from where the heroes still standing
 // stand.
 func (r *Run) look() {
-	r.visible = make(map[ds.HexCoord]bool)
+	var from []ds.HexCoord
 	for i := range r.heroes {
-		if r.stats[i].HP <= 0 {
-			continue
+		if r.stats[i].HP > 0 {
+			from = append(from, r.heroes[i].cell)
 		}
-		for c := range Visible(r.Level, r.heroes[i].cell, SightRadius) {
+	}
+	r.lookFrom(from)
+}
+
+// lookFrom marks what heroes on cells from see.
+func (r *Run) lookFrom(from []ds.HexCoord) {
+	r.visible = make(map[ds.HexCoord]bool)
+	for _, at := range from {
+		for c := range Visible(r.Level, at, SightRadius) {
 			r.visible[c] = true
 			if !r.seen[c] && r.Level.IsFloor(c) && !r.Level.inVault(c) {
 				r.seenFloor++
@@ -715,7 +811,7 @@ func (r *Run) look() {
 			r.seen[c] = true
 		}
 	}
-	r.noticeSign()
+	r.noticeSign(from)
 }
 
 // notice marks the packs the party sees as noticed, and reports whether it
@@ -775,6 +871,9 @@ func (r *Run) packAt(c ds.HexCoord) int {
 
 	return -1
 }
+
+// done is how far the hero is on the step under way, 0 to 1.
+func (w *walker) done() float64 { return float64(w.step) / StepTicks }
 
 // from returns the cell the hero is about to stand on: a step under way is
 // finished before any new walk.

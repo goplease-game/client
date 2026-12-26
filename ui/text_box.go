@@ -41,6 +41,9 @@ const (
 	textBoxSliderGap   = 6
 )
 
+// TextBoxExtraW is how much wider a TextBox is than its text area.
+const TextBoxExtraW = textBoxSliderGap + textBoxSliderWidth + 2*textBoxPadding
+
 var (
 	textBoxBgColor          = RGBFromHex("3c5064")
 	textBoxTextColor        = color.Color(color.White)
@@ -50,8 +53,8 @@ var (
 
 // TextBox is a multi-line text field, which ebitenui does not have. It
 // takes what the player types while it is in a UI being updated: there is
-// no focus, so it is for a window with no other text input. Call Release
-// when the window closes.
+// no focus, so it is for a window with no other text input, see FocusTextBox for
+// one with. Call Release when the window closes.
 //
 // Text wraps to the box's width and scrolls, with a scrollbar when it does
 // not fit. The player can place the caret and select with the mouse (a
@@ -67,6 +70,8 @@ type TextBox struct {
 	OnChange func(text string)
 	// Disabled stops it taking input, such as while its text is being sent.
 	Disabled bool
+	// blurred is set while a FocusTextBox is without the focus: it takes no typing.
+	blurred bool
 
 	edit        textEdit
 	face        text.Face
@@ -171,7 +176,7 @@ func NewTextBox(width, lines int, size float64, maxLen int, placeholder string) 
 			widget.AnchorLayoutOpts.Padding(widget.NewInsetsSimple(textBoxPadding)),
 		)),
 		widget.ContainerOpts.WidgetOpts(widget.WidgetOpts.MinSize(
-			width+textBoxSliderGap+textBoxSliderWidth+2*textBoxPadding,
+			width+TextBoxExtraW,
 			int(b.lineH)*lines+2*textBoxPadding,
 		)),
 	)
@@ -247,6 +252,8 @@ func (b *TextBox) Update(updObj *widget.UpdateObject) {
 		b.composition = ""
 		b.dragging = false
 		b.wheeled = false
+	} else if b.blurred {
+		b.handleMouse() // only the wheel: a click brings the focus
 	} else {
 		b.handleInput()
 	}
@@ -274,7 +281,7 @@ func (b *TextBox) Render(screen *ebiten.Image) {
 	if !ok {
 		return
 	}
-	caretOn := !b.Disabled && (b.ticks/textBoxBlink)%2 == 0 //nolint:mnd
+	caretOn := !b.Disabled && !b.blurred && (b.ticks/textBoxBlink)%2 == 0 //nolint:mnd
 
 	if b.rendered == "" {
 		b.drawText(dst, b.placeholder, r.Min.X, r.Min.Y, textBoxPlaceholderColor)

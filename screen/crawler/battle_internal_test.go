@@ -21,7 +21,7 @@ func TestShownIsWhatIsSeenNow(t *testing.T) {
 		t.Fatal("cannot walk")
 	}
 	for s.run.Walking() {
-		s.run.Update(tick)
+		s.run.Tick()
 	}
 	lost := 0
 	for c, was := range first {
@@ -60,7 +60,7 @@ func TestFallenHeroIsLost(t *testing.T) {
 				}
 			}
 		}
-		s.run.Update(tick)
+		s.run.Tick()
 	}
 	b, ok := s.battle()
 	if !ok {
@@ -72,11 +72,11 @@ func TestFallenHeroIsLost(t *testing.T) {
 		out[i] = dungeon.HeroOutcome{HP: 5 + i, Cell: b.Field.Heroes[i]}
 	}
 	out[1].HP = 0
-	s.EndBattle(out, [][]Better{{{dungeon.SkillStab, dungeon.MaxSkillLevel}}, {{dungeon.SkillCleave, 2}}, nil})
+	s.EndBattle(&dungeon.Outcome{End: dungeon.Won, Heroes: out}, [][]Better{{{dungeon.SkillStab, dungeon.MaxSkillLevel}}, {{dungeon.SkillCleave, 2}}, nil})
 	if s.run.Heroes() != 2 || len(s.heroes) != 2 || s.heroes[0].Name != "Bas" || s.heroes[1].Name != "Silver" {
 		t.Fatalf("%d heroes left, %d on screen", s.run.Heroes(), len(s.heroes))
 	}
-	if cards := s.heroCards(); cards[1].name != "Silver" || cards[1].hp != 7 {
+	if cards := heroCards(s.run, s.heroes); cards[1].name != "Silver" || cards[1].hp != 7 {
 		t.Fatalf("the second card is %+v", cards[1])
 	}
 	// What the fallen had learnt is of no interest any more.

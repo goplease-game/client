@@ -5,8 +5,19 @@ import (
 	"slices"
 )
 
-// Stakes are how many coins the gambler plays for.
-var Stakes = []int{10, 50, 100}
+// baseStakes are how many coins the gambler plays for on the first level.
+var baseStakes = [...]int{10, 50, 100}
+
+// Stakes returns how many coins the gambler on this level plays for: as many times more
+// as it is deep, for the party gets richer on the way down.
+func (r *Run) Stakes() []int {
+	stakes := make([]int, 0, len(baseStakes))
+	for _, s := range baseStakes {
+		stakes = append(stakes, s*r.Level.Depth)
+	}
+
+	return stakes
+}
 
 // maxGames is how many games the gambler plays with the party on a level.
 const maxGames = 3
@@ -32,6 +43,7 @@ func (r *Run) Hurt() bool {
 // Heal has the healer make every hero whole for HealPrice coins. It reports false, and changes nothing, if nobody is hurt or the party
 // has too few coins.
 func (r *Run) Heal() bool {
+	defer r.act(DoHeal)()
 	if !r.Hurt() || r.coins < HealPrice {
 		return false
 	}
@@ -48,6 +60,7 @@ func (r *Run) Heal() bool {
 // SwearOffDice has the gambler leave for good: he is gone from this level, and
 // is in no vault of the adventure any more.
 func (r *Run) SwearOffDice() {
+	defer r.act(DoSwearOffDice)()
 	r.noGambler = true
 	r.replaceGambler()
 }
@@ -66,7 +79,8 @@ func (t Throw) Won() bool { return t.Ours[0]+t.Ours[1] > t.Theirs[0]+t.Theirs[1]
 // again, so either wins as often. ok is false, and there is no game, if the
 // party has too few coins or the gambler has played enough.
 func (r *Run) Gamble(stake int) (t Throw, ok bool) {
-	if !slices.Contains(Stakes, stake) || r.coins < stake || r.GamesLeft() <= 0 {
+	defer r.act(DoGamble, stake)()
+	if !slices.Contains(r.Stakes(), stake) || r.coins < stake || r.GamesLeft() <= 0 {
 		return Throw{}, false
 	}
 	r.games++

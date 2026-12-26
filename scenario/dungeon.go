@@ -40,6 +40,8 @@ type Around struct {
 	Sees func(from, at server.HexCoord) bool
 	// FoesFirst has a foe take the first turn, not a hero.
 	FoesFirst bool
+	// Pets fight for the heroes, and are commanded by nobody.
+	Pets []Fighter
 }
 
 // Fielded are the units of a dungeon battle, to read how they came out of it:
@@ -48,6 +50,9 @@ type Around struct {
 type Fielded struct {
 	Heroes, Foes []*server.Unit
 	Packs        [][]*server.Unit
+	Pets         []*server.Unit
+	// Joined tells which of Packs have joined.
+	Joined []bool
 }
 
 // Dungeon sets up a battle of the dungeon crawl: the heroes against a pack
@@ -87,6 +92,11 @@ func Dungeon(board, walls []server.HexCoord, heroes, foes []Fighter, around Arou
 			units.Foes = append(units.Foes, s.field(s.P2, foes[i]))
 		}
 	}
+	for _, f := range around.Pets {
+		u := s.field(s.P1, f)
+		u.Pet = true
+		units.Pets = append(units.Pets, u)
+	}
 	s.surround(units, around)
 
 	return s, units
@@ -124,6 +134,7 @@ func (s *Scenario) surround(units *Fielded, around Around) {
 	}
 
 	joined := make([]bool, len(units.Packs))
+	units.Joined = joined
 	if around.Joins != nil {
 		s.Joining = func() []*server.Unit {
 			var joining []*server.Unit

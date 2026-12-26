@@ -118,11 +118,11 @@ func descend(t *testing.T, s *Screen) {
 		}
 	}
 	for s.run.Walking() {
-		s.run.Update(0.1)
+		s.run.Tick()
 	}
 	s.run.WalkTo(s.run.Level.Exit)
-	for range 1000 {
-		if s.run.Update(0.1) == dungeon.EventDescended {
+	for range 6000 {
+		if s.run.Tick() == dungeon.EventDescended {
 			break
 		}
 	}

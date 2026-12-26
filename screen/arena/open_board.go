@@ -2,10 +2,8 @@ package arena
 
 import (
 	"cmp"
-	"encoding/json"
 	"image"
 	"image/color"
-	"log"
 	"math"
 	"slices"
 
@@ -13,7 +11,6 @@ import (
 	"github.com/goplease-game/client/ds"
 	"github.com/goplease-game/client/sfx"
 	"github.com/goplease-game/client/ui"
-	server "github.com/goplease-game/game-server"
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/vector"
 )
@@ -180,12 +177,7 @@ func (s *Screen) camOrigin() (x, y float64, ok bool) {
 
 // handleEscaped has the adventure go on after a battle the party got away
 // from.
-func (s *Screen) handleEscaped(data json.RawMessage) {
-	var stats server.Stats
-	err := json.Unmarshal(data, &stats)
-	if err != nil {
-		log.Fatal("handleEscaped unmarshal:", err)
-	}
+func (s *Screen) handleEscaped() {
 	s.matchOver, s.Escaped = true, true
 	s.stopTurnTimer()
 	if s.OnMatchOver != nil {
@@ -195,7 +187,6 @@ func (s *Screen) handleEscaped(data json.RawMessage) {
 		s.finishLeaving(s.leavingTo.next)
 		return
 	}
-	s.tellStats(&stats)
 	s.continueIn = continueDelay
 }
 

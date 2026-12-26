@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"image"
 	"math"
+	"strings"
 
 	eimage "github.com/ebitenui/ebitenui/image"
 	"github.com/ebitenui/ebitenui/widget"
@@ -48,8 +49,13 @@ func ItemToolTip(it *dungeon.Item) *widget.ToolTip {
 
 // cardToolTip shows card, on its shadow, over the widget it is for.
 func cardToolTip(card *widget.Container) *widget.ToolTip {
+	return toolTipOver(shadowed(card))
+}
+
+// toolTipOver shows c, that has a shadow, over the widget it is for.
+func toolTipOver(c *widget.Container) *widget.ToolTip {
 	return widget.NewToolTip(
-		widget.ToolTipOpts.Content(shadowed(card)),
+		widget.ToolTipOpts.Content(c),
 		widget.ToolTipOpts.Position(widget.TOOLTIP_POS_WIDGET),
 		widget.ToolTipOpts.Offset(image.Point{X: 0, Y: tipShadow + tipShadowDrop - 8}), //nolint:mnd
 		widget.ToolTipOpts.AnchorOriginHorizontal(widget.TOOLTIP_ANCHOR_MIDDLE),
@@ -75,10 +81,68 @@ func HowHeld(it *dungeon.Item) string {
 
 func itemCard(it *dungeon.Item) *widget.Container {
 	card := cardBox()
+	tellItem(card, it)
 
-	card.AddChild(
-		itemHeader(it),
+	return card
+}
+
+// wornCard is the card of a thing the hero wears, to compare another with: it is
+// the same but for its golden frame.
+func wornCard(it *dungeon.Item) *widget.Container {
+	card := itemCard(it)
+	card.SetBackgroundImage(eimage.NewBorderedNineSliceColor(tipBgColor, tipTitleColor, tipBorder))
+
+	return card
+}
+
+// wornTab is the golden tab on top of a wornCard that says who wears the thing.
+func wornTab(name string) *widget.Container {
+	tab := widget.NewContainer(
+		widget.ContainerOpts.BackgroundImage(eimage.NewNineSliceColor(tipTitleColor)),
+		widget.ContainerOpts.Layout(widget.NewRowLayout(
+			widget.RowLayoutOpts.Padding(&widget.Insets{Left: tipPad, Right: tipPad, Top: 4, Bottom: 4}), //nolint:mnd
+		)),
 	)
+	tab.AddChild(label(shortened("Worn by "+name, 14, tipWidth), 14, ui.PlateTextColor)) //nolint:mnd
+	// Level with the card, that has a shadow.
+	line := widget.NewContainer(widget.ContainerOpts.Layout(widget.NewRowLayout(
+		widget.RowLayoutOpts.Padding(&widget.Insets{Left: tipShadow}),
+	)))
+	line.AddChild(tab)
+
+	return line
+}
+
+// compareToolTip is the card of it with those of the things the hero called name wears
+// to its left, level with it. The card of it is where it would be alone, unless
+// the others are past the edge of the screen then: place, called with where the
+// widget it is for is, sees to it.
+func compareToolTip(it *dungeon.Item, worn []*dungeon.Item, name string) (tip *widget.ToolTip, place func(on image.Rectangle)) {
+	// The tab stands on the edge of the card, over its shadow.
+	const onEdge = -(tipShadow - tipShadowDrop) - tipBorder
+	tab := wornTab(name)
+	stack := column(-tipShadow)
+	for _, w := range worn {
+		stack.AddChild(shadowed(wornCard(w)))
+	}
+
+	_, tabH := tab.PreferredSize()
+	left := column(onEdge, tab, stack)
+	above := widget.NewContainer(widget.ContainerOpts.WidgetOpts(widget.WidgetOpts.MinSize(1, tabH)))
+	cards := row(-tipShadow, left, column(onEdge, above, shadowed(itemCard(it))))
+	tip = toolTipOver(cards)
+
+	return tip, func(on image.Rectangle) {
+		width, _ := cards.PreferredSize()
+		more, _ := left.PreferredSize()
+		x := -(more - tipShadow) / 2                            //nolint:mnd // the middle of the last card is over the widget
+		tip.Offset.X = max(x, (width+1)/2-(on.Min.X+on.Dx()/2)) //nolint:mnd
+	}
+}
+
+// tellItem writes on card what there is to know of it.
+func tellItem(card *widget.Container, it *dungeon.Item) {
+	card.AddChild(itemHeader(it))
 	if it.Description != "" {
 		card.AddChild(label(it.Description, 14, tipTextColor, widget.TextOpts.MaxWidth(tipWidth))) //nolint:mnd
 	}
@@ -87,17 +151,27 @@ func itemCard(it *dungeon.Item) *widget.Container {
 		card.AddChild(tipLine(), label("Gives", 13, tipMutedColor)) //nolint:mnd
 	}
 	for _, id := range it.Skills {
-		sk := dungeon.SkillByID(id)
-		card.AddChild(row(tipSkillGap,
-			center(widget.NewGraphic(widget.GraphicOpts.Image(asset.Image(sk.Icon, tipIcon)))),
-			center(column(0,
-				label(sk.Name, 15, tipTitleColor), //nolint:mnd
-				label(sk.Description, 13, tipTextColor, widget.TextOpts.MaxWidth(tipWidth-tipIcon-tipSkillGap)), //nolint:mnd
-			)),
-		))
+		card.AddChild(skillLine(dungeon.SkillByID(id)))
 	}
+}
 
-	return card
+// SkillToolTip is the card of a skill: its picture, its name and what it does.
+func SkillToolTip(sk *dungeon.Skill) *widget.ToolTip {
+	card := cardBox()
+	card.AddChild(skillLine(sk))
+
+	return cardToolTip(card)
+}
+
+// skillLine tells about a skill on a card.
+func skillLine(sk *dungeon.Skill) *widget.Container {
+	return row(tipSkillGap,
+		center(widget.NewGraphic(widget.GraphicOpts.Image(asset.Image(sk.Icon, tipIcon)))),
+		center(column(0,
+			label(sk.Name, 15, tipTitleColor), //nolint:mnd
+			label(sk.Description, 13, tipTextColor, widget.TextOpts.MaxWidth(tipWidth-tipIcon-tipSkillGap)), //nolint:mnd
+		)),
+	)
 }
 
 // shadowed sets c on a soft dark shadow, so it stands out over what it
@@ -171,6 +245,23 @@ func cardBox() *widget.Container {
 	)
 }
 
+// itemName is the name of an item on its card, with how many times the smith has improved
+// it on a plate of its own.
+func itemName(it *dungeon.Item) *widget.Container {
+	const size, gap = 18, 7
+	if it.Improved == 0 {
+		return row(0, label(it.Name, size, tipTitleColor))
+	}
+
+	return row(gap, center(label(plainName(it), size, tipTitleColor)), center(ui.Plate(nil, improvedBy(it))))
+}
+
+// improvedBy is how the name of an item says how many times it has been improved.
+func improvedBy(it *dungeon.Item) string { return fmt.Sprintf("+%d", it.Improved) }
+
+// plainName is the name of an item without how many times it has been improved.
+func plainName(it *dungeon.Item) string { return strings.TrimSuffix(it.Name, " "+improvedBy(it)) }
+
 // tipStatIcon is the size of a stat's icon by what an item adds to it.
 const tipStatIcon = 18
 
@@ -185,7 +276,7 @@ func itemHeader(it *dungeon.Item) *widget.Container {
 	title := row(8, //nolint:mnd
 		center(widget.NewGraphic(widget.GraphicOpts.Image(ItemImage(it, tipIcon)))),
 		center(column(0,
-			label(it.Name, 18, tipTitleColor),     //nolint:mnd
+			itemName(it),
 			label(HowHeld(it), 13, tipMutedColor), //nolint:mnd
 		)),
 	)

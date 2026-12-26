@@ -33,9 +33,13 @@ const (
 	lootText    = 18
 	lootPad     = 8
 	lootGap     = 6
-	// cardBottom is how far the cards of things found end above the bottom of
-	// the screen, over the hint.
-	cardBottom = 40
+	// lootBottom is how far above the bottom of the screen what the player is told
+	// ends, over the hint.
+	lootBottom = 40
+	// lootRight is how much is left free at the right of it, for the Gear button.
+	lootRight = 110
+	// lootInset is how far from the edges of the board it is in a battle.
+	lootInset = 20
 )
 
 var (
@@ -62,7 +66,7 @@ type lootNote struct {
 	sound func()
 	// age is how many seconds ago it began to show; below 0, it is yet to.
 	age float64
-	// line is which line it shows on, from the top, or which place among the
+	// line is which line it shows on, from the bottom, or which place among the
 	// cards, from the left: it stays there as those before it go.
 	line int
 }
@@ -86,6 +90,7 @@ func (n *lootNote) alpha() float64 {
 // or a key the name says it all.
 func (s *Screen) showFound() {
 	found, coins := s.run.TakeFound()
+	s.unsaved = s.unsaved || len(found) > 0 || coins > 0
 	if coins > 0 {
 		s.addLoot(coinsImage(lootIcon), fmt.Sprintf("+%d", coins), playCoins)
 	}
@@ -108,7 +113,7 @@ func (s *Screen) whereabouts(f dungeon.Found) string {
 	return "Worn by " + s.heroes[f.Wearer].Name
 }
 
-// addLoot puts a note in the queue: after the last one, on the topmost free
+// addLoot puts a note in the queue: after the last one, on the lowest free
 // line. sound, unless it is nil, plays as the note begins to show.
 func (s *Screen) addLoot(img *ebiten.Image, str string, sound func()) {
 	s.addNote(lootNote{img: img, text: str, sound: sound})
@@ -154,10 +159,16 @@ func cardImage(it *dungeon.Item, where string) *ebiten.Image {
 	return img
 }
 
-// cardPlaces returns where the cards of the things found go on a screen sw by sh,
-// by their place, and the top of them all: side by side in the middle, those
+// lootArea returns the part of a screen w by h that what the player is told keeps to,
+// from its bottom left corner on.
+func lootArea(w, h int) image.Rectangle {
+	return image.Rect(hudPadding, 0, w-lootRight, h-lootBottom)
+}
+
+// cardPlaces returns where the cards of the things found go in area, by their
+// place, and the top of them all: side by side from the left, those
 // that do not fit in rows above.
-func (s *Screen) cardPlaces(sw, sh float64) (at func(n lootNote) (x, y float64), top float64) {
+func (s *Screen) cardPlaces(area image.Rectangle) (at func(n lootNote) (x, y float64), top float64) {
 	count, w, h := 0, 0.0, 0.0
 	for _, n := range s.loot {
 		if n.card != nil {
@@ -166,36 +177,26 @@ func (s *Screen) cardPlaces(sw, sh float64) (at func(n lootNote) (x, y float64),
 			h = max(h, float64(n.card.Bounds().Dy()))
 		}
 	}
-	bottom := sh - cardBottom
+	bottom := float64(area.Max.Y)
 	if count == 0 {
 		return nil, bottom
 	}
-	inRow := min(count, max(1, int(sw/w)))
+	inRow := min(count, max(1, int(float64(area.Dx())/w)))
 	rows := (count + inRow - 1) / inRow
 
 	return func(n lootNote) (x, y float64) {
-		r := n.line / inRow
-		here := min(inRow, count-r*inRow)
-
-		return math.Round((sw-float64(here)*w)/2 + float64(n.line%inRow)*w), //nolint:mnd
-			math.Round(bottom - float64(r)*h - float64(n.card.Bounds().Dy()))
+		// The shadow round a card is not to push it off the edge the notes keep to.
+		return max(0, float64(area.Min.X-tipShadow)) + float64(n.line%inRow)*w,
+			math.Round(bottom - float64(n.line/inRow)*h - float64(n.card.Bounds().Dy()))
 	}, bottom - float64(rows)*h
 }
 
-// drawLoot draws the things just found over the lower part of the screen: the
-// notes one under another, and the cards under them.
-func (s *Screen) drawLoot(screen *ebiten.Image) {
+// drawLoot draws the things just found at the bottom left of area: the
+// notes one over another, and the cards under them.
+func (s *Screen) drawLoot(screen *ebiten.Image, area image.Rectangle) {
 	const rowH = lootIcon + 2*lootPad
 	face := ui.TextFaceBold(lootText)
-	sw, sh := float64(screen.Bounds().Dx()), float64(screen.Bounds().Dy())
-	place, top := s.cardPlaces(sw, sh)
-	lines := 0
-	for _, n := range s.loot {
-		if n.card == nil {
-			lines = max(lines, n.line+1)
-		}
-	}
-	top = min(sh*0.58, top-float64(lines)*(rowH+lootGap)) //nolint:mnd
+	place, top := s.cardPlaces(area)
 	for _, n := range s.loot {
 		alpha := n.alpha()
 		if alpha == 0 {
@@ -209,10 +210,10 @@ func (s *Screen) drawLoot(screen *ebiten.Image) {
 
 			continue
 		}
-		y := top + float64(n.line)*(rowH+lootGap)
+		y := top - float64(n.line+1)*rowH - float64(n.line)*lootGap
 		tw, _ := text.Measure(n.text, face, 0)
 		w := lootPad + lootIcon + lootPad + tw + 2*lootPad //nolint:mnd
-		x := (sw - w) / 2                                  //nolint:mnd
+		x := float64(area.Min.X)
 
 		bg := lootBg
 		bg.A = uint8(float64(bg.A) * alpha)

@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"image"
 	"image/color"
-	"math/rand/v2"
 	"slices"
 
 	"github.com/ebitenui/ebitenui"
@@ -37,7 +36,7 @@ const (
 	bannerTime = 2.2
 	hudPadding = 12
 	// stairsBtnGap is how far under the mini-map the button is.
-	stairsBtnGap = 6
+	stairsBtnGap = 9
 )
 
 // Hero is a hero who sets out, and the weapon they set out with.
@@ -45,11 +44,26 @@ type Hero struct {
 	party.Unit
 
 	Weapon dungeon.ItemID
+	// Personality is one of dungeon.Personalities, theirs for good.
+	Personality dungeon.SkillID
 
 	// own is whether the player set out with them: they never stay behind.
 	own bool
 	// back is set for one who has been in the party and stayed behind.
 	back *dungeon.Companion
+}
+
+func (h *Hero) recruit() dungeon.Recruit {
+	return dungeon.Recruit{Unit: h.Unit, Weapon: h.Weapon, Personality: h.Personality}
+}
+
+func recruits(heroes []Hero) []dungeon.Recruit {
+	out := make([]dungeon.Recruit, 0, len(heroes))
+	for i := range heroes {
+		out = append(out, heroes[i].recruit())
+	}
+
+	return out
 }
 
 // Screen is the dungeon crawl: the level the hero is on, as far as they
@@ -65,11 +79,14 @@ type Screen struct {
 	seed      func() int64 // the seed of a new adventure
 
 	// cells holds the level's floor and walls, in drawing order.
-	cells  []ds.HexCoord
-	reveal reveal // fades cells in as the hero first sees them
-	mini   minimap
+	cells   []ds.HexCoord
+	reveal  reveal  // fades cells in as the hero first sees them
+	pockets pockets // the fog in what they have only seen round
+	mini    minimap
+	// mapHidden is whether the player has put the mini-map away, and what is under it.
+	mapHidden bool
 	// leaving are those fading away where they stood, for leavingFor seconds more.
-	leaving    []dungeon.KeeperPost
+	leaving    []leaver
 	leavingFor float64
 	dice       *throw // the dice tumbling in the gambler's window; nil if none do
 	// lit and dim are the level on screen as if all of it were in sight, and
@@ -91,6 +108,8 @@ type Screen struct {
 	// target is the cell last clicked: holding the button down sends the
 	// hero on to each new cell the cursor moves to.
 	target ds.HexCoord
+	lead   lead
+	wind   wind
 
 	// stepAgain is how many seconds are left until the next step down the
 	// stairs sounds; 0 when none is to. stepsLeft is how many more are to.
@@ -107,10 +126,11 @@ type Screen struct {
 	gearBtn *widget.Button
 	// cardsBox holds the heroes' cards and the row of tools under them;
 	// cardsShown and toolsShown are what they show.
-	cardsBox   *widget.Container
-	cardsShown []heroCardState
-	toolsShown []dungeon.ItemID
-	drag       cardDrag // the card the player holds
+	cardsBox    *widget.Container
+	cardsShown  []heroCardState
+	friendShown heroCardState // the card under theirs, empty for none
+	toolsShown  []dungeon.ItemID
+	drag        cardDrag // the card the player holds
 	// stairsBtn, under the mini-map, sends the party back to the stairs down;
 	// it shows while they are found and off the screen.
 	stairsBtn *widget.Button
@@ -128,10 +148,30 @@ type Screen struct {
 	field      dungeon.Battlefield
 	fought     []bool // by hero, whether they stood in the battle
 	underArena bool
+	// theft is the chalk being stolen; it is on for a moment.
+	theft theft
+	// hunted is whether the player has been told that the avenger is there.
+	hunted bool
+
+	// unsaved is set once something has happened that is to be saved now; sinceSave is
+	// how many seconds ago the adventure was last saved, and walked, whether the party
+	// was on the way by the last Update. saveFailed is set while it cannot be saved.
+	unsaved    bool
+	sinceSave  float64
+	walked     bool
+	saveFailed bool
+	// over is set once the adventure has ended. rejoinBattle is set for one loaded in the
+	// middle of a battle, until that begins.
+	over         bool
+	rejoinBattle bool
 
 	next game.Screen
 	// OnExit returns the screen leaving the adventure goes to.
 	OnExit func() game.Screen
+	// OnSave keeps the adventure so far, written out for LoadScreen, in place of what it
+	// was given before; OnForget removes that, once the adventure is over.
+	OnSave   func(data []byte) error
+	OnForget func()
 	// OnBattle returns the screen battle b is fought on: the arena, which
 	// gives this one back by EndBattle, or by NewAdventure once the party
 	// has fallen.
@@ -143,6 +183,14 @@ type Screen struct {
 // adventure its dungeon: a new one is asked for each time the player
 // starts over.
 func NewScreen(heroes, others []Hero, seed func() int64) *Screen {
+	s := newScreen(heroes, others, seed)
+	s.start()
+
+	return s
+}
+
+// newScreen returns a screen with no adventure on it yet.
+func newScreen(heroes, others []Hero, seed func() int64) *Screen {
 	conf := config.Get()
 	s := &Screen{
 		party:  heroes,
@@ -154,7 +202,6 @@ func NewScreen(heroes, others []Hero, seed func() int64) *Screen {
 		h:      conf.WindowH,
 	}
 	s.hud = s.buildHUD()
-	s.start()
 
 	return s
 }
@@ -170,9 +217,13 @@ func (s *Screen) Update(_ *game.Game) (game.Screen, error) {
 
 	if s.menu != nil {
 		s.menu.Update()
+		if s.gear != nil {
+			s.gear.handleDrag()
+		}
 		if s.dice != nil {
 			s.dice.update(1 / float64(ebiten.TPS()))
 		}
+		s.autosave(1 / float64(ebiten.TPS()))
 		// A secret bought in it takes the button's place under the mini-map.
 		s.updateStairsBtn()
 		if s.gear != nil && inpututil.IsKeyJustPressed(ebiten.KeyTab) {
@@ -195,6 +246,12 @@ func (s *Screen) Update(_ *game.Game) (game.Screen, error) {
 		s.openGear(0)
 		return s, nil
 	}
+	if game.KeyJustPressed(config.Get().Keybindings.UseChalk) {
+		s.useChalk()
+	}
+	if game.KeyJustPressed(config.Get().Keybindings.ToggleMinimap) {
+		s.toggleMap()
+	}
 
 	dt := 1 / float64(ebiten.TPS())
 	s.fadeLeaving(dt)
@@ -216,10 +273,23 @@ func (s *Screen) Update(_ *game.Game) (game.Screen, error) {
 		return s.nextOr(), nil
 	}
 
+	if s.rejoinBattle {
+		s.rejoinBattle = false
+		s.fight()
+
+		return s, nil
+	}
+
 	s.handleDrag()
 	s.handleMouse()
-	event := s.run.Update(dt)
+	hadMap := s.run.HasMap()
+	event := s.run.Tick()
+	if hadMap && !s.run.HasMap() && event != dungeon.EventDescended {
+		s.robbed()
+	}
+	s.tellHunter()
 	s.showFound()
+	s.unsaved = s.unsaved || event != dungeon.EventNone
 	switch event {
 	case dungeon.EventEncounter:
 		s.hoverPath = nil
@@ -229,6 +299,10 @@ func (s *Screen) Update(_ *game.Game) (game.Screen, error) {
 		s.meet()
 	case dungeon.EventWhisper:
 		s.whisper()
+	case dungeon.EventCat:
+		s.catch()
+	case dungeon.EventFarm:
+		s.hearFarm(0)
 	case dungeon.EventUnlocked:
 		s.unlocked()
 	case dungeon.EventSecret:
@@ -251,11 +325,16 @@ func (s *Screen) Update(_ *game.Game) (game.Screen, error) {
 		s.enterLevel()
 	case dungeon.EventWon:
 		sfx.Play("new_round.ogg")
+		s.finish()
 		s.showReport("Victory!")
 	case dungeon.EventNone:
 	}
 
 	s.follow(dt)
+
+	if s.pending == nil {
+		s.autosave(dt)
+	}
 
 	return s.nextOr(), nil
 }
@@ -266,8 +345,8 @@ func (s *Screen) Draw(screen *ebiten.Image) {
 	s.drawLevel(screen)
 	s.motes.Draw(screen)
 	s.drawHUD(screen)
-	s.drawLoot(screen)
-	if s.run.HasMap() {
+	s.drawLoot(screen, lootArea(s.w, s.h))
+	if s.mapShown() {
 		s.mini.draw(screen, s.heroesWorld(), s.camX, s.camY)
 	}
 	s.drawSecrets(screen)
@@ -278,6 +357,9 @@ func (s *Screen) Draw(screen *ebiten.Image) {
 		w, h := screen.Bounds().Dx(), screen.Bounds().Dy()
 		dimRect(screen, w, h, color.NRGBA{A: 150}) //nolint:mnd
 		s.menu.Draw(screen)
+		if s.gear != nil {
+			s.gear.drawDrag(screen)
+		}
 	}
 }
 
@@ -297,8 +379,10 @@ func (s *Screen) follow(dt float64) {
 	s.camY += (hy - s.camY) * cameraFollow
 	s.bannerT = max(0, s.bannerT-dt)
 	s.updateLoot(dt)
-	s.reveal.update(s.run, dt)
-	s.mini.update(s.run, s.partyCells(), s.cells, &s.reveal)
+	s.updateTheft(dt)
+	s.updateFog(dt)
+	s.mini.update(s.run, s.partyCells(), s.cells, &s.reveal, dt)
+	s.wind.update(s.run, s.partyCells(), s.mini.idle, dt)
 	s.updateCards()
 	s.updateStairsBtn()
 }
@@ -308,17 +392,13 @@ func (s *Screen) start() {
 	s.heroes = slices.Clone(s.party)
 	s.turns = nil
 	s.run = dungeon.NewRun(s.seed(), len(s.heroes))
-	s.strangers = slices.Clone(s.others)
-	rng := rand.New(rand.NewPCG(uint64(s.run.Seed), 0)) //nolint:gosec // who is met in a game, not a secret
-	rng.Shuffle(len(s.strangers), func(i, j int) {
-		s.strangers[i], s.strangers[j] = s.strangers[j], s.strangers[i]
-	})
-	s.run.Strangers = len(s.strangers)
-	for i, h := range s.heroes {
+	s.strangers = nil
+	for _, n := range dungeon.MeetingOrder(s.run.Seed, len(s.others)) {
+		s.strangers = append(s.strangers, s.others[n])
+	}
+	s.run.SetOut(recruits(s.party), len(s.others))
+	for i := range s.heroes {
 		s.heroes[i].own = true
-		s.run.Give(i, h.Weapon)
-		s.run.Give(i, dungeon.ItemHealingPotion)
-		s.run.SetStats(i, h.HP, h.ATK, h.MP)
 	}
 	s.drag = cardDrag{}
 	s.pending = nil
@@ -326,6 +406,7 @@ func (s *Screen) start() {
 	s.menu = nil
 	s.loot = nil
 	s.paused = false
+	s.over, s.unsaved, s.rejoinBattle = false, true, false
 	s.enterLevel()
 }
 
@@ -342,6 +423,8 @@ func (s *Screen) listCells() {
 func (s *Screen) enterLevel() {
 	s.reasons = make(map[string]string)
 	s.leaving = nil
+	s.theft = theft{}
+	s.hunted = false
 	s.listCells()
 	s.hoverPath = nil
 	s.camX, s.camY = s.partyWorld()
@@ -362,10 +445,21 @@ func (s *Screen) nextOr() game.Screen {
 }
 
 // handleMouse sends the hero where the player clicks, or holds the
-// button: the hero follows the cursor. A right click stops them.
+// button: the hero follows the cursor, into the dark too. A right click stops them. The
+// mini-map is clicked too, see handleMap.
 func (s *Screen) handleMouse() {
 	mx, my := ebiten.CursorPosition()
+	if s.mapShown() && s.mini.contains(mx, my, s.w, s.h) && !s.drag.held {
+		s.hoverOK = false
+		s.handleMap(image.Pt(mx, my))
+
+		return
+	}
 	cell := s.cellAt(float64(mx), float64(my))
+	onCat := s.overCat(float64(mx), float64(my))
+	if onCat {
+		cell, _, _, _ = s.run.Cat()
+	}
 	s.hoverOK = !s.overHUD(mx, my) && !s.drag.held
 
 	if party := s.partyCells(); cell != s.hover || !slices.Equal(party, s.pathFrom) || s.run.Walking() {
@@ -388,19 +482,20 @@ func (s *Screen) handleMouse() {
 	switch {
 	case inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonRight):
 		s.run.Stop()
-	case inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft),
-		ebiten.IsMouseButtonPressed(ebiten.MouseButtonLeft) && cell != s.target && !s.overSomeone() && !s.overDoor() && !s.overHiddenWay():
-		clicked := inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft)
-		s.target = cell
-		s.send(cell, clicked)
+	case inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft):
+		s.beginLead(cell)
+		s.lead.off = onCat // it runs from under the cursor, which then would lead the party elsewhere
+		s.send(cell, true)
+	case ebiten.IsMouseButtonPressed(ebiten.MouseButtonLeft) && !s.overSomeone() && !s.overDoor() && !s.overHiddenWay():
+		s.leadOn(cell, image.Pt(mx, my), inpututil.MouseButtonPressDuration(ebiten.MouseButtonLeft))
 	}
 }
 
-// stairsOffScreen reports whether the party has a map and has found the
+// stairsOffScreen reports whether the mini-map shows, and the party has found the
 // stairs down, and the screen does not show them now.
 func (s *Screen) stairsOffScreen() bool {
 	exit := s.run.Level.Exit
-	if !s.run.HasMap() || !s.run.Seen(exit) {
+	if !s.mapShown() || !s.run.OnMap(exit) {
 		return false
 	}
 	x, y := s.cellScreen(exit)
@@ -439,12 +534,12 @@ func (s *Screen) updateStairsBtn() {
 }
 
 // overHUD reports whether the cursor is over a HUD button, a hero's card, a tool
-// or the mini-map, where a click does not send the hero.
+// or the mini-map, where a click is not for the level under it.
 func (s *Screen) overHUD(mx, my int) bool {
 	p := image.Pt(mx, my)
 	return p.In(s.menuBtn.GetWidget().Rect) || p.In(s.gearBtn.GetWidget().Rect) ||
 		s.overCards(p) ||
-		s.run.HasMap() && s.mini.contains(mx, my, s.w, s.h) ||
+		s.mapShown() && s.mini.contains(mx, my, s.w, s.h) ||
 		s.stairsOffScreen() && p.In(s.stairsBtn.GetWidget().Rect)
 }
 
@@ -530,13 +625,17 @@ func (s *Screen) pause() {
 
 	at := fmt.Sprintf("Level %d of %d", s.run.Depth(), dungeon.MaxDepth)
 	if s.run.Level.Rest {
-		at = s.placeName()
+		at = placeName(s.run.Level)
 	}
 	panel := ui.NewPanel("Paused")
-	panel.AddContent(panelText(at + ". Leaving the dungeon ends the adventure."))
+	panel.AddContent(panelText(at + ". You can leave and continue later, or end the adventure for good."))
 	panel.AddControl(
-		ui.SecondaryButton("Leave", 16, func(_ *widget.ButtonClickedEventArgs) { //nolint:mnd
+		ui.SecondaryButton("End adventure", 16, func(_ *widget.ButtonClickedEventArgs) { //nolint:mnd
+			s.finish()
 			s.showReport("The adventure is over")
+		}),
+		ui.SecondaryButton("Save & exit", 16, func(_ *widget.ButtonClickedEventArgs) { //nolint:mnd
+			s.saveAndLeave()
 		}),
 		ui.PrimaryButton("Resume", 16, func(_ *widget.ButtonClickedEventArgs) { //nolint:mnd
 			s.resume()
@@ -545,12 +644,15 @@ func (s *Screen) pause() {
 	s.menu = &ebitenui.UI{Container: panel.Build()}
 }
 
-// resume closes the pause menu.
+// resume closes the pause menu, or a talk: whoever has nothing more to offer
+// leaves after it.
 func (s *Screen) resume() {
 	s.paused = false
 	s.menu = nil
 	s.gear = nil
 	s.dice = nil
+	s.letGo()
+	s.unsaved = true
 }
 
 // portrait returns hero i's portrait.

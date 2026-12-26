@@ -96,6 +96,10 @@ type Scenario struct {
 	// adventure.
 	Joining func() []*server.Unit
 	InSight func() bool
+	// BotSeed, if not 0, is what the bot decides by: the same moves come to the same.
+	BotSeed uint64
+	// OnSession, if set, is given the session the scenario is played in, before it starts.
+	OnSession func(*server.Session)
 }
 
 // NewSimpleScenario initializes and returns a Scenario with two players and

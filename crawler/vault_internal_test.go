@@ -73,7 +73,7 @@ func goTo(t *testing.T, r *Run, c ds.HexCoord) Event {
 		t.Fatalf("cannot go to %v", c)
 	}
 	for range 5000 {
-		if ev := r.Update(1.0 / 60); ev != EventNone { //nolint:mnd
+		if ev := r.Tick(); ev != EventNone {
 			return ev
 		}
 		if !r.Walking() {

@@ -3,6 +3,7 @@ package ui
 import (
 	"path"
 	"slices"
+	"strings"
 
 	"github.com/goplease-game/client/asset"
 	"github.com/goplease-game/game-server/ability"
@@ -30,11 +31,22 @@ func Portraits() []string {
 	return keys
 }
 
+// foePortraits is where the portraits of the foes of an adventure are, among the units, which
+// no player is offered. The key of one is its path there without .png: adventure/1/rat.
+const foePortraits = "adventure/"
+
+// eventPortraits is where the portraits of those met in the events of an adventure are, which
+// no player is offered. The key of one is its path without .png: event/chok.
+const eventPortraits = "event/"
+
 // PortraitPath returns the asset path of a unit portrait. A key the assets
 // do not have falls back to the portrait of the default party's hero in
 // slot fallback, or to the first portrait.
 func PortraitPath(portrait string, fallback int) string {
-	if asset.HasPortrait(portrait) {
+	if strings.HasPrefix(portrait, eventPortraits) {
+		return portrait + ".png"
+	}
+	if strings.HasPrefix(portrait, foePortraits) || asset.HasPortrait(portrait) {
 		return asset.PortraitPath(portrait)
 	}
 

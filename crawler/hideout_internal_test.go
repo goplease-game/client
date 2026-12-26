@@ -85,7 +85,8 @@ func withHideout(t *testing.T, seed int64, depth int, sign Sign, has contents) *
 	r.packs, r.chests, r.foes = nil, nil, 0
 	r.hasStranger, r.hasWhisperer = false, false
 	h := r.Level.digHideout(rng)
-	h.has, h.Sign, h.keeper = has, sign, r.absentKeeper(rng)
+	h.has, h.Sign = has, sign
+	h.keeper, _ = r.absentKeeper(rng)
 	if sign == SignButton {
 		var ok bool
 		if h.Button, ok = r.buttonSpot(rng, h.Entrance()); !ok {
@@ -230,6 +231,15 @@ func TestHideoutContents(t *testing.T) {
 	}
 }
 
+// A secret found is worth it: there are never only foes.
+func TestHideoutHasMoreThanFoes(t *testing.T) {
+	for _, has := range hideouts {
+		if !has.chests && !has.keeper && !has.stairs {
+			t.Errorf("there may be only %+v", has)
+		}
+	}
+}
+
 func TestHideoutFoesLeaveAThing(t *testing.T) {
 	r := withHideout(t, 1, 1, SignCrack, contents{foes: true})
 	r.openHideout()
@@ -261,8 +271,9 @@ func TestHideoutStairsLeadTwoLevelsDown(t *testing.T) {
 		t.Fatalf("event %d, on level %d", ev, r.Depth())
 	}
 	rng := rand.New(rand.NewPCG(1, 2))
+	r.Level = &Level{Depth: MaxDepth - 1}
 	for range 1000 {
-		if contentsOn(rng, MaxDepth-1).stairs {
+		if r.contentsOf(rng).stairs {
 			t.Fatal("stairs past the last level")
 		}
 	}

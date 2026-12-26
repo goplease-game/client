@@ -92,8 +92,8 @@ var whispererFarewell = farewell{
 	},
 }
 
-// parting is the end of a talk's window: a narrow button in the middle that
-// ends the talk, with what the party says on it, and sometimes another under it.
+// parting is the end of a talk's window, in the bar at its bottom: a narrow button
+// that ends the talk, with what the party says on it, and sometimes another by it.
 type parting struct {
 	s   *Screen
 	box *widget.Container
@@ -103,8 +103,7 @@ type parting struct {
 }
 
 func (s *Screen) newParting(f farewell) *parting {
-	p := &parting{s: s, box: column(0), declined: s.inPerson(oneOf(f.declined)), served: s.inPerson(oneOf(f.served))}
-	ui.StretchWidget(p.box.GetWidget())
+	p := &parting{s: s, box: row(gearGap), declined: s.inPerson(oneOf(f.declined)), served: s.inPerson(oneOf(f.served))}
 	p.show(false)
 
 	return p
@@ -125,13 +124,9 @@ func (p *parting) say(str string, onClick func()) {
 	p.also(str, onClick)
 }
 
-// also adds one more button under those there are, with str on it.
+// also adds one more button after those there are, with str on it.
 func (p *parting) also(str string, onClick func()) {
-	p.box.AddChild(
-		// A little lower than what is above it.
-		widget.NewContainer(widget.ContainerOpts.WidgetOpts(widget.WidgetOpts.MinSize(0, gearGap))),
-		center(ui.FlatButton(str, talkText, func(_ *widget.ButtonClickedEventArgs) { onClick() })),
-	)
+	p.box.AddChild(ui.FlatButton(str, talkText, func(_ *widget.ButtonClickedEventArgs) { onClick() }))
 }
 
 // oneOf returns one of lines at random; none of none.

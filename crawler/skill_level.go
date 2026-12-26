@@ -11,7 +11,7 @@ const (
 	// MaxSkillLevel is the highest level of a skill.
 	MaxSkillLevel = ability.MaxLevel
 	// SkillLevels is how many levels a hero can have in all their skills
-	// together. The player is not told of it.
+	// together, but for their personality. The player is not told of it.
 	SkillLevels = 40
 )
 
@@ -60,6 +60,9 @@ type KnownSkill struct {
 	Level int
 	// uses is how many times they have used it at this level.
 	uses int
+	// innate is set for their personality: it is never forgotten, and does not
+	// count in SkillLevels.
+	innate bool
 }
 
 // SkillChange is a skill of a hero gone up or down to Level; 0 is for one
@@ -88,11 +91,13 @@ func (b *skillBook) level(id SkillID) int {
 	return 1
 }
 
-// total returns the levels of all the skills together.
+// total returns the levels of all the skills together, but for the innate one.
 func (b *skillBook) total() int {
 	sum := 0
 	for _, k := range *b {
-		sum += k.Level
+		if !k.innate {
+			sum += k.Level
+		}
 	}
 
 	return sum
@@ -121,11 +126,12 @@ func (b *skillBook) use(id SkillID, changed func(id SkillID, level int, up bool)
 
 	for b.total() > SkillLevels {
 		// The first is never the one just used: that alone is not past the limit.
-		old := &(*b)[0]
+		i := slices.IndexFunc(*b, func(k KnownSkill) bool { return !k.innate })
+		old := &(*b)[i]
 		old.Level, old.uses = old.Level-1, 0
 		changed(old.ID, old.Level, false)
 		if old.Level == 0 {
-			*b = slices.Delete(*b, 0, 1)
+			*b = slices.Delete(*b, i, i+1)
 		}
 	}
 }
@@ -134,13 +140,14 @@ func (b *skillBook) use(id SkillID, changed func(id SkillID, level int, up bool)
 // gives it now or not.
 func (r *Run) SkillLevel(i int, id SkillID) int { return r.skills[i].level(id) }
 
-// Abilities returns what hero i can do in a battle by what they wear, each
-// ability at the level of its skill, their basic attack first. Bare fists are
-// no skill, and have no level.
+// Abilities returns what hero i can do in a battle by what they wear and who
+// they are, each ability at the level of its skill: in the order the player has put them in, see
+// MoveAbility, or else their basic attack first; what works by itself is last. Bare fists
+// are no skill, and have no level.
 func (r *Run) Abilities(i int) []ability.ID {
 	abilities := []ability.ID{(&party.Unit{AttackType: party.Melee, AttackStyle: party.Physical}).BasicAttack()}
 	basic := false
-	for _, id := range r.gear[i].Skills() {
+	for _, id := range r.skillsOf(i) {
 		ab := SkillByID(id).Ability
 		at := ability.AtLevel(ab, r.SkillLevel(i, id))
 		plain := ability.ByID(ab)
@@ -152,12 +159,29 @@ func (r *Run) Abilities(i int) []ability.ID {
 			abilities[0] = at
 		}
 	}
+	r.inOrder(i, abilities)
 
 	return abilities
 }
 
+// GivenBy returns the thing hero i wears that gives them ability id, one of Abilities,
+// and the slot it is in; nil if it is not from a thing: their fists, or who they are.
+func (r *Run) GivenBy(i int, id ability.ID) (it *Item, in Slot) {
+	for _, s := range Slots {
+		it := ItemByID(r.gear[i].In(s))
+		if it == nil {
+			continue
+		}
+		if slices.ContainsFunc(it.Skills, func(sk SkillID) bool { return SkillByID(sk).Ability == id.Plain() }) {
+			return it, s
+		}
+	}
+
+	return nil, in
+}
+
 // Practice is what a hero learns in one battle, by the things they went into it
-// with. The run knows of it once the battle is won, see HeroOutcome.
+// with and their personality. The run knows of it once the battle is won, see HeroOutcome.
 type Practice struct {
 	worn []SkillID
 	book skillBook
@@ -166,7 +190,7 @@ type Practice struct {
 
 // Practice returns the practice hero i begins a battle with.
 func (r *Run) Practice(i int) *Practice {
-	return &Practice{worn: r.gear[i].Skills(), book: slices.Clone(r.skills[i])}
+	return &Practice{worn: r.skillsOf(i), book: slices.Clone(r.skills[i])}
 }
 
 // Use has the hero learn from the use of ability used, at any level, and

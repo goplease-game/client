@@ -9,9 +9,10 @@ import (
 const (
 	// The whisperer takes secretPrice coins for a secret, and hideoutPrice for
 	// where the secret room is, and as much again for each level down, the first
-	// included.
+	// included. Each secret bought makes the others on the level secretMarkup dearer.
 	secretPrice  = 10
 	hideoutPrice = 25
+	secretMarkup = 10
 	// whispererStream picks the random numbers the whisperer is placed with,
 	// apart from the level's own.
 	whispererStream = 0x3B1D
@@ -37,26 +38,29 @@ func (r *Run) Whisperer() (c ds.HexCoord, ok bool) {
 }
 
 // SecretPrice returns how many coins the whisperer on this level takes for
-// secret s.
+// secret s now.
 func (r *Run) SecretPrice(s Secret) int {
 	price := secretPrice
 	if s == SecretHideout {
 		price = hideoutPrice
 	}
 
-	return price * (1 + r.Level.Depth)
+	return price*(1+r.Level.Depth) + secretMarkup*len(r.secrets)
 }
 
 // Buy buys secret s, which the party knows on this level from then on. It
 // reports false, and changes nothing, if it knows it, has too few coins or
 // cannot ask for it yet. With where the secret room is comes a map to see it on.
 func (r *Run) Buy(s Secret) bool {
+	defer r.act(DoBuySecret, int(s))()
 	if r.secrets[s] || r.coins < r.SecretPrice(s) || s == SecretHideout && !r.HoldsBack() {
 		return false
 	}
 	r.pay(r.SecretPrice(s))
 	r.secrets[s] = true
-	r.hasMap = r.hasMap || s == SecretHideout
+	if s == SecretHideout {
+		r.hasMap, r.oldMap = true, nil
+	}
 
 	return true
 }
@@ -183,8 +187,8 @@ func (r *Run) placeWhisperer() {
 func (r *Run) whispererAt(c ds.HexCoord) bool { return r.hasWhisperer && r.whisperer == c }
 
 // SomeoneAt reports whether someone to talk to stands on c: the stranger,
-// the whisperer or the keeper of an open vault.
+// the whisperer, the cat, one of the farm or the keeper of an open vault.
 func (r *Run) SomeoneAt(c ds.HexCoord) bool {
 	_, keeper := r.keeperAt(c)
-	return keeper || r.strangerAt(c) || r.whispererAt(c)
+	return keeper || r.strangerAt(c) || r.whispererAt(c) || r.catAt(c) || r.farmAt(c)
 }

@@ -79,7 +79,7 @@ func itemToolTip(u *ds.Unit) *widget.ToolTip {
 // itemHeal returns how much HP the item u carries gives back, as the server
 // works it out.
 func itemHeal(u *ds.Unit) int {
-	return (u.BaseHP*u.Item.HealPercent + 99) / 100 //nolint:mnd // percent, rounded up
+	return u.BaseHP * u.Item.HealPercent / 100 //nolint:mnd // percent, rounded down
 }
 
 // canUseItem reports whether u carries an item that would do
@@ -91,11 +91,15 @@ func canUseItem(u *ds.Unit) bool {
 // useItem has u, the player's acting unit, use up the item it carries. It
 // takes no AP.
 func (s *Screen) useItem(u *ds.Unit) {
-	if !s.ready || u.ID != s.activeUnitID || u.IsOpponent || !canUseItem(u) {
+	if s.botPlays() || !s.ready || u.ID != s.activeUnitID || u.IsOpponent || !canUseItem(u) {
 		sfx.Play(selectError)
 		return
 	}
+	s.drink(u)
+}
 
+// drink has u, the player's acting unit, use up the item it carries.
+func (s *Screen) drink(u *ds.Unit) {
 	// Drinking drops the ability the player was aiming.
 	s.cancelAbilitySelection()
 	u.Item = nil

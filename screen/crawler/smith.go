@@ -2,6 +2,7 @@ package crawler
 
 import (
 	"fmt"
+	"math"
 	"strconv"
 
 	eimage "github.com/ebitenui/ebitenui/image"
@@ -51,8 +52,8 @@ type smithView struct {
 // smith opens the talk with the smith.
 func (s *Screen) smith() {
 	v := s.newSmithView()
-	s.talkTo(dungeon.KeeperSmith, v.coins,
-		row(gearGap*4, v.anvil, column(gearGap, v.tabs, v.shelf.box)), v.end.box) //nolint:mnd
+	s.talkTo(dungeon.KeeperSmith, v.end, v.coins,
+		row(gearGap*4, v.anvil, column(gearGap, v.tabs, v.shelf.box))) //nolint:mnd
 }
 
 func (s *Screen) newSmithView() *smithView {
@@ -87,7 +88,7 @@ func (v *smithView) things() []improvable {
 		}
 	}
 	for _, at := range all {
-		if _, _, ok := dungeon.Improved(v.idOf(at)); ok {
+		if _, _, ok := v.s.run.Improved(v.idOf(at)); ok {
 			can = append(can, at)
 		}
 	}
@@ -168,7 +169,7 @@ func (v *smithView) renderAnvil() {
 	it := dungeon.ItemByID(id)
 	v.anvil.AddChild(center(cellButton(ItemImage(it, gearIconSize), func() { v.put(nil) }, ItemToolTip(it))),
 		line(it.Name, talkText))
-	betterID, cost, ok := dungeon.Improved(id)
+	betterID, cost, ok := v.s.run.Improved(id)
 	if !ok {
 		v.anvil.AddChild(line("It cannot get any better", 14)) //nolint:mnd
 		return
@@ -227,13 +228,17 @@ var gearTabColor = ui.RGBFromHex("7fa3c4")
 
 var bagImg, emptyAnvilImg *ebiten.Image
 
-// bagImage is the bag's tab: there is no picture of a bag, so its name.
+// bagImage is the bag's tab: its picture and its name.
 func bagImage() *ebiten.Image {
 	if bagImg == nil {
-		bagImg = ebiten.NewImage(talkFace, talkFace)
+		const icon, gap, side = 28, 6, 4
 		face := ui.TextFace(talkText)
-		_, h := text.Measure("Bag", face, 0)
-		drawText(bagImg, "Bag", face, talkFace/2, (talkFace-h)/2, gearLabelColor, 1, text.AlignCenter) //nolint:mnd
+		w, h := text.Measure("Bag", face, 0)
+		bagImg = ebiten.NewImage(side+icon+gap+int(math.Ceil(w))+side, talkFace)
+		op := &ebiten.DrawImageOptions{}
+		op.GeoM.Translate(side, (talkFace-icon)/2) //nolint:mnd
+		bagImg.DrawImage(asset.Image("bag.png", icon), op)
+		drawText(bagImg, "Bag", face, side+icon+gap, (talkFace-h)/2, gearLabelColor, 1, text.AlignStart) //nolint:mnd
 	}
 
 	return bagImg

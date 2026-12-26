@@ -21,16 +21,16 @@ func TestDrinkSoundIsThere(t *testing.T) {
 	}
 }
 
-func TestItemHealIsThirtyPercentRoundedUp(t *testing.T) {
-	for hp, want := range map[int]int{20: 6, 25: 8, 1: 1} {
-		if got := itemHeal(&ds.Unit{BaseHP: hp, Item: &ds.Item{HealPercent: 30}}); got != want {
+func TestItemHealIsRoundedDown(t *testing.T) {
+	for hp, want := range map[int]int{20: 5, 27: 6, 11: 2} {
+		if got := itemHeal(&ds.Unit{BaseHP: hp, Item: &ds.Item{HealPercent: 25}}); got != want {
 			t.Errorf("of %d HP the potion restores %d, want %d", hp, got, want)
 		}
 	}
 }
 
 func TestOneItemATurn(t *testing.T) {
-	u := &ds.Unit{BaseHP: 20, CurrentHP: 5, Item: &ds.Item{HealPercent: 30}}
+	u := &ds.Unit{BaseHP: 20, CurrentHP: 5, Item: &ds.Item{HealPercent: 25}}
 	if !canUseItem(u) {
 		t.Fatal("a hurt unit cannot use its item")
 	}

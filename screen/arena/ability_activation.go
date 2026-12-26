@@ -17,7 +17,7 @@ import (
 // onAbilityCardClicked is called when the player clicks an ability card.
 // Instant abilities fire immediately; others enter targeting mode.
 func (s *Screen) onAbilityCardClicked(ab ability.Ability, card *widget.Container, bgColor color.Color) {
-	if ab.IsPassive {
+	if ab.IsPassive || s.botPlays() {
 		return
 	}
 
@@ -243,6 +243,9 @@ func (s *Screen) sendUseAbility(abilityID ability.ID, target *ds.HexCoord) {
 	} else {
 		u.PhantomAPUsedThisTurn++
 		s.player.PhantomAP--
+	}
+	if abilityID.Is(ability.ShadowStep) || abilityID.Is(ability.Translocation) {
+		u.MovedThisTurn = true
 	}
 
 	s.clearAbilityHighlight()

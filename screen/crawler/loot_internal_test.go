@@ -90,7 +90,7 @@ func TestThingsFoundShowTheirCards(t *testing.T) {
 	s := NewScreen([]Hero{{Unit: party.Unit{Name: "Bas", HP: 20}, Weapon: dungeon.ItemGladius}}, nil, func() int64 { return 1 })
 	s.merchantThings(t, 5)
 	s.addLoot(ebiten.NewImage(lootIcon, lootIcon), "Key", nil)
-	place, top := s.cardPlaces(sw, sh)
+	place, top := s.cardPlaces(lootArea(sw, sh))
 
 	var taken []image.Rectangle
 	for _, n := range s.loot {
@@ -117,7 +117,7 @@ func TestThingsFoundShowTheirCards(t *testing.T) {
 	if len(s.loot) != 5 || s.loot[0].alpha() != 1 {
 		t.Fatalf("%d are left once the note is gone", len(s.loot))
 	}
-	s.drawLoot(ebiten.NewImage(sw, sh))
+	s.drawLoot(ebiten.NewImage(sw, sh), lootArea(sw, sh))
 }
 
 // merchantThings tells of n things such as the merchant has, all made for the
@@ -143,4 +143,41 @@ func TestWhereaboutsOfThingsFound(t *testing.T) {
 			t.Errorf("a thing with hero %d is said to be %q", wearer, got)
 		}
 	}
+}
+
+// All the player is told is at the bottom left, clear of the Gear button.
+func TestThingsFoundAreAtTheLeft(t *testing.T) {
+	s := NewScreen([]Hero{{Unit: party.Unit{Name: "Bas", HP: 20}, Weapon: dungeon.ItemGladius}}, nil, func() int64 { return 1 })
+	s.merchantThings(t, 5)
+	for _, sw := range []int{1000, 1280, 1920} {
+		place, _ := s.cardPlaces(lootArea(sw, 800))
+		for i, n := range s.loot {
+			x, y := place(n)
+			if i == 0 && (x > hudPadding || y+float64(n.card.Bounds().Dy()) != 800-lootBottom) {
+				t.Errorf("%v wide: the first card is at %v, %v", sw, x, y)
+			}
+			if x+float64(n.card.Bounds().Dx()) > float64(sw-lootRight) {
+				t.Errorf("%v wide: card %d is at %v", sw, i, x)
+			}
+		}
+	}
+}
+
+// In a battle it is all in the corner of the board, clear of the log and the bars.
+func TestNotesInABattleAreOnTheBoard(t *testing.T) {
+	s := NewScreen([]Hero{{Unit: party.Unit{Name: "Bas", HP: 20}, Weapon: dungeon.ItemGladius}}, nil, func() int64 { return 1 })
+	s.merchantThings(t, 2)
+	s.addLoot(ebiten.NewImage(lootIcon, lootIcon), "Key", nil)
+	board := image.Rect(300, 80, 1200, 700)
+	place, top := s.cardPlaces(board.Inset(lootInset))
+	for _, n := range s.loot[:2] {
+		x, y := place(n)
+		if r := n.card.Bounds().Add(image.Pt(int(x), int(y))); !r.In(board) {
+			t.Errorf("a card is at %v, the board at %v", r, board)
+		}
+	}
+	if top <= float64(board.Min.Y) {
+		t.Errorf("the notes begin at %v", top)
+	}
+	s.DrawNotes(ebiten.NewImage(1200, 822), board)
 }

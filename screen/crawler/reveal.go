@@ -58,6 +58,7 @@ func (v *reveal) update(run *dungeon.Run, dt float64) {
 		v.shown = make(map[ds.HexCoord]bool)
 		v.fading = make(map[ds.HexCoord]float64)
 		v.light = make(map[ds.HexCoord]float64)
+		v.recall(run)
 	}
 
 	// Each hero lights the cells as they see them along their step; a cell
@@ -119,6 +120,22 @@ func (v *reveal) update(run *dungeon.Run, dt float64) {
 		} else {
 			v.light[c] = l
 		}
+	}
+}
+
+// recall shows at once what the party has seen of the level before and does not see now:
+// there is some in an adventure loaded.
+func (v *reveal) recall(run *dungeon.Run) {
+	recall := func(c ds.HexCoord) {
+		if run.Seen(c) && !run.Visible(c) {
+			v.shown[c] = true
+		}
+	}
+	for c := range run.Level.Floor {
+		recall(c)
+	}
+	for _, c := range run.Level.Walls() {
+		recall(c)
 	}
 }
 

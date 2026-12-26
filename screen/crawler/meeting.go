@@ -99,7 +99,7 @@ func (s *Screen) meet() {
 	if s.run.Heroes() >= dungeon.PartySize {
 		join = s.askWhoStays
 	}
-	s.openTalk(h.Name, ui.PortraitPath(h.Portrait, 1), s.reasons[h.Name], gearLine(), column(gearGap,
+	s.openTalk(h.Name, ui.PortraitPath(h.Portrait, 1), s.reasons[h.Name], nil, column(gearGap,
 		primaryOption(asset.IconUserPlus, s.inPerson(oneOf(inviteLines)), join),
 		talkOption(nil, s.inPerson(oneOf(waitLines)), s.resume),
 	))
@@ -110,7 +110,7 @@ func (s *Screen) meet() {
 func (s *Screen) askWhoStays() {
 	h := s.strangers[0]
 	faces := row(3 * gearGap) //nolint:mnd
-	for i, c := range s.heroCards() {
+	for i, c := range heroCards(s.run, s.heroes) {
 		if s.heroes[i].own {
 			continue
 		}
@@ -129,8 +129,8 @@ func (s *Screen) askWhoStays() {
 	end := s.newParting(farewell{declined: changedMind})
 	end.say(end.declined, s.meet)
 
-	s.openTalk(h.Name, ui.PortraitPath(h.Portrait, 1), oneOf(crowdLines), gearLine(), center(faces),
-		center(label("They keep what they wear.", stayText, gearMutedColor)), end.box)
+	s.openTalk(h.Name, ui.PortraitPath(h.Portrait, 1), oneOf(crowdLines), end, center(faces),
+		center(label("They keep what they wear.", stayText, gearMutedColor)))
 }
 
 // joining returns how the hero met on this level joins the party.
@@ -140,9 +140,7 @@ func (s *Screen) joining() func() (hero int, ok bool) {
 		return func() (int, bool) { return s.run.Rejoin(h.back) }
 	}
 
-	return func() (int, bool) {
-		return s.run.Join(h.Weapon, dungeon.Stats{HP: h.HP, MaxHP: h.HP, ATK: h.ATK, MP: h.MP})
-	}
+	return func() (int, bool) { return s.run.Enlist(h.recruit()) }
 }
 
 // takeAlong has the hero met on this level join the party.

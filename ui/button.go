@@ -215,9 +215,9 @@ func PrimaryButton(text string, size float64, clickHandler widget.ButtonClickedH
 		clickHandler)
 }
 
-// PrimaryIconButton is a PrimaryButton with icon after its text, like an
-// arrow on a button that leads on.
-func PrimaryIconButton(label string, size float64, icon asset.IconName, clickHandler widget.ButtonClickedHandlerFunc) *widget.Button {
+// PrimaryPictureButton is a PrimaryButton with a picture before its text: a white one
+// of the game's own, drawn in the color of the text. It is as tall as one without.
+func PrimaryPictureButton(label string, size float64, picture string, clickHandler widget.ButtonClickedHandlerFunc) *widget.Button {
 	var button *widget.Button
 	button = widget.NewButton(
 		widget.ButtonOpts.WidgetOpts(
@@ -228,10 +228,10 @@ func PrimaryIconButton(label string, size float64, icon asset.IconName, clickHan
 		),
 		widget.ButtonOpts.Image(PrimaryButtonImage()),
 		widget.ButtonOpts.Graphic(&widget.GraphicImage{
-			Idle:     labelWithIcon(label, size, icon, PrimaryButtonTextColor),
-			Disabled: labelWithIcon(label, size, icon, DisabledButtonTextColor),
+			Idle:     labelWithPicture(label, size, picture, PrimaryButtonTextColor),
+			Disabled: labelWithPicture(label, size, picture, DisabledButtonTextColor),
 		}),
-		widget.ButtonOpts.GraphicPadding(widget.Insets{Left: 25, Right: 25, Top: 10, Bottom: 10}), //nolint:mnd // as a PrimaryButton
+		widget.ButtonOpts.GraphicPadding(widget.Insets{Left: 20, Right: 25, Top: 7, Bottom: 7}), //nolint:mnd
 		widget.ButtonOpts.PressedHandler(func(_ *widget.ButtonPressedEventArgs) {
 			button.GetWidget().CustomData = true
 		}),
@@ -247,24 +247,25 @@ func PrimaryIconButton(label string, size float64, icon asset.IconName, clickHan
 	return button
 }
 
-// labelWithIcon draws label at size, then icon as tall as the text, in
-// clr: a button's text and icon in one picture.
-func labelWithIcon(label string, size float64, icon asset.IconName, clr color.Color) *ebiten.Image {
+// labelWithPicture draws picture, somewhat taller than the text, then label at size, in
+// clr.
+func labelWithPicture(label string, size float64, picture string, clr color.Color) *ebiten.Image {
 	const gap = 8
 	face := TextFace(size)
 	tw, th := text.Measure(label, face, 0)
-	iconSize := int(size)
-	w, h := int(math.Ceil(tw))+gap+iconSize, max(int(math.Ceil(th)), iconSize)
+	pic := int(size * 1.6) //nolint:mnd // finer than an icon: smaller, it is a blot
+	w, h := pic+gap+int(math.Ceil(tw)), max(int(math.Ceil(th)), pic)
 
 	img := ebiten.NewImage(w, h)
+	iop := &ebiten.DrawImageOptions{}
+	iop.GeoM.Translate(0, float64(h-pic)/2) //nolint:mnd
+	iop.ColorScale.ScaleWithColor(clr)
+	img.DrawImage(asset.Image(picture, pic), iop)
+
 	op := &text.DrawOptions{}
-	op.GeoM.Translate(0, (float64(h)-th)/2) //nolint:mnd
+	op.GeoM.Translate(float64(pic+gap), (float64(h)-th)/2) //nolint:mnd
 	op.ColorScale.ScaleWithColor(clr)
 	text.Draw(img, label, face, op)
-
-	iop := &ebiten.DrawImageOptions{}
-	iop.GeoM.Translate(float64(w-iconSize), float64(h-iconSize)/2) //nolint:mnd
-	img.DrawImage(asset.Icon(icon, iconSize, clr), iop)
 
 	return img
 }

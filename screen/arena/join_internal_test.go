@@ -39,7 +39,7 @@ func TestOpenCellAddsItToTheBoard(t *testing.T) {
 
 func TestAdventureGoesOnAfterAnEscape(t *testing.T) {
 	s := &Screen{}
-	s.handleEscaped([]byte("{}"))
+	s.handleEscaped()
 	if !s.Escaped || !s.matchOver || s.continueIn != continueDelay {
 		t.Fatal("the battle got away from does not end")
 	}

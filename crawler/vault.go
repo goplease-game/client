@@ -198,7 +198,7 @@ func (r *Run) unlock(c ds.HexCoord) bool {
 		r.Level.Floor[c] = true
 	}
 	rng := rand.New(rand.NewPCG(uint64(r.Seed)+uint64(n)+1, uint64(r.Level.Depth)<<32|vaultStream)) //nolint:gosec // a game's loot, not a secret
-	r.chests = append(r.chests, Chest{Cell: v.Chest, vault: true, item: rollLoot(rng, r.Level.Depth, r.size == 1)})
+	r.chests = append(r.chests, Chest{Cell: v.Chest, vault: true, item: rollLoot(rng, r.Level.Depth)})
 	r.look()
 
 	return true

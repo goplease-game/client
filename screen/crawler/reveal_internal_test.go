@@ -99,7 +99,7 @@ func TestRevealDimsSmoothly(t *testing.T) {
 	}
 	maxJump := tick / lightSmooth // as far as easing goes in a tick, at most
 	for run.Walking() {
-		run.Update(tick)
+		run.Tick()
 		v.update(run, tick)
 		for _, c := range cells {
 			l := v.lightness(c)
@@ -136,7 +136,7 @@ func TestRevealAheadOfStep(t *testing.T) {
 	settle(&v, run)
 
 	run.WalkTo(furthestInSight(run, cells))
-	run.Update(tick)
+	run.Tick()
 	v.update(run, tick)
 
 	// Everything the hero will see from the cell they step to is fading in

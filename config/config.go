@@ -64,6 +64,10 @@ type Config struct {
 	ShowGameLog       bool `yaml:"show_game_log"`
 	AutoShowInfoPanel bool `yaml:"auto_show_info_panel"`
 
+	// AutoBattle is whether a bot plays the battles of an adventure for the player, as they
+	// last left it.
+	AutoBattle bool `yaml:"auto_battle,omitempty"`
+
 	// UpdateDismissed is the newest version the player said Later to: the
 	// game does not ask about it again, only shows it in the main menu footer.
 	UpdateDismissed string `yaml:"update_dismissed,omitempty"`
@@ -125,6 +129,13 @@ func SetActiveMatch(arenaID, token string) error {
 	return Save()
 }
 
+// SetAutoBattle remembers whether a bot plays the battles for the player and saves the
+// config, for the next battle to begin so.
+func SetAutoBattle(on bool) error {
+	Get().AutoBattle = on
+	return Save()
+}
+
 // ClearActiveMatch forgets the active match once it is over.
 func ClearActiveMatch() error {
 	if Get().ActiveMatch == nil {
@@ -144,6 +155,41 @@ type Keybindings struct {
 	ShowGameLog     *ebiten.Key `yaml:"show_game_log,omitempty"`
 	ShowCoordinates *ebiten.Key `yaml:"show_coordinates,omitempty"`
 	EndTurn         *ebiten.Key `yaml:"end_turn,omitempty"`
+
+	// Those of an adventure.
+	AutoBattle    *ebiten.Key `yaml:"auto_battle,omitempty"`
+	UseChalk      *ebiten.Key `yaml:"use_chalk,omitempty"`
+	ToggleMinimap *ebiten.Key `yaml:"toggle_minimap,omitempty"`
+}
+
+// addAdventure gives the actions of an adventure their keys of def, for a config saved
+// before they had any. A key the player has put on another action stays there.
+func (k *Keybindings) addAdventure(def *Keybindings) {
+	for _, b := range []struct{ key, def **ebiten.Key }{
+		{&k.AutoBattle, &def.AutoBattle},
+		{&k.UseChalk, &def.UseChalk},
+		{&k.ToggleMinimap, &def.ToggleMinimap},
+	} {
+		if *b.key == nil && *b.def != nil && !k.taken(b.key, **b.def) {
+			*b.key = *b.def
+		}
+	}
+}
+
+// taken reports whether key already does something where the action bound at ref is of use.
+func (k *Keybindings) taken(ref **ebiten.Key, key ebiten.Key) bool {
+	return slices.ContainsFunc([]**ebiten.Key{
+		&k.Move, &k.Ability1, &k.Ability2, &k.Ability3, &k.Ability4,
+		&k.ShowGameLog, &k.ShowCoordinates, &k.EndTurn, &k.AutoBattle, &k.UseChalk, &k.ToggleMinimap,
+	}, func(used **ebiten.Key) bool { return *used != nil && **used == key && k.Clash(ref, used) })
+}
+
+// Clash reports whether the actions bound at a and b, fields of k, cannot share a key: both
+// are of use in a battle, or both in the dungeon between battles.
+func (k *Keybindings) Clash(a, b **ebiten.Key) bool {
+	inDungeon := func(ref **ebiten.Key) bool { return ref == &k.UseChalk || ref == &k.ToggleMinimap }
+
+	return inDungeon(a) == inDungeon(b)
 }
 
 // loadConfigOnce ensures the config is loaded and parsed only once.
@@ -217,6 +263,7 @@ func normalizeConfig(conf *Config) {
 	if conf.Keybindings == nil {
 		conf.Keybindings = defConf.Keybindings
 	}
+	conf.Keybindings.addAdventure(defConf.Keybindings)
 
 	w, h, err := parseResolution(conf.Resolution)
 	if err != nil {
