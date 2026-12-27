@@ -47,6 +47,7 @@ const (
 // feedbackMatch is what a feedback window opened in a match can send
 // about it.
 type feedbackMatch struct {
+	// gameLog is nil where there is no log to send: the player is not asked then.
 	gameLog func() []contentclient.GameLogEntry
 	// screenshot is the game under the window; nil if there is none yet.
 	screenshot func() *ebiten.Image
@@ -135,8 +136,10 @@ func openFeedback(ctx *game.Context, source contentclient.FeedbackSource, matchI
 	panel.AddContent(f.box)
 
 	if match != nil {
-		f.sendLog = feedbackOption(panel, "Send the game log",
-			"Helps us find the cause of the issue. No personal data is sent.", true)
+		if match.gameLog != nil {
+			f.sendLog = feedbackOption(panel, "Send the game log",
+				"Helps us find the cause of the issue. No personal data is sent.", true)
+		}
 		f.sendShot = feedbackOption(panel, "Send a game screenshot",
 			"Helps us see visual issues as you see them.", false)
 	}
@@ -197,7 +200,7 @@ func (f *feedbackForm) submit(ctx *game.Context, fb contentclient.Feedback) {
 	// Read here, on the game loop: the screen can only be read on it.
 	var shot *screenPixels
 	if f.match != nil {
-		if f.sendLog.State() == widget.WidgetChecked {
+		if f.sendLog != nil && f.sendLog.State() == widget.WidgetChecked {
 			fb.GameLog = f.match.gameLog()
 		}
 		if f.sendShot.State() == widget.WidgetChecked {

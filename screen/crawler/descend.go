@@ -11,6 +11,13 @@ import (
 // over it. To stairs down it goes off at once only from a cleared level:
 // clicked, it is asked first, and drawn over them, it does not go there.
 func (s *Screen) send(c ds.HexCoord, clicked bool) {
+	if c == s.run.Level.Exit && s.run.Seen(c) && s.run.Sealed() {
+		if clicked {
+			s.shutOut()
+		}
+
+		return
+	}
 	deep, ok := s.run.Level.Hideout.Stairs()
 	if !s.run.Level.IsStairs(c) || s.run.Cleared() && (!ok || c != deep) || len(s.run.PlanPath(c)) == 0 {
 		s.run.WalkTo(c)

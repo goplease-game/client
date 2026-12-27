@@ -20,7 +20,7 @@ import (
 )
 
 const (
-	whispererName     = "Varies - Waster of Mhisperers"
+	whispererName     = "Varies, Waster of Mhisperers"
 	whispererPortrait = "hood.png"
 
 	talkPortrait = 72
@@ -30,9 +30,8 @@ const (
 	talkPad      = 10
 	talkIcon     = 20 // the icon of a primaryOption
 
-	// The secrets known show in a box under the mini-map, as wide as it is,
-	// each on a line of its own.
-	secretsGap  = 14 // the frames of both are in it
+	// The secrets known show right under the mini-map, in one frame with it, each on a
+	// line of its own.
 	secretsLine = 24
 	secretsPad  = 6
 	secretsText = 16
@@ -187,6 +186,7 @@ func (s *Screen) openTalk(name, portrait, line string, end *parting, content ...
 	s.hoverPath = nil
 
 	panel := ui.NewDialog(name, s.resume)
+	panel.TitlePicture(talkPic, talkLine)
 	panel.AddContent(row(gearGap*2, //nolint:mnd
 		center(widget.NewGraphic(widget.GraphicOpts.Image(asset.Image(portrait, talkPortrait)))),
 		center(label(line, talkText, gearLabelColor,
@@ -314,21 +314,30 @@ func (s *Screen) knownSecrets() []secretLine {
 	return lines
 }
 
-// secretsHeight returns how much room n secrets take under the mini-map, the
-// gap over them included.
+// secretsHeight returns how much room n secrets take under the mini-map.
 func secretsHeight(n int) int {
 	if n == 0 {
 		return 0
 	}
 
-	return secretsGap + n*secretsLine + 2*secretsPad //nolint:mnd
+	return n*secretsLine + 2*secretsPad //nolint:mnd
 }
 
-// drawSecrets draws what the party knows of the level where the mini-map
-// ends, whether there is a map or not, unless the player has put them away.
+// drawSecrets draws what the party knows of the level where the mini-map ends, whether there
+// is a map or not, and one frame round both, unless the player has put them away.
 func (s *Screen) drawSecrets(screen *ebiten.Image) {
 	lines := s.knownSecrets()
-	if len(lines) == 0 || s.mapHidden {
+	r := s.mini.rect(s.w, s.h)
+	box := image.Rect(r.Min.X, r.Max.Y, r.Max.X, r.Max.Y+secretsHeight(len(lines)))
+	if s.mapHidden || len(lines) == 0 && !s.mapShown() {
+		return
+	}
+	frame := box
+	if s.mapShown() {
+		frame = box.Union(r)
+	}
+	ui.DrawPanelBorder(screen, frame)
+	if len(lines) == 0 {
 		return
 	}
 	var bg, clr, tick color.Color = minimapBg, textColor, tickColor
@@ -336,11 +345,8 @@ func (s *Screen) drawSecrets(screen *ebiten.Image) {
 		bg = ui.SubtleGreenColor
 		clr, tick = color.Black, color.Black
 	}
-	r := s.mini.rect(s.w, s.h)
-	x, y := float32(r.Min.X), float32(r.Max.Y+secretsGap)
-	h := float32(secretsHeight(len(lines)) - secretsGap)
-	vector.FillRect(screen, x, y, minimapW, h, bg, false)
-	ui.DrawPanelBorder(screen, image.Rect(r.Min.X, int(y), r.Max.X, int(y+h)))
+	x, y := float32(box.Min.X), float32(box.Min.Y)
+	vector.FillRect(screen, x, y, minimapW, float32(box.Dy()), bg, false)
 	face := ui.TextFace(secretsText)
 	for i, l := range lines {
 		left, top := float64(x)+minimapPad, float64(y)+secretsPad+float64(i*secretsLine)

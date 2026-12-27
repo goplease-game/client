@@ -45,6 +45,7 @@ const (
 	DoBattle         Do = "battle"
 	DoCat            Do = "cat"
 	DoJudge          Do = "judge"
+	DoStay           Do = "stay" // the party goes on below the last level
 	DoLoad           Do = "load" // the adventure goes on from a save
 )
 
@@ -184,6 +185,8 @@ func (r *Run) Do(c Command) error { //nolint:gocyclo // a list
 		r.HandleCat(CatDeed(n[0]))
 	case DoDismissKeepers:
 		r.DismissKeepers()
+	case DoStay:
+		r.Stay()
 	case DoLoad:
 		r.act(DoLoad)()
 		r.wake()

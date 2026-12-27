@@ -26,7 +26,8 @@ const (
 	// dropChance is the chance in a hundred that a beaten foe leaves a thing.
 	dropChance = 10
 	// baseChests is how many chests the first level has; every chestStep
-	// levels down there is one more.
+	// levels down there is one more. A level with more dead ends than that has a
+	// chest in each.
 	baseChests = 2
 	chestStep  = 4
 
@@ -236,9 +237,10 @@ func (l loot) make() *Item {
 }
 
 // weapon makes a weapon: one of the base ones, in a color and with an ATK
-// of its own. It is held and strikes as the base one does.
+// of its own. It is held and strikes as the base one does, and may have a skill more.
 func (l loot) weapon(rng *rand.Rand) *Item {
-	it, t := *ItemByID(BaseWeapons[rng.IntN(len(BaseWeapons))]), tints[rng.IntN(len(tints))]
+	base := BaseWeapons[rng.IntN(len(BaseWeapons))]
+	it, t := *ItemByID(base), tints[rng.IntN(len(tints))]
 	it.ID, it.Level = l.id(), l.level
 	it.Name, it.Tint = t.name+" "+it.Name, t.hex
 	grown := rng.IntN(2) + (l.level-1)/weaponStep //nolint:mnd
@@ -248,6 +250,10 @@ func (l loot) weapon(rng *rand.Rand) *Item {
 		grown += rng.IntN(2) + (l.level-1)/weaponStep //nolint:mnd
 	}
 	it.ATK += grown
+	// Last, so that the weapons of adventures saved before stay as strong.
+	if sks := weaponSkills[base]; rng.IntN(100) < skillChance { //nolint:mnd // percent
+		it.Skills = append(slices.Clone(it.Skills), sks[rng.IntN(len(sks))])
+	}
 
 	return &it
 }
@@ -304,8 +310,9 @@ type Chest struct {
 }
 
 // chestsOf returns the chests of level l, whose foes are packs: each in a
-// room of its own, but for the one the party comes in by, at a wall. The
-// same level always has the same chests.
+// room of its own, but for the one the party comes in by, at a wall. They are in the dead ends
+// first, so that nobody goes there for nothing; the stairs are worth the way
+// themselves. The same level always has the same chests.
 func chestsOf(l *Level, packs []Pack) []Chest {
 	rng := rand.New(rand.NewPCG(uint64(l.Seed), uint64(l.Depth)<<32|chestStream)) //nolint:gosec // a game's chests, not a secret
 
@@ -316,13 +323,22 @@ func chestsOf(l *Level, packs []Pack) []Chest {
 		}
 	}
 
-	var chests []Chest
+	var ends, others []int
 	for _, i := range rng.Perm(len(l.Rooms)) {
-		if len(chests) == baseChests+(l.Depth-1)/chestStep {
-			break
+		switch center := l.Rooms[i].Center; {
+		case center == l.Start:
+		case center != l.Exit && l.deadEnd(i):
+			ends = append(ends, i)
+		default:
+			others = append(others, i)
 		}
-		if l.Rooms[i].Center == l.Start {
-			continue
+	}
+
+	var chests []Chest
+	want := max(baseChests+(l.Depth-1)/chestStep, len(ends))
+	for _, i := range append(ends, others...) {
+		if len(chests) == want {
+			break
 		}
 		var spots []ds.HexCoord
 		for _, c := range l.Rooms[i].Cells {

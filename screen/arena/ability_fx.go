@@ -12,6 +12,12 @@ var abilityFxRegistry = map[ability.ID]AbilityFx{
 	ability.BasicRangeAttack: {Start: fxArrowShoot, End: fxArrowHit},
 	ability.BasicMagicAttack: {Start: fxSpellCast, End: fxSpellHit},
 
+	ability.CreatureBite: {Start: fxNone, End: fxHit},
+
+	ability.Bloodthirst: {Start: fxHeal, End: fxNone},
+	ability.Devour:      {Start: fxHeal, End: fxNone},
+	ability.RaiseDead:   {Start: fxNone, End: fxHeal},
+
 	ability.Fortify:     {Start: fxShieldUp, End: fxNone},
 	ability.Provoke:     {Start: fxProvoke, End: fxNone},
 	ability.ShieldBash:  {Start: fxShieldAttack, End: fxHit, PlayMode: FxDelayed, Delay: 0.1},

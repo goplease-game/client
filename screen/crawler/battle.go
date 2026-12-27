@@ -2,6 +2,7 @@ package crawler
 
 import (
 	"image"
+	"log"
 	"math"
 	"slices"
 
@@ -38,12 +39,38 @@ func (s *Screen) fight() {
 		return
 	}
 	s.save() // closed in the middle of it, the game goes on from here
+	s.keepBattle()
 	s.pending = &b
 	s.field = b.Field
 	s.fought = make([]bool, len(b.HP))
 	for i, hp := range b.HP {
 		s.fought[i] = hp > 0
 	}
+}
+
+// keepBattle keeps the adventure as the battle begins, for BeforeBattle.
+func (s *Screen) keepBattle() {
+	data, err := s.saveData()
+	if err != nil {
+		log.Printf("keep battle: %v", err)
+	}
+	s.before = data
+}
+
+// BeforeBattle returns a screen of the adventure as it was when its last battle began, which
+// begins that battle anew once OnBattle is set. This screen is not to be used any more.
+func (s *Screen) BeforeBattle() (*Screen, error) {
+	b, err := LoadScreen(s.before, s.seed)
+	if err != nil {
+		return nil, err
+	}
+	// What is not saved, for it matters only while the game is open.
+	b.bg, b.motes, b.mapHidden = s.bg, s.motes, s.mapHidden
+	b.heardBoss, b.hunted = s.heardBoss, s.hunted
+	b.Resize(s.w, s.h)
+	b.bannerT = 0 // the party has not just come to the level
+
+	return b, nil
 }
 
 // EndBattle brings the party back from the battle over, won or got away from, as o says,
@@ -55,7 +82,13 @@ func (s *Screen) EndBattle(o *dungeon.Outcome, untold [][]Better) game.Screen {
 		s.addLoot(asset.Image("walk.png", lootIcon), "You got away", nil)
 	}
 
-	return s.goOn(s.run.Settle(o), untold)
+	sealed := s.run.Sealed()
+	next := s.goOn(s.run.Settle(o), untold)
+	if sealed && !s.run.Lost() && !s.run.Sealed() {
+		s.opened()
+	}
+
+	return next
 }
 
 // goOn has the party go on after a battle, in which the heroes fallen fell.

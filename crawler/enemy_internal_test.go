@@ -3,6 +3,7 @@ package crawler
 import (
 	"math/rand/v2"
 	"os"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -24,6 +25,26 @@ func TestEveryFoeHasItsPortrait(t *testing.T) {
 	}
 }
 
+// No level is all but empty, and on each some foes keep together.
+func TestNoLevelIsTooEmpty(t *testing.T) {
+	t.Parallel()
+
+	for seed := range int64(300) {
+		for _, depth := range []int{1, 2, 3, MaxDepth + 1} {
+			foes, groups := 0, 0
+			for _, p := range Packs(Generate(seed, depth)) {
+				foes += len(p.Enemies)
+				if len(p.Enemies) > 1 {
+					groups++
+				}
+			}
+			if want := minFoes + minFoesStep*(min(depth, fullDepth)-1); foes < want || groups < minGroups {
+				t.Errorf("seed %d: on level %d are %d foes, %d packs of them together", seed, depth, foes, groups)
+			}
+		}
+	}
+}
+
 func TestPacksStandApart(t *testing.T) {
 	t.Parallel()
 
@@ -34,7 +55,7 @@ func TestPacksStandApart(t *testing.T) {
 			taken := make(map[ds.HexCoord]bool)
 			for _, p := range Packs(l) {
 				packs++
-				if len(p.Enemies) == 0 || len(p.Enemies) > maxPack {
+				if _, boss := p.Boss(); len(p.Enemies) == 0 || len(p.Enemies) > maxPack && !boss {
 					t.Fatalf("seed %d depth %d: a pack of %d", seed, depth, len(p.Enemies))
 				}
 				for _, e := range p.Enemies {
@@ -237,7 +258,7 @@ func samePacks(a, b []Pack) bool {
 			return false
 		}
 		for j := range a[i].Enemies {
-			if a[i].Enemies[j] != b[i].Enemies[j] {
+			if !reflect.DeepEqual(a[i].Enemies[j], b[i].Enemies[j]) {
 				return false
 			}
 		}

@@ -3,6 +3,7 @@ package crawler
 import (
 	"image"
 	"image/color"
+	"math"
 	"slices"
 	"strconv"
 
@@ -20,23 +21,25 @@ const (
 	// wayWidth. At both ends is the party, sideWidth wide.
 	stopWidth = 52
 	wayWidth  = 770
+	mostStops = 40 // of a longer way only the end shows
 	sideWidth = 62
 	stopFace  = 24 // the portrait of a hero by a stop, if there is room
 	sideFace  = 28 // and of one at an end
 	faceGap   = 2
 	faceRow   = 2 // how many portraits go side by side
 	faceRows  = 2 // and how many rows of them there are at most by a stop
-	// Over the line are the bars of what is measured, up to barHeight high and
-	// barWidth wide.
-	barHeight = 40
-	barWidth  = 11
-	barGap    = 1
-	stopDot   = 5 // the radius of the mark of a stop
-	lineWidth = 2
-	stopText  = 13
-	restRoom  = 34 // how wide a stop is to have "Rest" under it
-	lineBelow = 24 // how far the line is from the bottom of the numbers under it
-	fellAlpha = 0.45
+	// Over the line are the curves of what is measured, up to chartHeight high, and
+	// chartGap over the marks of the stops.
+	chartHeight = 40
+	chartGap    = 4
+	curveWidth  = 2
+	curveDot    = 3 // the radius of a point of a curve
+	stopDot     = 5 // the radius of the mark of a stop
+	lineWidth   = 2
+	stopText    = 13
+	restRoom    = 34 // how wide a stop is to have "Rest" under it
+	lineBelow   = 24 // how far the line is from the bottom of the numbers under it
+	fellAlpha   = 0.45
 )
 
 // The colors of the timeline.
@@ -47,21 +50,23 @@ var (
 	timeColor  = ui.RGBFromHex("9fdcff")
 )
 
-// measure is something shown at every stop as a bar.
+// measure is something shown along the way as a curve.
 type measure struct {
 	name string
 	clr  color.Color
 	of   func(t *dungeon.Tally) int
+	// rests is whether there is any of it at a place to rest.
+	rests bool
 }
 
-// measures are the bars of a stop, from the left.
+// measures are the curves, from the one drawn first.
 var measures = [...]measure{
-	{"Time exploring", timeColor, func(t *dungeon.Tally) int { return int(t.Exploring.Seconds()) }},
-	{"Enemies slain", hurtColor, (*dungeon.Tally).SlainAll},
-	{"Gold income", tipTitleColor, (*dungeon.Tally).Income},
+	{"Time exploring", timeColor, func(t *dungeon.Tally) int { return int(t.Exploring.Seconds()) }, true},
+	{"Enemies slain", hurtColor, (*dungeon.Tally).SlainAll, false},
+	{"Gold income", tipTitleColor, (*dungeon.Tally).Income, true},
 }
 
-// scale is the most there is of each measure at one stop: a bar as high as can be.
+// scale is the most there is of each measure at one stop: a curve as high as can be.
 type scale [len(measures)]int
 
 // fate is what becomes of a hero on the way.
@@ -157,12 +162,19 @@ func stops(levels int, legs []dungeon.Leg, turns []turn) []stop {
 
 // timeline shows the way of the party through the dungeon, level by level: what it
 // did there, who joined it and who fell.
-func (s *Screen) timeline() *widget.Container { return s.timelineOf(dungeon.MaxDepth) }
+func (s *Screen) timeline() *widget.Container {
+	if s.run.Endless() { // one more level always lies ahead
+		return s.timelineOf(s.run.Depth() + 1)
+	}
+
+	return s.timelineOf(dungeon.MaxDepth)
+}
 
 // timelineOf is the timeline of a dungeon of that many levels.
 func (s *Screen) timelineOf(levels int) *widget.Container {
 	turns := s.allTurns()
 	all := stops(levels, s.run.Legs(), turns)
+	all = all[max(0, len(all)-mostStops):]
 
 	var most scale
 	for _, st := range all {
@@ -174,18 +186,19 @@ func (s *Screen) timelineOf(levels int) *widget.Container {
 	}
 	at := place{width: min(stopWidth, wayWidth/len(all))}
 	at.face = min(stopFace, at.width-faceGap)
+	curves := chartOf(all, most, at.width)
 	above, below := 0, 0
-	for _, st := range all {
-		above = max(above, slices.Max(st.bars(most))+at.facesHigh(len(st.above)))
+	for i, st := range all {
+		above = max(above, at.top(&curves, i)+at.facesHigh(len(st.above)))
 		below = max(below, at.facesHigh(len(st.below)))
 	}
 	side := facesHigh(dungeon.PartySize, faceRow, sideFace) / 2 //nolint:mnd
-	at.line = max(above+stopDot, side)
+	at.line = max(above+stopDot+chartGap+curveDot, side)
 	at.high = at.line + max(lineBelow+below, side)
 
 	path := row(0, timelineSide(s.party, "Set out", at))
-	for _, st := range all {
-		path.AddChild(st.build(turns, most, at))
+	for i, st := range all {
+		path.AddChild(st.build(turns, &curves, i, at))
 	}
 	var out []Hero
 	if s.run.Won() {
@@ -209,7 +222,10 @@ func timelineKey() *widget.Container {
 		))
 	}
 	for _, m := range measures {
-		add(m.name, func(img *ebiten.Image) { img.Fill(m.clr) })
+		add(m.name, func(img *ebiten.Image) {
+			vector.FillRect(img, 0, (size-curveWidth)/2, size, curveWidth, m.clr, false)
+			vector.FillCircle(img, size/2, size/2, curveDot, m.clr, true)
+		})
 	}
 	add("Level cleared", func(img *ebiten.Image) {
 		vector.FillCircle(img, size/2, size/2, size/2, wayColor, true)
@@ -222,6 +238,11 @@ func timelineKey() *widget.Container {
 // place is how the stops of a timeline are laid out: how wide each is, how high all
 // of it is, where the line is from the top, and the size of a portrait.
 type place struct{ width, high, line, face int }
+
+// top is how high the curves get over stop i.
+func (at place) top(c *chart, i int) int {
+	return c.top(float64(i*at.width), float64((i+1)*at.width))
+}
 
 // inRow is how many portraits go side by side at a stop.
 func (at place) inRow() int { return max(1, min(faceRow, at.width/(at.face+faceGap))) }
@@ -307,10 +328,11 @@ func timelineSide(heroes []Hero, title string, at place) *widget.Graphic {
 	)
 }
 
-// build makes the stop: its mark on the line and its bars, under the cursor a card.
-func (st *stop) build(turns []turn, most scale, at place) *widget.Container {
+// build makes stop i of the way: its mark on the line and the curves over it, under the
+// cursor a card.
+func (st *stop) build(turns []turn, curves *chart, i int, at place) *widget.Container {
 	img := ebiten.NewImage(at.width, at.high)
-	st.draw(img, most, at)
+	st.draw(img, curves, i, at)
 
 	var opts []widget.WidgetOpt
 	if st.reached {
@@ -341,23 +363,92 @@ func (st *stop) build(turns []turn, most scale, at place) *widget.Container {
 	return c
 }
 
-// bars are how high the bars of the stop are, most being as high as can be.
-func (st *stop) bars(most scale) []int {
-	high := make([]int, len(measures))
+// heights are how high over the line each measure of the stop is, most being as high as can be.
+// ok is false for those with nothing to tell there.
+func (st *stop) heights(most scale) (high [len(measures)]float64, ok [len(measures)]bool) {
 	if st.leg == nil {
-		return high
+		return high, ok
 	}
 	for i, m := range measures {
+		ok[i] = !st.rest || m.rests
 		if n := m.of(&st.leg.Tally); n > 0 {
-			high[i] = max(1, n*barHeight/most[i])
+			high[i] = float64(n*chartHeight) / float64(most[i])
 		}
 	}
 
-	return high
+	return high, ok
+}
+
+// point is a point of a curve: how far it is from the left end of the way, and how high.
+type point struct{ x, y float64 }
+
+// chart is the curve of each measure along the way. One with nothing to tell at a stop goes
+// straight past it.
+type chart [len(measures)][]point
+
+// chartOf returns the curves over all stops, each width wide.
+func chartOf(all []stop, most scale, width int) chart {
+	var c chart
+	for n := range all {
+		high, ok := all[n].heights(most)
+		for i := range c {
+			if ok[i] {
+				c[i] = append(c[i], point{(float64(n) + 0.5) * float64(width), high[i]}) //nolint:mnd // the middle
+			}
+		}
+	}
+
+	return c
+}
+
+// top is how high the curves get from x0 to x1.
+func (c *chart) top(x0, x1 float64) int {
+	most := 0.0
+	for _, curve := range c {
+		for i, p := range curve {
+			if p.x >= x0 && p.x <= x1 {
+				most = max(most, p.y)
+			}
+			if i == 0 {
+				continue
+			}
+			from := curve[i-1]
+			for _, x := range [2]float64{x0, x1} {
+				if x > from.x && x < p.x {
+					most = max(most, from.y+(p.y-from.y)*(x-from.x)/(p.x-from.x))
+				}
+			}
+		}
+	}
+
+	return int(math.Ceil(most))
+}
+
+// draw draws the part of the curves over img, the left of which is x0 along the way, from the
+// height of base up.
+func (c *chart) draw(img *ebiten.Image, x0, base float64) {
+	for i, curve := range c {
+		var p vector.Path
+		for n, at := range curve {
+			x, y := float32(at.x-x0), float32(base-at.y)
+			if n == 0 {
+				p.MoveTo(x, y)
+			} else {
+				p.LineTo(x, y)
+			}
+		}
+		var opts vector.DrawPathOptions
+		opts.AntiAlias = true
+		opts.ColorScale.ScaleWithColor(measures[i].clr)
+		vector.StrokePath(img, &p, &vector.StrokeOptions{Width: curveWidth, LineJoin: vector.LineJoinRound}, &opts)
+		for _, at := range curve {
+			vector.FillCircle(img, float32(at.x-x0), float32(base-at.y), curveDot, measures[i].clr, true)
+		}
+	}
 }
 
 // draw puts on img all of the stop but its number.
-func (st *stop) draw(img *ebiten.Image, most scale, at place) {
+func (st *stop) draw(img *ebiten.Image, curves *chart, i int, at place) {
 	mid, y := float32(at.width)/2, float32(at.line) //nolint:mnd
 	left, right := color.Color(aheadColor), color.Color(aheadColor)
 	if st.reached {
@@ -369,15 +460,7 @@ func (st *stop) draw(img *ebiten.Image, most scale, at place) {
 	vector.FillRect(img, 0, y-lineWidth/2, mid, lineWidth, left, false)
 	vector.FillRect(img, mid, y-lineWidth/2, mid, lineWidth, right, false)
 
-	bars := st.bars(most)
-	wide := min(barWidth, (at.width-2*barGap)/len(bars)-barGap) //nolint:mnd
-	x := (at.width - len(bars)*(wide+barGap) + barGap) / 2      //nolint:mnd
-	for i, high := range bars {
-		if high > 0 {
-			vector.FillRect(img, float32(x+i*(wide+barGap)), y-stopDot-float32(high), float32(wide), float32(high),
-				measures[i].clr, false)
-		}
-	}
+	curves.draw(img, float64(i*at.width), float64(at.line-stopDot-chartGap))
 
 	switch {
 	case !st.reached:
@@ -395,7 +478,7 @@ func (st *stop) draw(img *ebiten.Image, most scale, at place) {
 		}
 	}
 
-	at.drawFaces(img, st.above, at.line-stopDot-slices.Max(bars)-at.facesHigh(len(st.above)))
+	at.drawFaces(img, st.above, at.line-stopDot-chartGap-curveDot-at.top(curves, i)-at.facesHigh(len(st.above)))
 	at.drawFaces(img, st.below, at.line+lineBelow)
 }
 
@@ -482,9 +565,9 @@ func (st *stop) rows() []reportRow {
 // belowToolTip shows card under the widget it is for.
 func belowToolTip(card *widget.Container) *widget.ToolTip {
 	return widget.NewToolTip(
-		widget.ToolTipOpts.Content(shadowed(card)),
+		widget.ToolTipOpts.Content(ui.Shadowed(card)),
 		widget.ToolTipOpts.Position(widget.TOOLTIP_POS_WIDGET),
-		widget.ToolTipOpts.Offset(image.Point{}),
+		widget.ToolTipOpts.Offset(image.Point{Y: 3}), //nolint:mnd
 		widget.ToolTipOpts.AnchorOriginHorizontal(widget.TOOLTIP_ANCHOR_MIDDLE),
 		widget.ToolTipOpts.AnchorOriginVertical(widget.TOOLTIP_ANCHOR_END),
 		widget.ToolTipOpts.ContentOriginHorizontal(widget.TOOLTIP_ANCHOR_MIDDLE),

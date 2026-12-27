@@ -177,7 +177,8 @@ func (v *smithView) renderAnvil() {
 
 	price := row(gearGap, center(widget.NewGraphic(widget.GraphicOpts.Image(coinsImage(gearCoins)))),
 		center(label(strconv.Itoa(cost), talkText, gearLabelColor)))
-	btn := ui.PrimaryButton("Improve", 14, func(_ *widget.ButtonClickedEventArgs) { v.improve() }) //nolint:mnd
+	btn := ui.PrimaryPictureButton("Improve", 14, keepers[dungeon.KeeperSmith].portrait, //nolint:mnd
+		func(_ *widget.ButtonClickedEventArgs) { v.improve() })
 	btn.GetWidget().Disabled = left == 0 || v.s.run.Coins() < cost
 	v.anvil.AddChild(line(improvement(it, dungeon.ItemByID(betterID)), talkText), center(price), center(btn))
 }

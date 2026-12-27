@@ -22,8 +22,9 @@ const (
 	gatePic      = "dungeon_gate_stairs.png" // the way down in the open
 	stairsPic    = "stairs.png"              // the way down in a vault
 	doorPic      = "closed-doors.png"
+	wayOutPic    = "way_out.png"      // the way out of the dungeon
+	shutOutPic   = "way_out_shut.png" // the same, until the boss is beaten
 	pathDotR     = 4
-	hintSize     = 14
 	depthSize    = 16
 	bannerSize   = 54
 	// bannerLevelSize is the size of the level's number over its name.
@@ -56,9 +57,9 @@ var (
 	floorDim = ui.RGBFromHex("26323b")
 	wallLit  = ui.RGBFromHex("2d323b")
 	wallDim  = ui.RGBFromHex("171b21")
-	// The rocks in the rooms have a rim, to tell them from the fog, which is about as dark.
-	rimLit = ui.RGBFromHex("6c8593")
-	rimDim = ui.RGBFromHex("394853")
+	// The rocks in the rooms have a dark rim, to stand out from the floor.
+	rimLit = ui.RGBFromHex("14171c")
+	rimDim = ui.RGBFromHex("0b0d11")
 	// The grid between the floor's cells is barely there, as on the arena's
 	// board: a shade darker than the floor. The walls have none.
 	gridLit = ui.DarkenRGB(floorLit, gridShade)
@@ -66,15 +67,19 @@ var (
 	exitLit = ui.RGBFromHex("d9a93a")
 	exitDim = ui.RGBFromHex("6b5627")
 	// A locked door is a cell of its own, as the stairs are.
-	doorLit     = ui.RGBFromHex("b0713f")
-	doorDim     = ui.RGBFromHex("573a24")
+	doorLit = ui.RGBFromHex("b0713f")
+	doorDim = ui.RGBFromHex("573a24")
+	// So is the way out of the dungeon: daylight comes in there, once it is open.
+	wayOutLit   = ui.RGBFromHex("a9e1f7")
+	wayOutDim   = ui.RGBFromHex("4f7787")
+	shutOutLit  = ui.RGBFromHex("a3aeb8")
+	shutOutDim  = ui.RGBFromHex("4d565e")
 	stairsColor = ui.RGBFromHex("2a2112")
 	hoverColor  = color.NRGBA{R: 255, G: 255, B: 255, A: 40}
 	pathColor   = ui.RGBFromHex("f5df4d")
 	heroBg      = ui.SubtleGreenColor
 	foeBg       = ui.RGBFromHex("e08a7a")
 	textColor   = ui.RGBFromHex("e3e9ef")
-	hintColor   = ui.RGBFromHex("8a9bab")
 	bannerColor = ui.RGBFromHex("f5df4d")
 )
 
@@ -360,9 +365,10 @@ func (s *Screen) drawLevel(screen *ebiten.Image) {
 	// The walk under way is drawn solid; the one the cursor would start,
 	// faint. In battle there is no walk: the arena shows the moves.
 	if !s.run.Fighting() {
-		s.drawPath(screen, s.hoverPath, 90) //nolint:mnd
+		s.drawPath(screen, s.hoverPath, 0, 150) //nolint:mnd
 		for i := range s.run.Heroes() {
-			s.drawPath(screen, s.run.Path(i), 230) //nolint:mnd
+			_, done, _ := s.run.NextStep(i)
+			s.drawPath(screen, s.run.Path(i), done, 230) //nolint:mnd
 		}
 	}
 
@@ -378,6 +384,7 @@ func (s *Screen) drawLevel(screen *ebiten.Image) {
 	s.drawHeroes(screen)
 	s.drawTheft(screen)
 	s.drawTalkBubble(screen)
+	s.drawFoeTip(screen)
 }
 
 // appendBands appends what is drawn of wall cell c to p: a band along each
@@ -391,6 +398,19 @@ func (s *Screen) appendBands(p *vector.Path, c ds.HexCoord) {
 		}
 		x, y := s.cellScreen(nb)
 		appendEdge(p, x, y, hexR, i, s.cornersOf(nb))
+	}
+}
+
+// exitLook returns how the exit of level l is drawn: its picture, and the color of its cell in
+// sight and out of it. The last one leads out of the dungeon. One with a boss by it is sealed at first.
+func exitLook(l *dungeon.Level, sealed bool) (pic string, lit, dim color.Color) {
+	switch {
+	case sealed:
+		return shutOutPic, shutOutLit, shutOutDim
+	case l.IsLast():
+		return wayOutPic, wayOutLit, wayOutDim
+	default:
+		return gatePic, exitLit, exitDim
 	}
 }
 
@@ -408,14 +428,27 @@ func (s *Screen) drawPictured(dst *ebiten.Image, c ds.HexCoord, pic string, bg c
 	dst.DrawImage(asset.TintedImage(pic, stairsColor, stairsSize), op)
 }
 
-// drawPath draws the cells of path as dots, alpha opaque.
-func (s *Screen) drawPath(screen *ebiten.Image, path []ds.HexCoord, alpha uint8) {
+// drawPath draws the cells of path as dots, from a faint one next to the hero to the last,
+// alpha opaque. done is how far the hero is on the step to the first, 0 to 1.
+func (s *Screen) drawPath(screen *ebiten.Image, path []ds.HexCoord, done float64, alpha uint8) {
 	r, g, b, _ := pathColor.RGBA()
-	c := color.NRGBA{R: uint8(r >> 8), G: uint8(g >> 8), B: uint8(b >> 8), A: alpha} //nolint:gosec,mnd // 16-bit to 8-bit
-	for _, cell := range path {
+	for i, cell := range path {
+		a := float64(alpha) * pathGlow(i, len(path), done)
+		c := color.NRGBA{R: uint8(r >> 8), G: uint8(g >> 8), B: uint8(b >> 8), A: uint8(a)} //nolint:gosec,mnd // 16-bit to 8-bit
 		cx, cy := s.cellScreen(cell)
 		vector.FillCircle(screen, float32(cx), float32(cy), pathDotR, c, true)
 	}
+}
+
+// pathGlow returns how bright dot i of the n of a path is, up to 1 for the last. The dots
+// fade evenly as the hero walks: a step done, the next dot is as faint as the first was.
+func pathGlow(i, n int, done float64) float64 {
+	const faint = 0.12
+	if i == n-1 {
+		return 1
+	}
+
+	return faint + (1-faint)*max(0, float64(i)-done)/(float64(n-1)-done)
 }
 
 // drawFoes draws the foes the party has found, each a portrait on a red
@@ -435,9 +468,8 @@ func (s *Screen) drawFoes(screen *ebiten.Image) {
 			if a == 0 {
 				continue
 			}
-			f, _ := dungeon.FoeByID(e.Foe)
 			cx, cy := s.cellScreen(e.Cell)
-			drawToken(screen, cx, cy, f.Portrait, foeBg, a)
+			drawToken(screen, cx, cy, e.Portrait(), foeBg, a)
 		}
 	}
 }
@@ -533,13 +565,10 @@ func drawPortrait(screen *ebiten.Image, cx, cy float64, img *ebiten.Image, bg co
 	screen.DrawImage(img, op)
 }
 
-// drawHUD draws the level the hero is on, the controls hint and, on
-// arrival, the level's name.
+// drawHUD draws the level the hero is on and, on arrival, the level's name.
 func (s *Screen) drawHUD(screen *ebiten.Image) {
 	drawText(screen, placeName(s.run.Level),
 		ui.TextFaceBold(depthSize), hudPadding, hudPadding, textColor, 1, text.AlignStart)
-	drawText(screen, "Click to walk, hold to lead.  Right click: stop.  Tab: gear, next hero.  Esc: menu",
-		ui.TextFace(hintSize), hudPadding, float64(s.h-hudPadding-hintSize-4), hintColor, 1, text.AlignStart) //nolint:mnd
 
 	if s.bannerT > 0 {
 		// Fades in quickly, holds, and fades out over its last second.

@@ -161,7 +161,7 @@ func TestHeroesSetOutWithTheirPersonality(t *testing.T) {
 		if s.heroPersonality() != id {
 			t.Errorf("own hero does not get %s", id)
 		}
-		if w, _ := s.trait.PreferredSize(); w > heroPickWhoW {
+		if w, _ := s.trait.PreferredSize(); w > heroPickDetailsW {
 			t.Errorf("%s makes the choice %d pixels wide", id, w)
 		}
 		if _, h := s.details.Children()[0].PreferredSize(); h > s.details.GetWidget().MinHeight {

@@ -102,7 +102,7 @@ func (r *Run) placeFarm() {
 func (r *Run) bringFarm(rng *rand.Rand) {
 	var in []int
 	for i, p := range r.packs {
-		if p.Room >= 0 && !p.hidden && p.prize == "" {
+		if _, boss := p.Boss(); p.Room >= 0 && !p.hidden && p.prize == "" && !boss {
 			in = append(in, i)
 		}
 	}
@@ -162,6 +162,7 @@ func (r *Run) JudgeFarm(n int) (j Judgement, ok bool) {
 				p.Enemies = append(p.Enemies, Enemy{Foe: f.ID, Cell: cells[i], Aggro: minAggro})
 			}
 		}
+		p.giveSkills(r.Seed, r.Level)
 		r.packs = append(r.packs, p)
 		r.foes += len(p.Enemies)
 		r.facing = len(r.packs) - 1

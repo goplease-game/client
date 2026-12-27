@@ -328,7 +328,7 @@ var (
 	activeButton     *widget.Button // Pointer to the button currently waiting for input
 )
 
-// keyCellW is how wide the column of keys is at least, for those of both sections to line up.
+// keyCellW is how wide the column of keys is at least.
 const keyCellW = 90
 
 // buildKeybindingTab constructs the grid of actions and their corresponding key buttons.
@@ -339,12 +339,22 @@ func (s *SettingsScreen) buildKeybindingTab() *widget.Container {
 	// Initialize or clear the buttons map
 	s.bindingButtons = make(map[**ebiten.Key]*widget.Button)
 
+	// Side by side: one under another they are higher than the smallest screen.
 	wrapper := widget.NewContainer(
 		widget.ContainerOpts.Layout(widget.NewRowLayout(
-			widget.RowLayoutOpts.Direction(widget.DirectionVertical),
-			widget.RowLayoutOpts.Spacing(14),
+			widget.RowLayoutOpts.Spacing(50),
 		)),
 	)
+	addColumn := func(children ...widget.PreferredSizeLocateableWidget) {
+		column := widget.NewContainer(
+			widget.ContainerOpts.Layout(widget.NewRowLayout(
+				widget.RowLayoutOpts.Direction(widget.DirectionVertical),
+				widget.RowLayoutOpts.Spacing(14),
+			)),
+		)
+		column.AddChild(children...)
+		wrapper.AddChild(column)
+	}
 
 	newTable := func() *widget.Container {
 		return widget.NewContainer(
@@ -357,7 +367,7 @@ func (s *SettingsScreen) buildKeybindingTab() *widget.Container {
 				widget.WidgetOpts.LayoutData(widget.RowLayoutData{
 					Position: widget.RowLayoutPositionCenter,
 				}),
-				widget.WidgetOpts.MinSize(400, 0),
+				widget.WidgetOpts.MinSize(260, 0),
 			),
 		)
 	}
@@ -411,17 +421,19 @@ func (s *SettingsScreen) buildKeybindingTab() *widget.Container {
 	addKeyRow("Ability 2", &cfg.Keybindings.Ability2)
 	addKeyRow("Ability 3", &cfg.Keybindings.Ability3)
 	addKeyRow("Ability 4", &cfg.Keybindings.Ability4)
+	addKeyRow("Ability 5", &cfg.Keybindings.Ability5)
+	addKeyRow("Ability 6", &cfg.Keybindings.Ability6)
 	addKeyRow("Show game log", &cfg.Keybindings.ShowGameLog)
 	addKeyRow("Show coordinates", &cfg.Keybindings.ShowCoordinates)
 	addKeyRow("End Turn", &cfg.Keybindings.EndTurn)
-	wrapper.AddChild(heading("Battle"), table)
+	addColumn(heading("Battle"), table)
 
-	wrapper.AddChild(settingsRowSeparator(), heading("Adventure"))
 	table = newTable()
 	addKeyRow("Toggle auto battle", &cfg.Keybindings.AutoBattle)
 	addKeyRow("Use chalk", &cfg.Keybindings.UseChalk)
 	addKeyRow("Toggle minimap", &cfg.Keybindings.ToggleMinimap)
-	wrapper.AddChild(table)
+	addColumn(heading("Adventure"), table)
+
 	return wrapper
 }
 

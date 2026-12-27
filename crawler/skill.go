@@ -74,6 +74,14 @@ var allSkills = []*Skill{
 	abilitySkill(ability.AdventureHaste, KindBoots),
 	abilitySkill(ability.AdventureShadowStep, KindBoots),
 
+	// These are found on weapons, see weaponSkills.
+	abilitySkill(ability.AdventureIdolihuSpin),
+	abilitySkill(ability.AdventureGangUp),
+	abilitySkill(ability.AdventureEliminate),
+	abilitySkill(ability.AdventurePiercingShot),
+	abilitySkill(ability.AdventureHamstringShot),
+	abilitySkill(ability.AdventureFireball),
+
 	// These come with no thing: they are Personalities.
 	abilitySkill(ability.AdventureUndyingWill),
 	abilitySkill(ability.AdventureFrenzy),
@@ -84,6 +92,17 @@ var allSkills = []*Skill{
 	abilitySkill(ability.AdventureFocusField),
 	abilitySkill(ability.AdventureBottomlessVial),
 	abilitySkill(ability.AdventureBodyguard),
+}
+
+// weaponSkills are the skills a weapon found may come with besides its attack, by the base
+// one it is made of.
+var weaponSkills = map[ItemID][]SkillID{
+	ItemGladius:     {SkillID(ability.AdventureIdolihuSpin), SkillID(ability.AdventureGangUp)},
+	ItemStiletto:    {SkillID(ability.AdventureGangUp), SkillID(ability.AdventureEliminate)},
+	ItemBattleAxe:   {SkillID(ability.AdventureIdolihuSpin), SkillID(ability.AdventureEliminate)},
+	ItemLongbow:     {SkillID(ability.AdventurePiercingShot), SkillID(ability.AdventureHamstringShot)},
+	ItemCrossbow:    {SkillID(ability.AdventurePiercingShot), SkillID(ability.AdventureHamstringShot)},
+	ItemCrystalWand: {SkillID(ability.AdventureFireball)},
 }
 
 // abilitySkill is ability id of the adventure as a skill found on items.

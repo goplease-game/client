@@ -13,13 +13,16 @@ import (
 // on the level itself, so its rooms are large enough for a battle and its
 // corridors two cells wide, for units to pass each other.
 const (
+	// fullDepth is the level from which on they are no larger and hold no more foes: only
+	// the foes get tougher, so that the last levels do not drag on.
+	fullDepth = 7
+
 	baseCols      = 68 // offset columns of the first level, walls included
 	colsPerDepth  = 7
 	baseRows      = 45
 	rowsPerDepth  = 6
 	baseRooms     = 10 // rooms a level tries to have, and more each level down
 	roomsPerDepth = 2
-	maxRooms      = 28
 	roomMargin    = 3 // cells of rock kept between two rooms
 	placeTries    = 1200
 
@@ -87,7 +90,7 @@ func toOffset(c ds.HexCoord) (col, row int) {
 // Generate builds level depth of the dungeon from seed. The same seed and
 // depth always give the same level.
 func Generate(seed int64, depth int) *Level {
-	depth = max(1, min(depth, MaxDepth))
+	depth = max(1, depth)
 
 	// A level the rooms did not fit in is tried again with the next stream.
 	for stream := uint64(0); ; stream++ {
@@ -98,8 +101,10 @@ func Generate(seed int64, depth int) *Level {
 	}
 }
 
-// mapSize returns how large the map of level depth is.
+// mapSize returns how large the map of level depth is: those below fullDepth are as large as it.
 func mapSize(depth int) (cols, rows int) {
+	depth = min(depth, fullDepth)
+
 	return baseCols + colsPerDepth*depth, baseRows + rowsPerDepth*depth
 }
 
@@ -107,14 +112,23 @@ func mapSize(depth int) (cols, rows int) {
 // fit in it, or there is no place for the vaults.
 func generate(rng *rand.Rand, seed int64, depth int) *Level {
 	cols, rows := mapSize(depth)
-	want := min(baseRooms+roomsPerDepth*depth, maxRooms)
+	size := min(depth, fullDepth) // what the rooms go by
+	want := baseRooms + roomsPerDepth*size
 
 	l := &Level{Depth: depth, Seed: seed, Floor: make(map[ds.HexCoord]bool), Rocks: make(map[ds.HexCoord]bool)}
 
 	corners := rand.New(rand.NewPCG(uint64(seed), uint64(depth)<<32|cornerStream)) //nolint:gosec // a game's map, not a secret
 	var boxes []rect
+	if l.HasBoss() { // the first of the rooms: see placeStairs
+		room, box := hallOf(rng, cols, rows)
+		boxes = append(boxes, box)
+		l.Rooms = append(l.Rooms, room)
+		for _, c := range room.Cells {
+			l.Floor[c] = true
+		}
+	}
 	for try := 0; try < placeTries && len(l.Rooms) < want; try++ {
-		room, box, ok := randomRoom(rng, depth, cols, rows)
+		room, box, ok := randomRoom(rng, size, cols, rows)
 		if !ok || slices.ContainsFunc(boxes, func(b rect) bool { return b.overlaps(box, roomMargin) }) {
 			continue
 		}
@@ -460,19 +474,31 @@ func (l *Level) rockFits(rock []ds.HexCoord, center ds.HexCoord) bool {
 }
 
 // placeStairs puts the hero's entrance in a random room, and the stairs down
-// in the room furthest from it to walk to.
+// in the room furthest from it to walk to. On a level with a boss the exit is in the hall, and
+// the entrance is in the room furthest from that.
 func (l *Level) placeStairs(rng *rand.Rand) {
+	if l.HasBoss() {
+		l.Exit = l.Rooms[0].Center
+		l.Start = l.Rooms[l.furthest(0)].Center
+
+		return
+	}
 	start := rng.IntN(len(l.Rooms))
 	l.Start = l.Rooms[start].Center
+	l.Exit = l.Rooms[l.furthest(start)].Center
+}
 
-	dist := l.distances(l.Start)
-	exit, best := -1, -1
+// furthest returns the room furthest to walk to from room from.
+func (l *Level) furthest(from int) int {
+	dist := l.distances(l.Rooms[from].Center)
+	far, best := -1, -1
 	for i, r := range l.Rooms {
-		if d, ok := dist[r.Center]; i != start && ok && d > best {
-			exit, best = i, d
+		if d, ok := dist[r.Center]; i != from && ok && d > best {
+			far, best = i, d
 		}
 	}
-	l.Exit = l.Rooms[exit].Center
+
+	return far
 }
 
 // surrounded reports whether every neighbor of c is floor.

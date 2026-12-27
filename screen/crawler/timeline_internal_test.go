@@ -60,7 +60,7 @@ func TestTimelineOfADeeperDungeon(t *testing.T) {
 	h := func(n string) Hero { return Hero{Unit: party.Unit{Name: n, HP: 20}, Weapon: dungeon.ItemGladius} }
 	s := NewScreen([]Hero{h("Bas"), h("Fletch"), h("Grit"), h("July")}, nil, func() int64 { return 1 })
 	s.tell(h("Mist"), fateFell)
-	for _, levels := range []int{1, 5, 10, 15, 20, 30} {
+	for _, levels := range []int{1, 5, 10, 15, 20, 30, 45, 120} {
 		w, high := s.timelineOf(levels).PreferredSize()
 		if w > wayWidth+2*sideWidth || high > 160 {
 			t.Errorf("of %d levels it is %d by %d", levels, w, high)
@@ -68,19 +68,34 @@ func TestTimelineOfADeeperDungeon(t *testing.T) {
 	}
 }
 
-func TestBarsAreByTheMost(t *testing.T) {
+func TestCurvesAreByTheMost(t *testing.T) {
 	var a, b dungeon.Tally
 	a.Exploring, b.Exploring = time.Minute, 2*time.Minute
 	a.CoinsFound, a.Winnings, b.CoinsEarned = 100, -50, 1
-	st := func(t dungeon.Tally) *stop { return &stop{leg: &dungeon.Leg{Tally: t}} }
 	most := scale{120, 0, 100}
-	if got := st(a).bars(most); !slices.Equal(got, []int{barHeight / 2, 0, barHeight}) {
-		t.Errorf("the first: %v", got)
+	// The party went past the third stop, and has not come to the last.
+	all := []stop{
+		{leg: &dungeon.Leg{Tally: a}},
+		{leg: &dungeon.Leg{Tally: b}, rest: true},
+		{reached: true},
+		{leg: &dungeon.Leg{Tally: a}},
+		{},
 	}
-	if got := st(b).bars(most); !slices.Equal(got, []int{barHeight, 0, 1}) {
-		t.Errorf("the second: %v", got)
+	c := chartOf(all, most, 10)
+	want := chart{
+		{{5, chartHeight / 2}, {15, chartHeight}, {35, chartHeight / 2}},
+		{{5, 0}, {35, 0}}, // nobody is slain at a rest
+		{{5, chartHeight}, {15, 0.4}, {35, chartHeight}},
 	}
-	if got := (&stop{}).bars(most); !slices.Equal(got, []int{0, 0, 0}) {
-		t.Errorf("one never seen: %v", got)
+	for i := range want {
+		if !slices.Equal(c[i], want[i]) {
+			t.Errorf("%s: %v, want %v", measures[i].name, c[i], want[i])
+		}
+	}
+	if got := c.top(20, 30); got != 35 { // time at 20, on its way down
+		t.Errorf("the curves get to %d over the third stop", got)
+	}
+	if got := c.top(40, 50); got != 0 {
+		t.Errorf("the curves get to %d over the last stop", got)
 	}
 }

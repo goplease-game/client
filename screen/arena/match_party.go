@@ -2,7 +2,6 @@ package arena
 
 import (
 	"fmt"
-	stdImg "image"
 	"image/color"
 
 	"github.com/ebitenui/ebitenui/widget"
@@ -139,15 +138,7 @@ func matchUnitToolTip(u party.MatchUnit) *widget.ToolTip {
 	)
 	c.AddChild(stats)
 
-	return widget.NewToolTip(
-		widget.ToolTipOpts.Content(c),
-		widget.ToolTipOpts.Position(widget.TOOLTIP_POS_WIDGET),
-		widget.ToolTipOpts.Offset(stdImg.Point{X: 0, Y: -8}), //nolint:mnd
-		widget.ToolTipOpts.AnchorOriginHorizontal(widget.TOOLTIP_ANCHOR_MIDDLE),
-		widget.ToolTipOpts.AnchorOriginVertical(widget.TOOLTIP_ANCHOR_START),
-		widget.ToolTipOpts.ContentOriginHorizontal(widget.TOOLTIP_ANCHOR_MIDDLE),
-		widget.ToolTipOpts.ContentOriginVertical(widget.TOOLTIP_ANCHOR_END),
-	)
+	return aboveCard(c)
 }
 
 // dimImage returns a copy of img matchPartyDim as opaque, for a unit that died.

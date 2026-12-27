@@ -106,18 +106,21 @@ type priced struct {
 	onClick func()
 }
 
-// pricedCell shows p with its price under it.
+// pricedCell shows p with its price under it: in red, if the party cannot pay it.
 func pricedCell(p priced) *widget.Container {
-	clr := gearLabelColor
+	const size = 13
+	price := label(strconv.Itoa(p.price), size, gearLabelColor)
 	if p.onClick == nil {
-		clr = gearMutedColor
+		// Bold, for a red to be read on the blue of the window.
+		face := ui.TextFaceBold(size)
+		price = widget.NewText(widget.TextOpts.Text(strconv.Itoa(p.price), &face, gearDearColor))
 	}
 
 	return column(2, //nolint:mnd
 		center(cellButton(p.img, p.onClick, p.tip)),
 		center(row(3, //nolint:mnd
 			center(widget.NewGraphic(widget.GraphicOpts.Image(coinsImage(12)))), //nolint:mnd
-			center(label(strconv.Itoa(p.price), 13, clr)))),                     //nolint:mnd
+			center(price))),
 	)
 }
 

@@ -126,8 +126,12 @@ func readSave(data []byte) (*saved, error) {
 	return &sv, nil
 }
 
+// SavePictureShadow is how far from the left and the top of a SavePicture its card is: its
+// shadow is there.
+var SavePictureShadow = image.Pt(ui.TipShadow, ui.TipShadow-ui.TipShadowDrop)
+
 // SavePicture returns a picture of the adventure saved as data: a card with the name
-// of the level the party is on, and the heroes under it.
+// of the level the party is on, and the heroes under it, on its shadow.
 func SavePicture(data []byte) (*ebiten.Image, error) {
 	sv, err := readSave(data)
 	if err != nil {
@@ -139,13 +143,8 @@ func SavePicture(data []byte) (*ebiten.Image, error) {
 	for _, c := range heroCards(sv.Run, loadHeroes(sv.Heroes)) {
 		card.AddChild(row(cardPad, heroLook(c)...))
 	}
-	card.Validate()
-	w, h := card.PreferredSize()
-	card.SetLocation(image.Rect(0, 0, w, h))
-	img := ebiten.NewImage(w, h)
-	card.Render(img)
 
-	return img, nil
+	return drawnCard(ui.Shadowed(card)), nil
 }
 
 // LoadScreen returns the screen of the adventure saved as data, as OnSave was given it.

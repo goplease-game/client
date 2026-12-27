@@ -117,12 +117,12 @@ func (s *Screen) drawWays() {
 	l := s.run.Level
 	for _, c := range l.Stairs() {
 		if s.reveal.alpha(c) > 0 {
-			pic := gatePic
+			pic, lit, dim := exitLook(l, s.run.Sealed())
 			if c != l.Exit {
-				pic = stairsPic
+				pic, lit, dim = stairsPic, exitLit, exitDim
 			}
-			s.drawPictured(s.lit, c, pic, exitLit)
-			s.drawPictured(s.dim, c, pic, exitDim)
+			s.drawPictured(s.lit, c, pic, lit)
+			s.drawPictured(s.dim, c, pic, dim)
 		}
 	}
 	for _, v := range l.Vaults {

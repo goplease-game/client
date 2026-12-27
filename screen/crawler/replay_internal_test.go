@@ -76,8 +76,15 @@ func (g *gambler) play(most int) {
 		case dungeon.EventFarm:
 			_, what, _ := run.Farm()
 			n := g.rng.IntN(len(what.Judgements()))
-			if run.Seed%4 == 3 { // some have a friend for sure
-				n = slices.IndexFunc(what.Judgements(), func(j dungeon.Judgement) bool { return j.Joins != "" })
+			sure := func(dungeon.Judgement) bool { return false }
+			switch run.Seed % 4 { //nolint:mnd // some have a friend for sure, and some a battle
+			case 3: //nolint:mnd
+				sure = func(j dungeon.Judgement) bool { return j.Joins != "" }
+			case 1:
+				sure = func(j dungeon.Judgement) bool { return len(j.Fight) > 0 }
+			}
+			if i := slices.IndexFunc(what.Judgements(), sure); i >= 0 {
+				n = i
 			}
 			if j, ok := run.JudgeFarm(n); ok {
 				g.farms++

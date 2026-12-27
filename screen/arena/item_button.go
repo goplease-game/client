@@ -1,7 +1,6 @@
 package arena
 
 import (
-	stdImg "image"
 	"strconv"
 
 	"github.com/ebitenui/ebitenui/image"
@@ -65,15 +64,7 @@ func itemToolTip(u *ds.Unit) *widget.ToolTip {
 		c.AddChild(buildToolTipRow("Already full", mpColor))
 	}
 
-	return widget.NewToolTip(
-		widget.ToolTipOpts.Content(c),
-		widget.ToolTipOpts.Position(widget.TOOLTIP_POS_WIDGET),
-		widget.ToolTipOpts.Offset(stdImg.Point{X: 0, Y: -8}), //nolint:mnd
-		widget.ToolTipOpts.AnchorOriginHorizontal(widget.TOOLTIP_ANCHOR_MIDDLE),
-		widget.ToolTipOpts.AnchorOriginVertical(widget.TOOLTIP_ANCHOR_START),
-		widget.ToolTipOpts.ContentOriginHorizontal(widget.TOOLTIP_ANCHOR_MIDDLE),
-		widget.ToolTipOpts.ContentOriginVertical(widget.TOOLTIP_ANCHOR_END),
-	)
+	return aboveCard(c)
 }
 
 // itemHeal returns how much HP the item u carries gives back, as the server

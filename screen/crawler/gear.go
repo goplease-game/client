@@ -32,6 +32,7 @@ var (
 	gearSlotHover   = ui.LightenRGB(gearSlotColor, 15)
 	gearLabelColor  = ui.RGBFromHex("e3e9ef")
 	gearMutedColor  = ui.RGBFromHex("aebccb")
+	gearDearColor   = ui.RGBFromHex("ff7a6b") // a price the party cannot pay
 	gearEmptyColor  = color.NRGBA{R: 255, G: 255, B: 255, A: 40}
 	gearHeldColor   = color.NRGBA{R: 255, G: 255, B: 255, A: 90}
 	gearBetterColor = ui.RGBFromHex("7CFC5A")

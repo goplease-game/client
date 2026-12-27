@@ -72,11 +72,11 @@ func (l *Level) inVault(c ds.HexCoord) bool {
 }
 
 // Stairs returns the stairs down the party can get to: those in the open, and
-// those of the vaults opened and of the secret room, once found. On the last level
-// there is only the way out: nothing is below it.
+// those of the vaults opened and of the secret room, once found. On a level with a boss
+// there is only the exit: no way leads round the boss.
 func (l *Level) Stairs() []ds.HexCoord {
 	stairs := []ds.HexCoord{l.Exit}
-	if l.IsLast() {
+	if l.HasBoss() {
 		return stairs
 	}
 	for _, v := range l.Vaults {

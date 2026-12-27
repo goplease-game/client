@@ -289,7 +289,7 @@ func (r *Run) Visible(c ds.HexCoord) bool { return r.visible[c] }
 // CanWalkTo reports whether the party may be sent to c: a floor cell it
 // has seen, with no foe and nobody to talk to on it.
 func (r *Run) CanWalkTo(c ds.HexCoord) bool {
-	return r.Level.IsFloor(c) && r.seen[c] && !r.enemyAt(c) && (!r.SomeoneAt(c) || r.catUnseen(c))
+	return r.Level.IsFloor(c) && r.seen[c] && !r.enemyAt(c) && !r.sealedAt(c) && (!r.SomeoneAt(c) || r.catUnseen(c))
 }
 
 // PlanPath returns the walk the hero sent to c itself would take, over the
@@ -485,7 +485,7 @@ func (r *Run) Tick() Event {
 			return r.meet(r.talkTo)
 		}
 	}
-	if !down {
+	if !down || r.Sealed() {
 		return EventNone
 	}
 

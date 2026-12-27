@@ -55,6 +55,11 @@ func SecondaryButton(text string, size float64, clickHandler widget.ButtonClicke
 	return secondaryButton(text, size, &widget.Insets{Left: 25, Right: 25, Top: 10, Bottom: 10}, clickHandler)
 }
 
+// SecondaryIconButton is a SecondaryButton with an icon before its text.
+func SecondaryIconButton(icon asset.IconName, label string, size float64, clickHandler widget.ButtonClickedHandlerFunc) *widget.Button {
+	return SecondaryButton(InlineIcon(icon)+" "+label, size, clickHandler)
+}
+
 // FlatButton is a SecondaryButton with less padding around the label,
 // for rows where a full-size button takes too much room.
 func FlatButton(text string, size float64, clickHandler widget.ButtonClickedHandlerFunc) *widget.Button {
@@ -76,7 +81,7 @@ func PaddedButton(text string, size float64, padding widget.Insets, clickHandler
 func secondaryButton(
 	text string, size float64, padding *widget.Insets, clickHandler widget.ButtonClickedHandlerFunc,
 ) *widget.Button {
-	return styledButton(text, TextFace(size), padding, ButtonImage(), &widget.ButtonTextColor{
+	return styledButton(text, WithInlineIcons(TextFace(size)), padding, ButtonImage(), &widget.ButtonTextColor{
 		Idle:     MenuButtonTextColor,
 		Hover:    MenuButtonHoverTextColor,
 		Pressed:  MenuButtonTextColor,

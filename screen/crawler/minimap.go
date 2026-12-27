@@ -34,6 +34,7 @@ const (
 	minimapExitR  = 3
 	minimapChestR = 3
 	minimapFoeR   = 2.5
+	minimapBossR  = 4
 	minimapTalkR  = 3
 	// Where the party has not gone on there is a star, not a dot. The stars are for one who
 	// looks for what is left: they show once more than openExplored percent of the level is
@@ -126,7 +127,11 @@ func marksOf(run *dungeon.Run) []minimapMark {
 			continue
 		}
 		for _, e := range p.Enemies {
-			add(e.Cell, minimapFoeR, minimapFoe)
+			size := float32(minimapFoeR)
+			if e.Boss || e.Last() {
+				size = minimapBossR
+			}
+			add(e.Cell, size, minimapFoe)
 		}
 	}
 	if c, ok := run.Stranger(); ok {
@@ -151,7 +156,11 @@ func marksOf(run *dungeon.Run) []minimapMark {
 		}
 	}
 	for _, c := range run.Level.Stairs() {
-		add(c, minimapExitR, exitLit)
+		var clr color.Color = exitLit
+		if c == run.Level.Exit {
+			_, clr, _ = exitLook(run.Level, run.Sealed())
+		}
+		add(c, minimapExitR, clr)
 	}
 
 	return marks
@@ -397,7 +406,7 @@ func (m *minimap) rect(w, h int) image.Rectangle {
 
 // draw draws the mini-map on screen, the heroes on it where heroes has them
 // in world pixels, and the part of the level the screen shows: the screen's
-// size in world pixels around (camX, camY).
+// size in world pixels around (camX, camY). Its frame is drawSecrets's to draw.
 func (m *minimap) draw(screen *ebiten.Image, heroes [][2]float64, camX, camY float64) {
 	if m.img == nil {
 		return
@@ -407,7 +416,6 @@ func (m *minimap) draw(screen *ebiten.Image, heroes [][2]float64, camX, camY flo
 	op := &ebiten.DrawImageOptions{}
 	op.GeoM.Translate(float64(r.Min.X), float64(r.Min.Y))
 	screen.DrawImage(m.img, op)
-	ui.DrawPanelBorder(screen, r)
 
 	// The view and the heroes are clipped to the map's frame.
 	inner := screen.SubImage(r).(*ebiten.Image) //nolint:forcetypeassert // SubImage of an *ebiten.Image is one

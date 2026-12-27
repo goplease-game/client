@@ -271,15 +271,7 @@ func (s *Screen) buildAbilityCardContainer(ab ability.Ability, bgColor color.Col
 		widget.ContainerOpts.WidgetOpts(
 			widget.WidgetOpts.MinSize(abilityCardSize, abilityCardSize),
 			widget.WidgetOpts.ToolTip(
-				widget.NewToolTip(
-					widget.ToolTipOpts.Content(s.buildAbilityToolTip(ab)),
-					widget.ToolTipOpts.Position(widget.TOOLTIP_POS_WIDGET),
-					widget.ToolTipOpts.Offset(stdImg.Point{X: 0, Y: -8}),
-					widget.ToolTipOpts.AnchorOriginHorizontal(widget.TOOLTIP_ANCHOR_MIDDLE),
-					widget.ToolTipOpts.AnchorOriginVertical(widget.TOOLTIP_ANCHOR_START),
-					widget.ToolTipOpts.ContentOriginHorizontal(widget.TOOLTIP_ANCHOR_MIDDLE),
-					widget.ToolTipOpts.ContentOriginVertical(widget.TOOLTIP_ANCHOR_END),
-				),
+				aboveCard(s.buildAbilityToolTip(ab)),
 			),
 			widget.WidgetOpts.CursorEnterHandler(func(_ *widget.WidgetCursorEnterEventArgs) {
 				if blocked || s.selectedAbility != nil || s.selectedUnitID != "" {
@@ -570,12 +562,12 @@ func AbilityToolTip(ab ability.Ability, atk int, hint string) *widget.ToolTip {
 	return aboveCard(content)
 }
 
-// aboveCard is the tooltip with content, shown above the card it is of.
+// aboveCard is the tooltip with content, on its shadow, shown above the card it is of.
 func aboveCard(content *widget.Container) *widget.ToolTip {
 	return widget.NewToolTip(
-		widget.ToolTipOpts.Content(content),
+		widget.ToolTipOpts.Content(ui.Shadowed(content)),
 		widget.ToolTipOpts.Position(widget.TOOLTIP_POS_WIDGET),
-		widget.ToolTipOpts.Offset(stdImg.Point{X: 0, Y: -8}),
+		widget.ToolTipOpts.Offset(stdImg.Point{X: 0, Y: ui.TipShadow + ui.TipShadowDrop - 8}),
 		widget.ToolTipOpts.AnchorOriginHorizontal(widget.TOOLTIP_ANCHOR_MIDDLE),
 		widget.ToolTipOpts.AnchorOriginVertical(widget.TOOLTIP_ANCHOR_START),
 		widget.ToolTipOpts.ContentOriginHorizontal(widget.TOOLTIP_ANCHOR_MIDDLE),
@@ -655,6 +647,10 @@ func abilityKeyForSlot(slot int) *ebiten.Key {
 		return kb.Ability3
 	case 3:
 		return kb.Ability4
+	case 4: //nolint:mnd
+		return kb.Ability5
+	case 5: //nolint:mnd
+		return kb.Ability6
 	default:
 		return nil
 	}

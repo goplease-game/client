@@ -39,10 +39,14 @@ type stride struct {
 }
 
 // swearRevenge has the avenger come on one of the next levels, the thief being beaten on this
-// one. There is none after the last.
+// one. He does not come from the last to those below it.
 func (r *Run) swearRevenge() {
 	rng := rand.New(rand.NewPCG(uint64(r.Seed), r.Level.stream(avengerStream))) //nolint:gosec // a game, not a secret
-	if left := MaxDepth - r.Level.Depth; left > 0 {
+	left := MaxDepth - r.Level.Depth
+	if left < 0 { // there is no end below the last
+		left = avengerWait
+	}
+	if left > 0 {
 		r.revenge = r.Level.Depth + 1 + rng.IntN(min(avengerWait, left))
 	}
 }
@@ -105,10 +109,12 @@ func (r *Run) sendAvenger() {
 	}
 	r.revenge, r.stride = 0, stride{}
 	// The key of the level is not kept for him: he came from elsewhere.
-	r.packs = append(r.packs, Pack{
+	p := Pack{
 		Room: avengerPack, hidden: true, hunting: true,
 		Enemies: []Enemy{{Foe: FoeChuk, Cell: c, Aggro: minAggro}},
-	})
+	}
+	p.giveSkills(r.Seed, r.Level)
+	r.packs = append(r.packs, p)
 	r.foes++
 }
 

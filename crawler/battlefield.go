@@ -6,6 +6,7 @@ import (
 
 	"github.com/goplease-game/client/ds"
 	"github.com/goplease-game/client/grid"
+	"github.com/goplease-game/game-server/ability"
 	"github.com/goplease-game/game-server/party"
 )
 
@@ -47,6 +48,15 @@ func (a *Ally) Unit(slot, depth int) party.Unit {
 	}
 
 	return catUnit(slot, depth)
+}
+
+// Abilities returns what the ally can do: the basic attack, for they come only to help.
+func (a *Ally) Abilities() []ability.ID {
+	if f, ok := farmFoe(a.ID); ok {
+		return []ability.ID{f.basicAttack()}
+	}
+
+	return []ability.ID{ability.AdventureBite}
 }
 
 // HeroOutcome is how a hero came out of a battle: their HP left, 0 if
@@ -275,10 +285,10 @@ func (r *Run) settle(heroes []HeroOutcome, foes [][]FoeOutcome) (fallen []int) {
 }
 
 // makeRoom has those to talk to back where they were before the battle: whoever ended it
-// there steps aside, to the nearest cell free.
+// there steps aside, to the nearest cell free. So does whoever ended it on the stairs.
 func (r *Run) makeRoom() {
 	aside := func(c ds.HexCoord) ds.HexCoord {
-		if !r.SomeoneAt(c) {
+		if !r.SomeoneAt(c) && !r.Level.IsStairs(c) {
 			return c
 		}
 		free := nearest(c, 1, r.Level.IsFloor, func(c ds.HexCoord) bool {

@@ -8,12 +8,12 @@ var heroStories = map[string]string{
 		"I carry the shopping, break up the fights and walk people home at night. " +
 		"Lately our cellars have been opening into this dungeon, and things have been coming up the stairs. " +
 		"Somebody had to go down and have a word with them. Everyone looked at me.",
-	"Grit": "I come from the Knuckles, up in the north, where a quarrel is over when one side runs out of furniture. " +
+	"Grit": "I come from Hogback, up in the north, where a quarrel is over when one side runs out of furniture. " +
 		"I have been thrown out of three taverns and one wedding, every time for starting the fight too early. " +
 		"In the fourth tavern an old man told me that nobody has ever fought their way through this dungeon. " +
 		"He was still talking when I left.",
 	"Fletch": "My father was the king's gamekeeper, and I learned to shoot before I learned to ask whose deer it was. " +
-		"Now there is no game left in the king's garden. They caught me with the last one. " +
+		"Now there is no game left in King's Garden. They caught me with the last one. " +
 		"The king let me choose: the gallows, or the bottom of this dungeon. " +
 		"I asked which one was further from the king.",
 	"Silver": "Somebody left me on the doorstep of a locksmith in Saltyharb. " +

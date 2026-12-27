@@ -34,10 +34,10 @@ const (
 	lootPad     = 8
 	lootGap     = 6
 	// lootBottom is how far above the bottom of the screen what the player is told
-	// ends, over the hint.
-	lootBottom = 40
-	// lootRight is how much is left free at the right of it, for the Gear button.
-	lootRight = 110
+	// ends.
+	lootBottom = hudPadding
+	// lootRight is how much is left free at the right of it, for the bar of buttons.
+	lootRight = barW + 2*hudPadding
 	// lootInset is how far from the edges of the board it is in a battle.
 	lootInset = 20
 )
@@ -57,6 +57,8 @@ var (
 type lootNote struct {
 	img  *ebiten.Image // lootIcon pixels wide
 	text string
+	// parts, unless there are none, show in place of img and text, one after another.
+	parts []lootPart
 	// gold is for what does not happen often: the text is gold, in a gold frame.
 	gold bool
 	// card, unless it is nil, shows in place of img and text: all there is to know
@@ -69,6 +71,53 @@ type lootNote struct {
 	// line is which line it shows on, from the bottom, or which place among the
 	// cards, from the left: it stays there as those before it go.
 	line int
+}
+
+// lootPart is a picture, lootIcon pixels tall, or else words in a color of their own.
+type lootPart struct {
+	img  *ebiten.Image
+	text string
+	clr  color.Color
+}
+
+// shown returns the parts of the note, and how wide it is with them.
+func (n *lootNote) shown() (parts []lootPart, width float64) {
+	parts = n.parts
+	if len(parts) == 0 {
+		clr := textColor
+		if n.gold {
+			clr = coinsColor
+		}
+		parts = []lootPart{{img: n.img}, {text: n.text, clr: clr}}
+	}
+	width = lootPad
+	for i, p := range parts {
+		width += p.width() + p.gap(parts[i+1:])
+	}
+	if parts[len(parts)-1].img == nil {
+		width += lootPad // words need more room by the edge than a picture
+	}
+
+	return parts, width + lootPad
+}
+
+// width is how wide the part is.
+func (p lootPart) width() float64 {
+	if p.img != nil {
+		return float64(p.img.Bounds().Dx())
+	}
+	w, _ := text.Measure(p.text, ui.TextFace(lootText), 0)
+
+	return w
+}
+
+// gap is how far the part is from the first of those after it: words follow words at once.
+func (p lootPart) gap(after []lootPart) float64 {
+	if len(after) == 0 || p.img == nil && after[0].img == nil {
+		return 0
+	}
+
+	return lootPad
 }
 
 // time returns how many seconds the note shows.
@@ -149,14 +198,8 @@ func (s *Screen) updateLoot(dt float64) {
 func cardImage(it *dungeon.Item, where string) *ebiten.Image {
 	inner := itemCard(it)
 	inner.AddChild(tipLine(), label(where, 14, tipTitleColor)) //nolint:mnd
-	card := shadowed(inner)
-	card.Validate()
-	w, h := card.PreferredSize()
-	card.SetLocation(image.Rect(0, 0, w, h))
-	img := ebiten.NewImage(w, h)
-	card.Render(img)
 
-	return img
+	return drawnCard(ui.Shadowed(inner))
 }
 
 // lootArea returns the part of a screen w by h that what the player is told keeps to,
@@ -186,7 +229,7 @@ func (s *Screen) cardPlaces(area image.Rectangle) (at func(n lootNote) (x, y flo
 
 	return func(n lootNote) (x, y float64) {
 		// The shadow round a card is not to push it off the edge the notes keep to.
-		return max(0, float64(area.Min.X-tipShadow)) + float64(n.line%inRow)*w,
+		return max(0, float64(area.Min.X-ui.TipShadow)) + float64(n.line%inRow)*w,
 			math.Round(bottom - float64(n.line/inRow)*h - float64(n.card.Bounds().Dy()))
 	}, bottom - float64(rows)*h
 }
@@ -195,7 +238,7 @@ func (s *Screen) cardPlaces(area image.Rectangle) (at func(n lootNote) (x, y flo
 // notes one over another, and the cards under them.
 func (s *Screen) drawLoot(screen *ebiten.Image, area image.Rectangle) {
 	const rowH = lootIcon + 2*lootPad
-	face := ui.TextFaceBold(lootText)
+	face := ui.TextFace(lootText)
 	place, top := s.cardPlaces(area)
 	for _, n := range s.loot {
 		alpha := n.alpha()
@@ -211,27 +254,30 @@ func (s *Screen) drawLoot(screen *ebiten.Image, area image.Rectangle) {
 			continue
 		}
 		y := top - float64(n.line+1)*rowH - float64(n.line)*lootGap
-		tw, _ := text.Measure(n.text, face, 0)
-		w := lootPad + lootIcon + lootPad + tw + 2*lootPad //nolint:mnd
+		parts, w := n.shown()
 		x := float64(area.Min.X)
 
 		bg := lootBg
 		bg.A = uint8(float64(bg.A) * alpha)
 		vector.FillRect(screen, float32(x), float32(y), float32(w), rowH, bg, false)
-		clr := textColor
 		if n.gold {
-			clr = coinsColor
-			edge, _ := color.NRGBAModel.Convert(clr).(color.NRGBA)
+			edge, _ := color.NRGBAModel.Convert(coinsColor).(color.NRGBA)
 			edge.A = uint8(float64(edge.A) * alpha)
 			vector.StrokeRect(screen, float32(x), float32(y), float32(w), rowH, 2, edge, false) //nolint:mnd
 		}
 
-		op := &ebiten.DrawImageOptions{}
-		op.GeoM.Translate(x+lootPad, y+lootPad)
-		op.ColorScale.ScaleAlpha(float32(alpha))
-		screen.DrawImage(n.img, op)
-		drawText(screen, n.text, face, x+lootIcon+2*lootPad, y+rowH/2-lootText*0.7, //nolint:mnd
-			clr, alpha, text.AlignStart)
+		x += lootPad
+		for i, p := range parts {
+			if p.img != nil {
+				op := &ebiten.DrawImageOptions{}
+				op.GeoM.Translate(math.Round(x), y+lootPad)
+				op.ColorScale.ScaleAlpha(float32(alpha))
+				screen.DrawImage(p.img, op)
+			} else {
+				drawText(screen, p.text, face, x, y+rowH/2-lootText*0.7, p.clr, alpha, text.AlignStart) //nolint:mnd
+			}
+			x += p.width() + p.gap(parts[i+1:])
+		}
 	}
 }
 

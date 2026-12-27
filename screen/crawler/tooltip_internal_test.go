@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	dungeon "github.com/goplease-game/client/crawler"
+	"github.com/goplease-game/client/ui"
 	"github.com/hajimehoshi/ebiten/v2"
 )
 
@@ -28,15 +29,15 @@ func TestItemNameIsClearOfItsStats(t *testing.T) {
 // to it as the edge of the screen lets both be seen.
 func TestWornCardIsToTheLeft(t *testing.T) {
 	gladius, axe := dungeon.ItemByID(dungeon.ItemGladius), dungeon.ItemByID(dungeon.ItemBattleAxe)
-	alone, _ := shadowed(itemCard(axe)).PreferredSize()
+	alone, _ := ui.Shadowed(itemCard(axe)).PreferredSize()
 	tip, place := compareToolTip(axe, []*dungeon.Item{gladius}, "A hero with a name far too long to be on a card")
-	worn, _ := shadowed(wornCard(gladius)).PreferredSize()
-	width := worn + alone - tipShadow
+	worn, _ := ui.Shadowed(wornCard(gladius)).PreferredSize()
+	width := worn + alone + tipBeside
 
 	for _, middle := range []int{800, 512, 100} {
 		place(image.Rect(middle-gearCell/2, 0, middle+gearCell/2, gearCell))
 		left := middle + tip.Offset.X - width/2
-		want := max(0, middle-alone/2-worn+tipShadow)
+		want := max(0, middle-alone/2-worn-tipBeside)
 		if left < 0 || left < want-1 || left > want+1 {
 			t.Errorf("over a cell at %d the cards begin at %d, want %d", middle, left, want)
 		}

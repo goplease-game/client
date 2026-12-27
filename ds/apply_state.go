@@ -47,9 +47,13 @@ type ApplyState struct {
 	// Statuses and effects
 	IsDead        bool           `json:"is_dead,omitempty"`
 	RemoveCorpse  bool           `json:"remove_corpse,omitempty"` // corpse is gone from the board
-	AddStatus    *status.Type   `json:"add_status,omitempty"`
+	AddStatus     *status.Type   `json:"add_status,omitempty"`
 	AddStatusMeta map[string]any `json:"add_status_meta,omitempty"`
 	RemoveStatus  *status.Type   `json:"remove_status,omitempty"`
+
+	// Raised is set when a corpse is a living unit again, last in the queue, with nothing
+	// left of what it had on.
+	Raised bool `json:"raised,omitempty"`
 
 	SetStatusDuration map[status.Type]int `json:"set_status_duration,omitempty"`
 	// SetStatusValue is sent for a status stronger than it usually is.

@@ -152,6 +152,35 @@ func (p *Panel) Title(t string) {
 	}
 }
 
+// TitlePicture puts picture, a white one of the game's own, before the panel's title, size
+// pixels large and in the color of the title. Panels without a title ignore it.
+func (p *Panel) TitlePicture(picture string, size int) {
+	if p.titleInner == nil {
+		return
+	}
+
+	img := ebiten.NewImage(size, size)
+	op := &ebiten.DrawImageOptions{}
+	op.ColorScale.ScaleWithColor(RGBFromHex(panelTitleTextColor))
+	img.DrawImage(asset.Image(picture, size), op)
+
+	line := widget.NewContainer(
+		widget.ContainerOpts.Layout(widget.NewRowLayout(widget.RowLayoutOpts.Spacing(8))), //nolint:mnd
+		widget.ContainerOpts.WidgetOpts(widget.WidgetOpts.LayoutData(widget.AnchorLayoutData{
+			HorizontalPosition: widget.AnchorLayoutPositionStart,
+			VerticalPosition:   widget.AnchorLayoutPositionCenter,
+		})),
+	)
+	p.titleInner.RemoveChild(p.titleText)
+	p.titleText.GetWidget().LayoutData = widget.RowLayoutData{Position: widget.RowLayoutPositionCenter}
+	line.AddChild(widget.NewGraphic(
+		widget.GraphicOpts.Image(img),
+		widget.GraphicOpts.WidgetOpts(widget.WidgetOpts.LayoutData(
+			widget.RowLayoutData{Position: widget.RowLayoutPositionCenter})),
+	), p.titleText)
+	p.titleInner.AddChild(line)
+}
+
 // TitleAside puts w at the right end of the title bar. Panels without a
 // title ignore it.
 func (p *Panel) TitleAside(w widget.PreferredSizeLocateableWidget) {

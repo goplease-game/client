@@ -452,6 +452,9 @@ func (s *Screen) applyStateImmediate(target *ds.Unit, st ds.ApplyState) {
 	if st.RemoveCorpse {
 		s.removeCorpse(target)
 	}
+	if st.Raised {
+		s.raiseUnit(target)
+	}
 }
 
 // applyStateVisuals shows floating text and refreshes board card.

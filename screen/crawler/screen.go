@@ -4,7 +4,6 @@
 package crawler
 
 import (
-	"fmt"
 	"image"
 	"image/color"
 	"slices"
@@ -13,6 +12,7 @@ import (
 	"github.com/ebitenui/ebitenui/input"
 	"github.com/ebitenui/ebitenui/widget"
 	game "github.com/goplease-game/client"
+	"github.com/goplease-game/client/asset"
 	"github.com/goplease-game/client/backdrop"
 	"github.com/goplease-game/client/config"
 	dungeon "github.com/goplease-game/client/crawler"
@@ -101,8 +101,9 @@ type Screen struct {
 	camX, camY float64 // the world point at the middle of the screen
 	w, h       int
 
-	hover     ds.HexCoord   // the cell under the cursor
-	hoverOK   bool          // the cursor is over the level, not the HUD
+	hover     ds.HexCoord // the cell under the cursor
+	hoverOK   bool        // the cursor is over the level, not the HUD
+	foeTip    foeTip
 	hoverPath []ds.HexCoord // the walk to hover, while the hero can go there
 	pathFrom  []ds.HexCoord // the heroes' cells hoverPath was planned from
 	// target is the cell last clicked: holding the button down sends the
@@ -121,9 +122,8 @@ type Screen struct {
 
 	loot []lootNote // the things found a moment ago
 
-	hud     *ebitenui.UI
-	menuBtn *widget.Button
-	gearBtn *widget.Button
+	hud *ebitenui.UI
+	bar bar
 	// cardsBox holds the heroes' cards and the row of tools under them;
 	// cardsShown and toolsShown are what they show.
 	cardsBox    *widget.Container
@@ -140,6 +140,7 @@ type Screen struct {
 	menu      *ebitenui.UI      // the pause, gear or victory window, while open
 	gear      *gearView         // the gear window, while open
 	paused    bool
+	feedback  feedback
 	// pending is the battle about to begin, while the camera moves to its
 	// board; field is the board of the battle on, which DrawBattle draws
 	// the level round, without the fighters while underArena; fought says who
@@ -148,6 +149,7 @@ type Screen struct {
 	field      dungeon.Battlefield
 	fought     []bool // by hero, whether they stood in the battle
 	underArena bool
+	before     []byte // the adventure as that battle began, see BeforeBattle
 	// theft is the chalk being stolen; it is on for a moment.
 	theft theft
 	// hunted is whether the player has been told that the avenger is there.
@@ -164,10 +166,20 @@ type Screen struct {
 	// middle of a battle, until that begins.
 	over         bool
 	rejoinBattle bool
+	// heardBoss is set once the boss of the level has said what they had to say.
+	// afterTalk runs once the talk open is over, if set.
+	heardBoss bool
+	afterTalk func()
+
+	// begun is set for an adventure begun a moment ago, until its preamble is shown.
+	begun bool
 
 	next game.Screen
 	// OnExit returns the screen leaving the adventure goes to.
 	OnExit func() game.Screen
+	// OnFeedback opens the feedback window in gameUI over a screen of the given size, and
+	// returns what closes it; onClose runs once it is gone. Without it none is asked for.
+	OnFeedback func(gameUI *ebitenui.UI, screenW, screenH int, onClose func()) (closeWindow func())
 	// OnSave keeps the adventure so far, written out for LoadScreen, in place of what it
 	// was given before; OnForget removes that, once the adventure is over.
 	OnSave   func(data []byte) error
@@ -215,6 +227,10 @@ func (s *Screen) Update(_ *game.Game) (game.Screen, error) {
 	s.bg.Update()
 	s.motes.Update()
 
+	if s.begun {
+		s.begun = false
+		s.showPreamble()
+	}
 	if s.menu != nil {
 		s.menu.Update()
 		if s.gear != nil {
@@ -228,6 +244,13 @@ func (s *Screen) Update(_ *game.Game) (game.Screen, error) {
 		s.updateStairsBtn()
 		if s.gear != nil && inpututil.IsKeyJustPressed(ebiten.KeyTab) {
 			s.gear.next()
+		}
+		if s.feedback.close != nil {
+			if inpututil.IsKeyJustPressed(ebiten.KeyEscape) {
+				s.feedback.close()
+			}
+
+			return s.nextOr(), nil
 		}
 		if s.paused && (inpututil.IsKeyJustPressed(ebiten.KeyEscape) ||
 			s.gear != nil && inpututil.IsKeyJustPressed(ebiten.KeyI)) {
@@ -251,6 +274,9 @@ func (s *Screen) Update(_ *game.Game) (game.Screen, error) {
 	}
 	if game.KeyJustPressed(config.Get().Keybindings.ToggleMinimap) {
 		s.toggleMap()
+	}
+	if game.KeyJustPressed(config.Get().Keybindings.AutoBattle) {
+		s.toggleAutoBattle()
 	}
 
 	dt := 1 / float64(ebiten.TPS())
@@ -294,7 +320,7 @@ func (s *Screen) Update(_ *game.Game) (game.Screen, error) {
 	case dungeon.EventEncounter:
 		s.hoverPath = nil
 		// The arena rings its bell and shows ROUND 1 once the camera is there.
-		s.fight()
+		s.meetPack()
 	case dungeon.EventMet:
 		s.meet()
 	case dungeon.EventWhisper:
@@ -320,9 +346,7 @@ func (s *Screen) Update(_ *game.Game) (game.Screen, error) {
 	case dungeon.EventGambler:
 		s.gamble()
 	case dungeon.EventDescended:
-		sfx.Play("walk_step.ogg")
-		s.stepAgain, s.stepsLeft = stepGap, stairSteps-1
-		s.enterLevel()
+		s.descended()
 	case dungeon.EventWon:
 		sfx.Play("new_round.ogg")
 		s.finish()
@@ -350,12 +374,16 @@ func (s *Screen) Draw(screen *ebiten.Image) {
 		s.mini.draw(screen, s.heroesWorld(), s.camX, s.camY)
 	}
 	s.drawSecrets(screen)
+	s.drawBarShadow(screen)
 	s.hud.Draw(screen)
 	s.drawDrag(screen)
 
+	s.takeFeedbackShot(screen)
 	if s.menu != nil {
-		w, h := screen.Bounds().Dx(), screen.Bounds().Dy()
-		dimRect(screen, w, h, color.NRGBA{A: 150}) //nolint:mnd
+		if s.feedback.close == nil { // the feedback window dims all by itself
+			w, h := screen.Bounds().Dx(), screen.Bounds().Dy()
+			dimRect(screen, w, h, color.NRGBA{A: 150}) //nolint:mnd
+		}
 		s.menu.Draw(screen)
 		if s.gear != nil {
 			s.gear.drawDrag(screen)
@@ -385,6 +413,7 @@ func (s *Screen) follow(dt float64) {
 	s.wind.update(s.run, s.partyCells(), s.mini.idle, dt)
 	s.updateCards()
 	s.updateStairsBtn()
+	s.updateBar()
 }
 
 // start begins a new adventure on the first level.
@@ -407,6 +436,7 @@ func (s *Screen) start() {
 	s.loot = nil
 	s.paused = false
 	s.over, s.unsaved, s.rejoinBattle = false, true, false
+	s.afterTalk, s.begun = nil, true
 	s.enterLevel()
 }
 
@@ -419,10 +449,18 @@ func (s *Screen) listCells() {
 	}
 }
 
+// descended shows the level the party has just taken the stairs to, their steps sounding.
+func (s *Screen) descended() {
+	sfx.Play("walk_step.ogg")
+	s.stepAgain, s.stepsLeft = stepGap, stairSteps-1
+	s.enterLevel()
+}
+
 // enterLevel shows the level the hero has just come down to.
 func (s *Screen) enterLevel() {
 	s.reasons = make(map[string]string)
 	s.leaving = nil
+	s.heardBoss = false
 	s.theft = theft{}
 	s.hunted = false
 	s.listCells()
@@ -432,7 +470,9 @@ func (s *Screen) enterLevel() {
 	s.banner = s.run.Level.Name()
 	s.bannerT = bannerTime
 	s.updateCards()
+	s.stairsBtn.SetText(stairsLabel(s.run.Level))
 	s.updateStairsBtn()
+	s.updateBar()
 }
 
 // nextOr returns the screen a button asked for, or this one.
@@ -537,7 +577,7 @@ func (s *Screen) updateStairsBtn() {
 // or the mini-map, where a click is not for the level under it.
 func (s *Screen) overHUD(mx, my int) bool {
 	p := image.Pt(mx, my)
-	return p.In(s.menuBtn.GetWidget().Rect) || p.In(s.gearBtn.GetWidget().Rect) ||
+	return p.In(s.bar.box.GetWidget().Rect) ||
 		s.overCards(p) ||
 		s.mapShown() && s.mini.contains(mx, my, s.w, s.h) ||
 		s.stairsOffScreen() && p.In(s.stairsBtn.GetWidget().Rect)
@@ -560,29 +600,13 @@ func (s *Screen) overCards(p image.Point) bool {
 	})
 }
 
-// buildHUD makes what is over the level: the buttons, Menu at the top right and Gear
-// at the bottom right, and the heroes' cards at the left.
+// buildHUD makes what is over the level: the bar of buttons at the bottom right and the
+// heroes' cards at the left.
 func (s *Screen) buildHUD() *ebitenui.UI {
 	root := widget.NewContainer(widget.ContainerOpts.Layout(widget.NewAnchorLayout(
 		widget.AnchorLayoutOpts.Padding(widget.NewInsetsSimple(hudPadding)),
 	)))
-	s.menuBtn = ui.SecondaryButton("Menu", 14, func(_ *widget.ButtonClickedEventArgs) { //nolint:mnd
-		s.pause()
-	})
-	s.menuBtn.GetWidget().LayoutData = widget.AnchorLayoutData{
-		HorizontalPosition: widget.AnchorLayoutPositionEnd,
-		VerticalPosition:   widget.AnchorLayoutPositionStart,
-	}
-	root.AddChild(s.menuBtn)
-
-	s.gearBtn = ui.SecondaryButton("Gear", 14, func(_ *widget.ButtonClickedEventArgs) { //nolint:mnd
-		s.openGear(0)
-	})
-	s.gearBtn.GetWidget().LayoutData = widget.AnchorLayoutData{
-		HorizontalPosition: widget.AnchorLayoutPositionEnd,
-		VerticalPosition:   widget.AnchorLayoutPositionEnd,
-	}
-	root.AddChild(s.gearBtn)
+	root.AddChild(s.buildBar())
 	s.cardsBox = cardsColumn(0, cardsTop-hudPadding)
 	root.AddChild(s.cardsBox)
 	root.AddChild(s.buildStairsBtn())
@@ -590,11 +614,20 @@ func (s *Screen) buildHUD() *ebitenui.UI {
 	return &ebitenui.UI{Container: root, DisableDefaultFocus: true} // Tab opens the gear
 }
 
+// stairsLabel is what the button back to the exit of level l says; l is nil before there is one.
+func stairsLabel(l *dungeon.Level) string {
+	if l != nil && l.IsLast() {
+		return "Back to the way out"
+	}
+
+	return "Back to the stairs"
+}
+
 // buildStairsBtn makes the button back to the stairs, as wide as the mini-map
 // and right under it, or under the secrets the party knows. It returns the box that keeps it there: as the mini-map
 // is, in the middle of the screen's right edge.
 func (s *Screen) buildStairsBtn() *widget.Container {
-	s.stairsBtn = ui.FlatButton("Back to the stairs", 12, func(_ *widget.ButtonClickedEventArgs) { //nolint:mnd
+	s.stairsBtn = ui.FlatButton(stairsLabel(nil), 12, func(_ *widget.ButtonClickedEventArgs) { //nolint:mnd
 		s.backToStairs()
 	})
 	s.stairsBtn.GetWidget().LayoutData = widget.AnchorLayoutData{
@@ -618,30 +651,29 @@ func (s *Screen) buildStairsBtn() *widget.Container {
 	return s.stairsBox
 }
 
-// pause stops the adventure and opens its menu.
+// pause stops the adventure and opens its menu, which looks as the arena's.
 func (s *Screen) pause() {
+	const size = 16
 	s.paused = true
 	s.run.Stop()
 
-	at := fmt.Sprintf("Level %d of %d", s.run.Depth(), dungeon.MaxDepth)
-	if s.run.Level.Rest {
-		at = placeName(s.run.Level)
+	dialog := ui.NewDialog("go, please", s.resume)
+	add := func(label string, onClick func()) {
+		dialog.AddContent(ui.MenuButton(label, size, nil, nil, func(_ *widget.ButtonClickedEventArgs) { onClick() }))
 	}
-	panel := ui.NewPanel("Paused")
-	panel.AddContent(panelText(at + ". You can leave and continue later, or end the adventure for good."))
-	panel.AddControl(
-		ui.SecondaryButton("End adventure", 16, func(_ *widget.ButtonClickedEventArgs) { //nolint:mnd
-			s.finish()
-			s.showReport("The adventure is over")
-		}),
-		ui.SecondaryButton("Save & exit", 16, func(_ *widget.ButtonClickedEventArgs) { //nolint:mnd
-			s.saveAndLeave()
-		}),
-		ui.PrimaryButton("Resume", 16, func(_ *widget.ButtonClickedEventArgs) { //nolint:mnd
-			s.resume()
-		}),
-	)
-	s.menu = &ebitenui.UI{Container: panel.Build()}
+	add("Return to game", s.resume)
+	add("Statistics", s.showStats)
+	add("End adventure", func() {
+		s.finish()
+		s.showReport("The adventure is over")
+	})
+	// It stands out, as in the arena's menu.
+	if s.OnFeedback != nil {
+		label := ui.InlineIcon(asset.IconMessage) + " Feedback"
+		dialog.AddContent(ui.AccentMenuButton(label, size, func(_ *widget.ButtonClickedEventArgs) { s.openFeedback() }))
+	}
+	add("Save & exit to main screen", s.saveAndLeave)
+	s.menu = &ebitenui.UI{Container: dialog.Build()}
 }
 
 // resume closes the pause menu, or a talk: whoever has nothing more to offer
@@ -653,6 +685,10 @@ func (s *Screen) resume() {
 	s.dice = nil
 	s.letGo()
 	s.unsaved = true
+	if after := s.afterTalk; after != nil {
+		s.afterTalk = nil
+		after()
+	}
 }
 
 // portrait returns hero i's portrait.

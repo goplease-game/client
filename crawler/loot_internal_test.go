@@ -54,7 +54,12 @@ func TestFoundThingsAreWhole(t *testing.T) {
 		checkStats(t, it)
 		for _, sk := range it.Skills {
 			s := SkillByID(sk)
-			if it.Kind != KindWeapon && !slices.Contains(s.Items, it.Kind) {
+			if it.Kind == KindWeapon {
+				base := slices.IndexFunc(BaseWeapons, func(id ItemID) bool { return ItemByID(id).Icon == it.Icon })
+				if sk != it.Skills[0] && !slices.Contains(weaponSkills[BaseWeapons[base]], sk) {
+					t.Fatalf("%s gives %s", it.Name, sk)
+				}
+			} else if !slices.Contains(s.Items, it.Kind) {
 				t.Fatalf("%s gives %s", it.Name, sk)
 			}
 			given[sk] = true
@@ -66,7 +71,11 @@ func TestFoundThingsAreWhole(t *testing.T) {
 		}
 	}
 	for _, sk := range allSkills {
-		if len(sk.Items) > 0 && !given[sk.ID] {
+		onWeapon := false
+		for _, sks := range weaponSkills {
+			onWeapon = onWeapon || slices.Contains(sks, sk.ID)
+		}
+		if (onWeapon || len(sk.Items) > 0) && !given[sk.ID] {
 			t.Errorf("no thing gives %s", sk.ID)
 		}
 		_, err := fs.Stat(data, sk.Icon)
@@ -84,7 +93,7 @@ func checkStats(t *testing.T, it *Item) {
 	t.Helper()
 	switch it.Kind {
 	case KindWeapon:
-		if it.HP != 0 || it.ATK < 1 || len(it.Skills) != 1 {
+		if it.HP != 0 || it.ATK < 1 || len(it.Skills) < 1 || len(it.Skills) > 2 {
 			t.Fatalf("%s adds %d HP, %d ATK and gives %v", it.Name, it.HP, it.ATK, it.Skills)
 		}
 	case KindHelmet, KindArmor, KindPants, KindBoots:
@@ -174,12 +183,22 @@ func TestGearAbilitiesReachTheArena(t *testing.T) {
 func TestChestsStandWhereTheyCanBeOpened(t *testing.T) {
 	t.Parallel()
 
-	for seed := range int64(30) {
-		for _, depth := range []int{1, 5, MaxDepth} {
+	for seed := range int64(60) {
+		for _, depth := range []int{1, 5, MaxDepth, MaxDepth + 5} {
 			l := Generate(seed, depth)
 			packs := Packs(l)
 			chests := chestsOf(l, packs)
-			if want := baseChests + (depth-1)/chestStep; len(chests) != want {
+			ends := 0
+			for i, room := range l.Rooms {
+				if room.Center == l.Start || room.Center == l.Exit || !l.deadEnd(i) {
+					continue
+				}
+				ends++
+				if !slices.ContainsFunc(chests, func(c Chest) bool { return l.RoomAt(c.Cell) == i }) {
+					t.Errorf("seed %d depth %d: there is nothing in the dead end at %v", seed, depth, room.Center)
+				}
+			}
+			if want := max(baseChests+(depth-1)/chestStep, ends); len(chests) != want {
 				t.Fatalf("seed %d depth %d: %d chests, want %d", seed, depth, len(chests), want)
 			}
 			foe := map[ds.HexCoord]bool{}
@@ -194,6 +213,35 @@ func TestChestsStandWhereTheyCanBeOpened(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+// A room with one way in is a dead end, and stays one with a locked door in it.
+func TestDeadEnds(t *testing.T) {
+	disk := func(center ds.HexCoord) Room { return Room{Cells: disc(center, 2), Center: center} }
+	l := &Level{Floor: map[ds.HexCoord]bool{}, Rooms: []Room{disk(ds.HexCoord{}), disk(ds.HexCoord{Q: 8}), disk(ds.HexCoord{Q: 16})}}
+	dig := func(cells ...ds.HexCoord) {
+		for _, c := range cells {
+			l.Floor[c] = true
+		}
+	}
+	for _, r := range l.Rooms {
+		dig(r.Cells...)
+	}
+	for q := range 16 { // a corridor through all three, two cells wide
+		dig(ds.HexCoord{Q: q}, ds.HexCoord{Q: q, R: 1})
+	}
+	door := []ds.HexCoord{{Q: -3}, {Q: -4}}
+	dig(door...)
+	l.Vaults = []Vault{{Passage: door}}
+	for i, want := range []bool{true, false, true} {
+		if l.deadEnd(i) != want {
+			t.Errorf("room %d is a dead end: %t", i, !want)
+		}
+	}
+	l.Vaults = nil // now it leads on
+	if l.deadEnd(0) {
+		t.Error("a room with two ways out is a dead end")
 	}
 }
 
@@ -242,7 +290,7 @@ func TestFoundWeaponsGrow(t *testing.T) {
 			t.Errorf("%s adds %d ATK, found on the first level %d, on the last %d", base.Name, base.ATK, first.ATK, last.ATK)
 		}
 		if last.TwoHanded != base.TwoHanded || last.Ranged != base.Ranged || last.Magic != base.Magic ||
-			!slices.Equal(last.Skills, base.Skills) {
+			last.Skills[0] != base.Skills[0] || len(base.Skills) != 1 {
 			t.Errorf("%s is not used as a %s", last.Name, base.Name)
 		}
 		if !reflect.DeepEqual(*ItemByID(id), base) {

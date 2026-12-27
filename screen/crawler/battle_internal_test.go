@@ -80,7 +80,7 @@ func TestFallenHeroIsLost(t *testing.T) {
 		t.Fatalf("the second card is %+v", cards[1])
 	}
 	// What the fallen had learnt is of no interest any more.
-	if len(s.loot) != 2 || s.loot[0].text != "Bas has mastered Stab" || !s.loot[0].gold || s.loot[1].gold || s.loot[1].text != "Grit is lost forever" {
+	if len(s.loot) != 2 || said(s.loot[0]) != "Bas has mastered Stab" || !s.loot[0].gold || s.loot[1].gold || s.loot[1].text != "Grit is lost forever" {
 		t.Fatalf("the player is told %v", s.loot)
 	}
 	if len(s.party) != 3 {

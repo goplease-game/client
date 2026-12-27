@@ -21,6 +21,7 @@ import (
 	contentclient "github.com/goplease-game/client/content-client"
 	"github.com/goplease-game/client/ds"
 	"github.com/goplease-game/client/scenario"
+	"github.com/goplease-game/client/screen/crawler"
 	"github.com/goplease-game/client/sfx"
 	"github.com/goplease-game/client/ui"
 	"github.com/goplease-game/client/user"
@@ -598,6 +599,10 @@ func (s *MainScreen) showDesc(btn *widget.Button, desc string) {
 	h = max(h, b.Dy())
 	x := b.Max.X + descGap
 	s.descRect = stdImage.Rect(x, b.Min.Y, x+w, b.Min.Y+h)
+	if s.descShown == s.descPic {
+		// Its card lines up with the button, not the shadow round that.
+		s.descRect = s.descRect.Sub(crawler.SavePictureShadow)
+	}
 
 	// Each description comes in afresh: from clear, sliding in from the
 	// right, as the button's text slides over to meet it.

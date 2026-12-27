@@ -190,14 +190,15 @@ func (r *Run) digSecret(rng *rand.Rand) {
 }
 
 // contentsOf picks what is in a secret room of the level. There are no stairs
-// where they would lead past the last level. At a place to rest there are no foes
+// where they would lead past a boss. At a place to rest there are no foes
 // and no other stairs, and nobody if all who may be there are.
 func (r *Run) contentsOf(rng *rand.Rand) contents {
 	l, someone := r.Level, len(r.absentKeepers()) > 0
 	var may []contents
 	all := 0
 	for _, c := range hideouts {
-		if c.stairs && l.Depth+deepStairs > MaxDepth || l.Rest && (c.foes || c.stairs) || c.keeper && !someone {
+		past := (l.Depth+deepStairs-1)/MaxDepth != (l.Depth-1)/MaxDepth
+		if c.stairs && past || l.Rest && (c.foes || c.stairs) || c.keeper && !someone {
 			continue
 		}
 		may = append(may, c)
@@ -337,6 +338,7 @@ func (r *Run) openHideout() {
 		if !h.has.chests {
 			p.prize = rollLoot(rng, l.Depth)
 		}
+		p.giveSkills(r.Seed, l)
 		r.packs = append(r.packs, p)
 	}
 	r.look()
@@ -368,9 +370,9 @@ func (h *Hideout) guards(rng *rand.Rand, depth int) []Enemy {
 	}
 
 	cells = cells[:max(minHideoutPack, packSize(rng, depth))]
-	foes := make([]Enemy, len(cells))
-	for i, c := range cells {
-		foes[i] = Enemy{Foe: foeFor(rng, depth), Cell: c, Aggro: aggroFor(rng, depth), Depth: depth}
+	foes := foesTogether(rng, depth, cells)
+	for i := range foes {
+		foes[i].Aggro, foes[i].Depth = aggroFor(rng, depth), depth
 	}
 
 	return foes

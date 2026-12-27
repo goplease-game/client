@@ -175,18 +175,29 @@ func (r *Run) SellThing(n int) bool {
 // coins: the deeper, the more, as the party gets richer on the way down;
 // ok is false for a thing that cannot be made better, or not any more.
 func (r *Run) Improved(id ItemID) (better ItemID, cost int, ok bool) {
+	better, ok = betterOf(id)
+	if !ok {
+		return "", 0, false
+	}
+	_, n := splitImproved(better)
+
+	return better, improveCost * n * r.Level.Depth, true
+}
+
+// betterOf returns thing id improved once more; ok is false if it cannot be.
+func betterOf(id ItemID) (better ItemID, ok bool) {
 	it := ItemByID(id)
 	if it == nil || it.Improved >= maxImproved {
-		return "", 0, false
+		return "", false
 	}
 	switch it.Kind {
 	case KindPoison, KindConsumable, KindTool, KindKey:
-		return "", 0, false
+		return "", false
 	default:
 	}
 	base, n := splitImproved(id)
 
-	return ItemID(fmt.Sprintf("%s+%d", base, n+1)), improveCost * (n + 1) * r.Level.Depth, true
+	return ItemID(fmt.Sprintf("%s+%d", base, n+1)), true
 }
 
 // splitImproved parts id into the thing it is and how many times that has

@@ -1,10 +1,11 @@
 package crawler
 
 import (
-	"fmt"
+	"image/color"
 
 	"github.com/goplease-game/client/asset"
 	dungeon "github.com/goplease-game/client/crawler"
+	"github.com/goplease-game/client/ui"
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/vector"
 )
@@ -15,45 +16,58 @@ type Better struct {
 	Level int
 }
 
-// betterLine returns what to tell of hero name, who has got better at skill and is at level
-// now: always in the same words, to be read at a glance.
-func betterLine(name, skill string, level int) string {
+// heroNameColor is the color of a hero told of, among other words.
+var heroNameColor = ui.RGBFromHex("7cc4ff")
+
+// betterParts returns what to tell of hero h, who has got better at sk and is at level now:
+// always in the same words, to be read at a glance. The hero is in blue and the skill in gold,
+// each by their picture.
+func betterParts(h *Hero, sk *dungeon.Skill, level int) []lootPart {
+	told, clr := " is now better at ", textColor
 	if level >= dungeon.MaxSkillLevel {
-		return fmt.Sprintf("%s has mastered %s", name, skill)
+		told, clr = " has mastered ", coinsColor
 	}
 
-	return fmt.Sprintf("%s is now better at %s", name, skill)
+	return []lootPart{
+		{img: inColor(ui.PortraitImage(h.Portrait, lootIcon), heroNameColor)},
+		{text: h.Name, clr: heroNameColor},
+		{text: told, clr: clr},
+		{text: sk.Name, clr: coinsColor},
+		{img: betterImage(asset.Image(sk.Icon, lootIcon))},
+	}
 }
 
 // TellBetter tells the player that a hero has got better at a skill; that they
-// have mastered it, in gold.
+// have mastered it, in a gold frame.
 func (s *Screen) TellBetter(hero int, b Better) {
 	sk := dungeon.SkillByID(b.Skill)
 	if sk == nil || hero < 0 || hero >= len(s.heroes) {
 		return
 	}
-	mastered := b.Level >= dungeon.MaxSkillLevel
-	s.addNote(lootNote{
-		img:  betterImage(asset.Image(sk.Icon, lootIcon), mastered),
-		text: betterLine(s.heroes[hero].Name, sk.Name, b.Level),
-		gold: mastered,
-	})
+	s.addNote(lootNote{parts: betterParts(&s.heroes[hero], sk, b.Level), gold: b.Level >= dungeon.MaxSkillLevel})
 }
 
-// betterImage is the picture of a skill, gold if it is mastered, with a green
-// arrow up at its corner.
-func betterImage(icon *ebiten.Image, mastered bool) *ebiten.Image {
+// inColor returns a white picture lootIcon pixels wide in color clr.
+func inColor(icon *ebiten.Image, clr color.Color) *ebiten.Image {
 	img := ebiten.NewImage(lootIcon, lootIcon)
 	op := &ebiten.DrawImageOptions{}
-	if mastered {
-		op.ColorScale.ScaleWithColor(coinsColor)
-	}
+	op.ColorScale.ScaleWithColor(clr)
 	img.DrawImage(icon, op)
+
+	return img
+}
+
+// betterImage is the picture of a skill, in gold, with a green arrow up at its top right corner:
+// half of the arrow is past the edge, to hide less of the picture.
+func betterImage(icon *ebiten.Image) *ebiten.Image {
+	const past = 8 // half of the arrow with its dark edge
+	img := ebiten.NewImage(lootIcon+past, lootIcon)
+	img.DrawImage(inColor(icon, coinsColor), nil)
 
 	// The arrow has a dark edge, to stand out from the picture.
 	arrow := func(grow float32) *vector.Path {
 		const (
-			mid, top, bottom = lootIcon - 8, lootIcon - 15, lootIcon - 2
+			mid, top, bottom = lootIcon, 2, 15
 			neck             = top + 7
 			head, shaft      = 6, 2
 		)

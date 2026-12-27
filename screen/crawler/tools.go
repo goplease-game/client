@@ -116,10 +116,13 @@ func (s *Screen) tellHunter() {
 // toggleMap puts the mini-map away with all that is under it: what the party knows of the
 // level and the button to the stairs. Or it shows them again, if there is any of it.
 func (s *Screen) toggleMap() {
-	if s.hasMap() || len(s.knownSecrets()) > 0 {
+	if s.canToggleMap() {
 		s.mapHidden = !s.mapHidden
 	}
 }
+
+// canToggleMap reports whether there is anything toggleMap puts away or shows.
+func (s *Screen) canToggleMap() bool { return s.hasMap() || len(s.knownSecrets()) > 0 }
 
 // hasMap reports whether there is a mini-map to show, be it an old one.
 func (s *Screen) hasMap() bool { return s.run.HasMap() || len(s.run.OldMap()) > 0 }

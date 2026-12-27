@@ -145,22 +145,23 @@ func heroCard(c heroCardState, open bool, onClick func()) *widget.Container {
 // heroLook is what a hero's card tells: their portrait, and their name over HP, ATK
 // and MP.
 func heroLook(c heroCardState) []widget.PreferredSizeLocateableWidget {
-	stat := func(icon, str string) widget.PreferredSizeLocateableWidget {
-		return center(row(3, //nolint:mnd
-			center(widget.NewGraphic(widget.GraphicOpts.Image(asset.Image(icon, cardStatIcon)))),
-			center(label(str, cardStat, gearLabelColor))))
-	}
-
 	return []widget.PreferredSizeLocateableWidget{
 		center(widget.NewGraphic(widget.GraphicOpts.Image(cardPicture(c)))),
 		center(column(4, //nolint:mnd
 			label(shortened(c.name, cardName, cardW-cardPortrait-3*cardPad), cardName, tipTitleColor), //nolint:mnd
 			row(cardPad,
-				stat("heart.png", fmt.Sprintf("%d/%d", c.hp, c.maxHP)),
-				stat("hit.png", strconv.Itoa(c.atk)),
-				stat("walk.png", strconv.Itoa(c.mp))),
+				cardStatLine("heart.png", fmt.Sprintf("%d/%d", c.hp, c.maxHP)),
+				cardStatLine("hit.png", strconv.Itoa(c.atk)),
+				cardStatLine("walk.png", strconv.Itoa(c.mp))),
 		)),
 	}
+}
+
+// cardStatLine is a stat on a card: its icon and how much it is.
+func cardStatLine(icon, str string) widget.PreferredSizeLocateableWidget {
+	return center(row(3, //nolint:mnd
+		center(widget.NewGraphic(widget.GraphicOpts.Image(asset.Image(icon, cardStatIcon)))),
+		center(label(str, cardStat, gearLabelColor))))
 }
 
 // cardPicture is a hero's portrait on a disc, as they are on the level.

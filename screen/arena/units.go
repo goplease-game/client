@@ -94,15 +94,7 @@ func (s *Screen) buildUnitCard(u *ds.Unit) *widget.Container {
 				widget.DragAndDropOpts.Offset(stdImg.Point{-5, -5}),
 			)),
 			widget.WidgetOpts.ToolTip(
-				widget.NewToolTip(
-					widget.ToolTipOpts.Content(s.buildUnitToolTip(u)),
-					widget.ToolTipOpts.Position(widget.TOOLTIP_POS_WIDGET),
-					widget.ToolTipOpts.Offset(stdImg.Point{X: 0, Y: -8}),
-					widget.ToolTipOpts.AnchorOriginHorizontal(widget.TOOLTIP_ANCHOR_MIDDLE),
-					widget.ToolTipOpts.AnchorOriginVertical(widget.TOOLTIP_ANCHOR_START),
-					widget.ToolTipOpts.ContentOriginHorizontal(widget.TOOLTIP_ANCHOR_MIDDLE),
-					widget.ToolTipOpts.ContentOriginVertical(widget.TOOLTIP_ANCHOR_END),
-				),
+				aboveCard(s.buildUnitToolTip(u)),
 			),
 		),
 	)
@@ -316,7 +308,7 @@ func (s *Screen) buildQueueCard(u *ds.Unit, isActive bool) *widget.Container {
 			widget.NewToolTip(
 				widget.ToolTipOpts.Content(buildStatusTooltip(u)),
 				widget.ToolTipOpts.Position(widget.TOOLTIP_POS_WIDGET),
-				widget.ToolTipOpts.Offset(stdImg.Point{X: 0, Y: 8}),
+				widget.ToolTipOpts.Offset(stdImg.Point{X: 0, Y: 8 - ui.TipShadow + ui.TipShadowDrop}),
 				widget.ToolTipOpts.AnchorOriginHorizontal(widget.TOOLTIP_ANCHOR_MIDDLE),
 				widget.ToolTipOpts.AnchorOriginVertical(widget.TOOLTIP_ANCHOR_END),
 				widget.ToolTipOpts.ContentOriginHorizontal(widget.TOOLTIP_ANCHOR_MIDDLE),
@@ -609,6 +601,21 @@ func (s *Screen) killUnit(u *ds.Unit) {
 	}
 
 	s.rebuildQueuePanel()
+}
+
+// raiseUnit has a corpse live again where it lies, last in the queue.
+func (s *Screen) raiseUnit(u *ds.Unit) {
+	u.IsDead = false
+	u.CurrentShield, u.CurrentAP, u.CurrentMP = 0, u.BaseAP, u.BaseMP
+	u.Statuses, u.Cooldowns = nil, nil
+	delete(s.corpses, u.ID)
+	s.addUnitToQueue(u)
+
+	if w := s.boardCellWidgets[u.Pos]; w != nil && s.standsOnBoard(u) {
+		w.RemoveChildren()
+		w.SetColor(unitCellColor(u))
+		s.buildBoardCard(w, u)
+	}
 }
 
 // removeCorpse clears the corpse's board cell. The corpse stays in s.corpses

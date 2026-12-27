@@ -4,10 +4,12 @@ import (
 	"log"
 	"time"
 
+	"github.com/ebitenui/ebitenui"
 	"github.com/ebitenui/ebitenui/widget"
 	game "github.com/goplease-game/client"
 	"github.com/goplease-game/client/adventure"
 	"github.com/goplease-game/client/config"
+	contentclient "github.com/goplease-game/client/content-client"
 	dungeon "github.com/goplease-game/client/crawler"
 	"github.com/goplease-game/client/ds"
 	"github.com/goplease-game/client/savefile"
@@ -36,6 +38,11 @@ func playCrawler(ctx *game.Context, s *crawler.Screen) game.Screen {
 	s.OnSave, s.OnForget = savefile.Store, forgetAdventure
 	s.OnExit = func() game.Screen {
 		return NewMainScreen(ctx)
+	}
+	// Sent as from a match without an arena on the server, as a practice one is.
+	match := &feedbackMatch{screenshot: s.Screenshot}
+	s.OnFeedback = func(gameUI *ebitenui.UI, screenW, screenH int, onClose func()) func() {
+		return openFeedback(ctx, contentclient.FeedbackFromMatch, "", match, gameUI, screenW, screenH, onClose).close
 	}
 	s.OnBattle = func(b crawler.Battle) game.Screen {
 		return newCrawlerBattle(ctx, s, b)
@@ -73,6 +80,7 @@ func newCrawlerBattle(ctx *game.Context, crawl *crawler.Screen, b crawler.Battle
 	ar.RestartText = "New adventure"
 	ar.VictoryMusic = "fanfare-2-rpg.ogg"
 	ar.OnRestartScreen = crawl.NewAdventure
+	ar.OnRestartBattle = func() game.Screen { return restartBattle(ctx, crawl) }
 	ar.Backdrop = func(screen *ebiten.Image, x, y float64) {
 		joinPacks(crawl, ar.BoardUnits(), fight.PackOf)
 		crawl.MoveInBattle(heroesOnBoard(ar.BoardUnits(), len(b.Heroes), center))
@@ -100,6 +108,18 @@ func newCrawlerBattle(ctx *game.Context, crawl *crawler.Screen, b crawler.Battle
 	}
 
 	return as
+}
+
+// restartBattle returns the screen of the adventure on crawl as it was when the battle it is
+// in began, about to begin it anew.
+func restartBattle(ctx *game.Context, crawl *crawler.Screen) game.Screen {
+	s, err := crawl.BeforeBattle()
+	if err != nil {
+		log.Println("restart battle:", err)
+		return NewMainScreen(ctx)
+	}
+
+	return playCrawler(ctx, s)
 }
 
 // onArena returns cell c of the game server as the arena has it; nil for none.

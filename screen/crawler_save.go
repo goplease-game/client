@@ -99,7 +99,7 @@ func (s *MainScreen) newAdventure() {
 		return
 	}
 	s.askAdventure("Adventure in progress",
-		"You already have an adventure to continue: "+s.adventure.where()+". It will be lost once you start a new one.")
+		"You already have an adventure to continue. It will be lost once you start a new one.")
 }
 
 // askAdventure tells text, and goes to choose a hero if the player answers yes.

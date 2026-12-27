@@ -22,8 +22,13 @@ func (r *Run) Lookout() *Lookout {
 
 // Joins reports whether pack n of Battlefield.Packs, not in the battle yet,
 // joins it, the heroes still standing being on the cells heroes: one is
-// within the aggression radius of a foe, as out of battle.
+// within the aggression radius of a foe, as out of battle. The one at the end of the dungeon
+// joins nobody: they wait to be met.
 func (l *Lookout) Joins(n int, heroes []ds.HexCoord) bool {
+	if _, boss := l.packs[n].Boss(); boss {
+		return false
+	}
+
 	return slices.ContainsFunc(l.packs[n].Enemies, func(e Enemy) bool {
 		return slices.ContainsFunc(heroes, func(h ds.HexCoord) bool { return e.attacks(l.level, h) })
 	})

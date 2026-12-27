@@ -145,7 +145,7 @@ func TestWhereaboutsOfThingsFound(t *testing.T) {
 	}
 }
 
-// All the player is told is at the bottom left, clear of the Gear button.
+// All the player is told is at the bottom left, clear of the bar of buttons.
 func TestThingsFoundAreAtTheLeft(t *testing.T) {
 	s := NewScreen([]Hero{{Unit: party.Unit{Name: "Bas", HP: 20}, Weapon: dungeon.ItemGladius}}, nil, func() int64 { return 1 })
 	s.merchantThings(t, 5)

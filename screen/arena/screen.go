@@ -197,13 +197,16 @@ type Screen struct {
 	OnChallengesScreen func() game.Screen
 	// OnContinueScreen returns where a battle won goes on: a battle of an
 	// adventure, which goes back to it at once, with no results to show.
-	// nil in any other game. RestartText then names Play Again, for a
-	// battle lost.
+	// nil in any other game. RestartText then names what OnRestartScreen
+	// does, in the game menu and once the battle is lost.
 	OnContinueScreen func() game.Screen
+	// OnRestartBattle, if set, returns the screen a battle of an adventure
+	// begins anew on, as it began: the game menu offers it.
+	OnRestartBattle func() game.Screen
 	// Escaped is set once the party has got away from a battle of an
 	// adventure: it goes on with OnContinueScreen too, though nobody has won.
-	Escaped bool
-	RestartText      string
+	Escaped     bool
+	RestartText string
 	// DefeatResults, if set, returns what a battle lost shows in place of the
 	// scenario's results.
 	DefeatResults func() *widget.Container

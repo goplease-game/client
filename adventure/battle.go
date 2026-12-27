@@ -43,6 +43,8 @@ type Battle struct {
 	Allies []party.Unit
 	// Lookout tells who sees whom as the battle goes on.
 	Lookout *dungeon.Lookout
+	// Depth is the level it is on.
+	Depth int
 }
 
 // NewBattle returns the battle the party of run is in; ok is false while it is in
@@ -63,15 +65,15 @@ func NewBattle(run *dungeon.Run, heroes []party.Unit) (b Battle, ok bool) {
 	b.Packs = make([][]party.Unit, len(b.Field.Packs))
 	for n, p := range b.Field.Packs {
 		for _, e := range p.Enemies {
-			f, _ := dungeon.FoeByID(e.Foe)
 			slot++
-			b.Packs[n] = append(b.Packs[n], f.Unit(slot, cmp.Or(e.Depth, run.Depth())))
+			b.Packs[n] = append(b.Packs[n], e.Unit(slot, run.Depth()))
 		}
 	}
 	for i, a := range b.Field.Allies {
 		b.Allies = append(b.Allies, a.Unit(len(b.Heroes)+1+i, run.Depth()))
 	}
 	b.Lookout = run.Lookout()
+	b.Depth = run.Depth()
 	b.Supply = run.Supply()
 
 	return b, true
@@ -139,7 +141,8 @@ func NewFight(b Battle) *Fight {
 		},
 	}
 	for i, u := range b.Allies {
-		around.Pets = append(around.Pets, scenario.Fighter{Unit: u, HP: u.HP, At: f.onBoard(b.Field.Allies[i].Cell)})
+		a := &b.Field.Allies[i]
+		around.Pets = append(around.Pets, scenario.Fighter{Unit: u, HP: u.HP, At: f.onBoard(a.Cell), Abilities: a.Abilities()})
 	}
 	f.Scenario, f.units = scenario.Dungeon(f.cells(b.Field.Cells), f.cells(b.Field.Walls), heroes, foes, around)
 	f.Scenario.BotSeed = b.Field.Seed
@@ -188,7 +191,8 @@ func (f *Fight) packFighters() (foes []scenario.Fighter, others [][]scenario.Fig
 			if enemies[i].HP > 0 {
 				hp = enemies[i].HP // hurt in a battle the party got away from
 			}
-			fighters = append(fighters, scenario.Fighter{Unit: u, HP: hp, At: f.onBoard(enemies[i].Cell)})
+			fighters = append(fighters, scenario.Fighter{
+				Unit: u, HP: hp, At: f.onBoard(enemies[i].Cell), Abilities: enemies[i].Abilities(b.Depth)})
 			f.packOf = append(f.packOf, n)
 		}
 		if n == b.Field.Facing {

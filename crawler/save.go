@@ -394,7 +394,7 @@ func (c *Companion) UnmarshalJSON(data []byte) error {
 // things this version of the game does not know.
 func (sv *savedRun) check() error {
 	l := &sv.Level
-	if l.Depth < 1 || l.Depth > MaxDepth || !l.Floor[l.Start] || !l.Floor[l.Exit] {
+	if l.Depth < 1 || !l.Floor[l.Start] || !l.Floor[l.Exit] {
 		return fmt.Errorf("level %d: %w", l.Depth, errBadSave)
 	}
 	if len(sv.Heroes) < 1 || len(sv.Heroes) > PartySize || sv.Seen == nil {
@@ -448,6 +448,14 @@ func (sv *savedRun) checkFoes() error {
 	for _, e := range foes {
 		if _, ok := FoeByID(e.Foe); !ok {
 			return fmt.Errorf("foe %q: %w", e.Foe, errBadSave)
+		}
+		if _, ok := minibosses[e.Foe]; e.Boss && !ok {
+			return fmt.Errorf("miniboss %q: %w", e.Foe, errBadSave)
+		}
+		for _, id := range e.Skills {
+			if ability.ByID(id).ID == ability.Unknown {
+				return fmt.Errorf("skill %q of a foe: %w", id, errBadSave)
+			}
 		}
 	}
 

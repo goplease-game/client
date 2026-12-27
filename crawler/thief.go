@@ -228,10 +228,12 @@ func (r *Run) settleThief() {
 		at = free[0]
 	}
 	// The key of the level is not kept for him: he came for something else.
-	r.packs = append(r.packs, Pack{
+	p := Pack{
 		Room: thiefPack, hidden: true, prize: ItemChalk,
 		Enemies: []Enemy{{Foe: FoeChok, Cell: at, Aggro: minAggro}},
-	})
+	}
+	p.giveSkills(r.Seed, r.Level)
+	r.packs = append(r.packs, p)
 	r.foes++
 	if r.notice() {
 		r.Stop()

@@ -103,7 +103,8 @@ func (s *Screen) buildQueueUnitCard(c ChildAdder, u *ds.Unit) {
 			}),
 		),
 	)
-	c.AddToUnitLayer(icon)
+	// The first child sets the size of the card: not the icon, or a crown would stretch it.
+	c.AddToUnitLayer(widget.NewContainer(), icon)
 
 	hpTop := -6
 	shieldTop := -6
@@ -370,7 +371,7 @@ func buildStatusTooltip(u *ds.Unit) *widget.Container {
 		c.AddChild(row)
 	}
 
-	return c
+	return ui.Shadowed(c)
 }
 
 // statusDescription describes sv as strong as it is: what is written is for a

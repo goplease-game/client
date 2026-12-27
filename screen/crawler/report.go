@@ -9,6 +9,7 @@ import (
 	"github.com/ebitenui/ebitenui"
 	eimage "github.com/ebitenui/ebitenui/image"
 	"github.com/ebitenui/ebitenui/widget"
+	"github.com/goplease-game/client/asset"
 	dungeon "github.com/goplease-game/client/crawler"
 	"github.com/goplease-game/client/ui"
 )
@@ -49,19 +50,32 @@ type reportPart struct {
 	rows  []reportRow
 }
 
-// reportParts returns the numbers of the adventure, as they are shown.
-func reportParts(t dungeon.Tally) []reportPart {
+// reportParts returns the numbers of the adventure, as they are shown. Until it is over
+// they do not give away how much there is still to find. endless is whether the party has gone
+// on below the last level: there is no telling how many levels there are then.
+func reportParts(t dungeon.Tally, over, endless bool) []reportPart {
+	countFound := func(name string, n, all int) reportRow {
+		if !over {
+			return count(name, n)
+		}
+
+		return countOf(name, n, all)
+	}
+	passed := countOf("Levels passed", t.Passed, dungeon.MaxDepth)
+	if endless {
+		passed = count("Levels passed", t.Passed)
+	}
 	land := reportPart{"Dungeon", []reportRow{
-		countOf("Levels passed", t.Passed, dungeon.MaxDepth),
+		passed,
 		countOf("Levels cleared", t.Cleared, t.Visited),
-		countOf("Secret rooms found", t.HideoutsFound, t.Hideouts),
-		countOf("Chests opened", t.ChestsOpened, t.Chests),
+		countFound("Secret rooms found", t.HideoutsFound, t.Hideouts),
+		countFound("Chests opened", t.ChestsOpened, t.Chests),
 		count("Locked doors opened", t.DoorsOpened),
 	}}
 	fights := reportPart{"Battles", []reportRow{
 		count("Battles fought", t.Battles),
 		count("Got away from", t.Escapes),
-		countOf("Enemies slain", t.SlainAll(), t.Foes),
+		countFound("Enemies slain", t.SlainAll(), t.Foes),
 		count("Damage dealt", t.Dealt),
 		count("Damage taken", t.Taken),
 		count("Blocked by shields", t.Blocked),
@@ -86,12 +100,16 @@ func reportParts(t dungeon.Tally) []reportPart {
 	return []reportPart{land, fights, loot}
 }
 
-// Report is what the adventure came to: how the party went, and what it did.
+// Report is what the adventure came to, or has so far: how the party went, and what it did.
 func (s *Screen) Report() *widget.Container {
 	t := s.run.Tally()
+	score := "Final Score"
+	if !s.over {
+		score = "Score"
+	}
 
 	columns := row(reportGap)
-	for i, p := range reportParts(t) {
+	for i, p := range reportParts(t, s.over, s.run.Endless()) {
 		if i > 0 {
 			columns.AddChild(reportDivider())
 		}
@@ -110,7 +128,7 @@ func (s *Screen) Report() *widget.Container {
 		center(columns),
 		reportDivider(),
 		center(row(2*gearGap, //nolint:mnd
-			center(label("Final Score", reportTitle, gearLabelColor)),
+			center(label(score, reportTitle, gearLabelColor)),
 			center(label(thousands(t.Score()), reportScore, tipTitleColor)),
 		)),
 	)
@@ -137,7 +155,7 @@ func thousands(n int) string {
 	return str
 }
 
-// reportHeadline tells how the adventure ended, and how long it was.
+// reportHeadline tells how the adventure ended, or where it is now, and how long it was.
 func (s *Screen) reportHeadline(t dungeon.Tally) string {
 	at := fmt.Sprintf("level %d, %s", s.run.Depth(), s.run.Level.Name())
 	if s.run.Level.Rest {
@@ -146,9 +164,12 @@ func (s *Screen) reportHeadline(t dungeon.Tally) string {
 	var how string
 	switch {
 	case s.run.Won():
-		how = fmt.Sprintf("The way through all %d levels of the dungeon is found", dungeon.MaxDepth)
+		boss, _ := dungeon.FoeByID(dungeon.BossOf(s.run.Seed, dungeon.MaxDepth))
+		how = fmt.Sprintf("All %d levels are behind, %s is beaten", dungeon.MaxDepth, boss.Name)
 	case s.run.Lost():
 		how = "The adventure ended on " + at
+	case !s.over:
+		how = "You are on " + at
 	default:
 		how = "You turned back on " + at
 	}
@@ -201,15 +222,54 @@ func (s *Screen) showReport(title string) {
 	s.resume()
 	panel := ui.NewPanel(title)
 	panel.AddContent(s.Report())
+	panel.AddControl(ui.SecondaryButton("Main menu", 16, func(_ *widget.ButtonClickedEventArgs) { //nolint:mnd
+		s.leave()
+	}))
+	if s.run.Won() {
+		panel.AddControl(s.stayButton())
+	}
 	panel.AddControl(
-		ui.SecondaryButton("Main menu", 16, func(_ *widget.ButtonClickedEventArgs) { //nolint:mnd
-			s.leave()
-		}),
 		ui.PrimaryButton("New adventure", 16, func(_ *widget.ButtonClickedEventArgs) { //nolint:mnd
 			s.start()
 		}),
 	)
 	s.menu = &ebitenui.UI{Container: panel.Build()}
+}
+
+// stayButton has the party that has won go on below the last level.
+func (s *Screen) stayButton() *widget.Button {
+	b := ui.SecondaryIconButton(asset.IconInfinity, s.inPerson(stayBelow), 16, func(_ *widget.ButtonClickedEventArgs) { //nolint:mnd
+		s.stay()
+	})
+	widget.WidgetOpts.ToolTip(barToolTip("Continue adventure in endless mode", nil))(b.GetWidget())
+
+	return b
+}
+
+// stay takes the party that has won below the last level: the adventure goes on, and is saved
+// again.
+func (s *Screen) stay() {
+	if !s.run.Stay() {
+		return
+	}
+	s.over = false
+	s.resume()
+	s.descended()
+}
+
+// showStats opens the report in the middle of the adventure, from the pause menu.
+func (s *Screen) showStats() {
+	dialog := ui.NewDialog("Statistics", s.resume)
+	dialog.AddContent(s.Report())
+	dialog.AddControl(
+		ui.SecondaryButton("Back", 16, func(_ *widget.ButtonClickedEventArgs) { //nolint:mnd
+			s.pause()
+		}),
+		ui.PrimaryButton("Return to game", 16, func(_ *widget.ButtonClickedEventArgs) { //nolint:mnd
+			s.resume()
+		}),
+	)
+	s.menu = &ebitenui.UI{Container: dialog.Build()}
 }
 
 // Lose ends the adventure with the battle the party has lost, as o says.

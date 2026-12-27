@@ -9,8 +9,8 @@ import (
 	"github.com/goplease-game/client/ds"
 )
 
-// MaxDepth is the number of levels of the dungeon. Taking the stairs down
-// from the last one wins the adventure.
+// MaxDepth is the number of levels of the dungeon. Taking the way out of the last one wins the
+// adventure. A party that would rather stay goes on below it, without end: see Run.Stay.
 const MaxDepth = 10
 
 // Room is one room of a level: the floor cells it was carved from, and
@@ -24,7 +24,7 @@ type Room struct {
 // walled in by every cell that is not floor. The hero comes in at Start
 // and goes down the stairs at Exit.
 type Level struct {
-	Depth int // 1 for the first level, MaxDepth for the last
+	Depth int // 1 for the first level, MaxDepth for the last, and more below it
 	Seed  int64
 
 	// Floor holds every cell the hero can stand on; any other cell is wall.
@@ -93,10 +93,56 @@ func (l *Level) RoomAt(c ds.HexCoord) int {
 	return -1
 }
 
-// IsLast reports whether this is the last level: its stairs lead out.
-func (l *Level) IsLast() bool {
-	return l.Depth >= MaxDepth
+// deadEnd reports whether there is only one way into room i, so that whoever goes there has to
+// come back by it. The way to a locked door is not counted: it may never be opened.
+func (l *Level) deadEnd(i int) bool {
+	room := l.Rooms[i].Cells
+	inside := make(map[ds.HexCoord]bool, len(room))
+	for _, c := range room {
+		inside[c] = true
+	}
+	for _, v := range l.Vaults {
+		for _, c := range v.Passage {
+			inside[c] = true
+		}
+	}
+
+	// The floor just outside of the room: what lies side by side is one way in.
+	var mouth []ds.HexCoord
+	for _, c := range room {
+		if !l.Floor[c] {
+			continue
+		}
+		for _, n := range c.Neighbors() {
+			if l.Floor[n] && !inside[n] && !slices.Contains(mouth, n) {
+				mouth = append(mouth, n)
+			}
+		}
+	}
+	if len(mouth) == 0 {
+		return false
+	}
+	way := mouth[:1:1]
+	for k := 0; k < len(way); k++ {
+		for _, n := range way[k].Neighbors() {
+			if slices.Contains(mouth, n) && !slices.Contains(way, n) {
+				way = append(way, n)
+			}
+		}
+	}
+
+	return len(way) == len(mouth)
 }
+
+// IsLast reports whether this is the last level of the dungeon: there is the way out. Those
+// below it have stairs down, as those above.
+func (l *Level) IsLast() bool {
+	return l.Depth == MaxDepth
+}
+
+// HasBoss reports whether a boss keeps the exit of the level shut: on the last level, and on
+// every MaxDepth-th below it.
+func (l *Level) HasBoss() bool { return l.Depth%MaxDepth == 0 }
 
 // walls returns the cells round the floor that are not floor themselves. A
 // line from floor to floor that leaves the floor crosses one of them.

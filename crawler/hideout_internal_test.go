@@ -271,10 +271,17 @@ func TestHideoutStairsLeadTwoLevelsDown(t *testing.T) {
 		t.Fatalf("event %d, on level %d", ev, r.Depth())
 	}
 	rng := rand.New(rand.NewPCG(1, 2))
-	r.Level = &Level{Depth: MaxDepth - 1}
-	for range 1000 {
-		if r.contentsOf(rng).stairs {
-			t.Fatal("stairs past the last level")
+	for depth, may := range map[int]bool{
+		MaxDepth - 2: true, MaxDepth - 1: false, MaxDepth: false, MaxDepth + 1: true,
+		2*MaxDepth - 2: true, 2*MaxDepth - 1: false, 2 * MaxDepth: false,
+	} {
+		r.Level = &Level{Depth: depth}
+		found := false
+		for range 1000 {
+			found = found || r.contentsOf(rng).stairs
+		}
+		if found != may {
+			t.Errorf("stairs of a secret room on level %d: %t", depth, found)
 		}
 	}
 }

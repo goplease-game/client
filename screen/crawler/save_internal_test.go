@@ -82,17 +82,8 @@ func TestAdventureIsLoadedAsItWas(t *testing.T) {
 	}
 }
 
-// Closed in the middle of a battle, the game goes on from the start of that battle.
-func TestBattleBeginsAnewOnceLoaded(t *testing.T) {
-	var k saver
-	s := NewScreen([]Hero{adventurer("Bas", 0)}, nil, fixedSeed)
-	k.on(s)
-	battles := func(s *Screen) *[]Battle {
-		var got []Battle
-		s.OnBattle = func(b Battle) game.Screen { got = append(got, b); return s }
-		return &got
-	}
-	battles(s)
+// toBattle has the party walk to the first pack, and the battle with it about to begin.
+func toBattle(s *Screen) {
 	foe := s.run.Packs()[0].Enemies[0].Cell
 	way := dungeon.FindPath(s.run.Hero(0), foe, s.run.Level.IsFloor)
 	for range 100000 {
@@ -107,6 +98,64 @@ func TestBattleBeginsAnewOnceLoaded(t *testing.T) {
 		s.run.Tick()
 	}
 	s.fight()
+}
+
+// A battle restarted is the one that was: the wounds got in it are gone, whether the
+// adventure can be saved or not.
+func TestBattleIsRestarted(t *testing.T) {
+	s := NewScreen([]Hero{adventurer("Bas", 0)}, nil, fixedSeed)
+	s.OnBattle = func(Battle) game.Screen { return s }
+	toBattle(s)
+	want, began := *s.pending, s.run.Tally()
+	s.heardBoss = true
+	s.run.MoveInBattle([]dungeon.HeroOutcome{{HP: 1, Cell: want.Field.Heroes[0]}})
+	if s.run.Stats(0).HP != 1 {
+		t.Fatal("the hero is not hurt")
+	}
+
+	for range 2 { // and once more, from the battle restarted
+		got, err := s.BeforeBattle()
+		if err != nil {
+			t.Fatal(err)
+		}
+		got.OnBattle = func(Battle) game.Screen { return got }
+		_, err = got.Update(nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.pending == nil {
+			t.Fatal("no battle begins")
+		}
+		b := *got.pending
+		for name, pair := range map[string][2]any{
+			"foes": {b.Field.Foes, want.Field.Foes}, "heroes": {b.Field.Heroes, want.Field.Heroes},
+			"cells": {b.Field.Cells, want.Field.Cells}, "center": {b.Field.Center, want.Field.Center},
+			"first turn": {b.Field.FoesFirst, want.Field.FoesFirst}, "seed": {b.Field.Seed, want.Field.Seed},
+			"HP": {b.HP, want.HP}, "abilities": {b.Abilities, want.Abilities},
+		} {
+			if !reflect.DeepEqual(pair[0], pair[1]) {
+				t.Errorf("%s: %+v, was %+v", name, pair[0], pair[1])
+			}
+		}
+		if !reflect.DeepEqual(got.run.Tally(), began) || !got.heardBoss {
+			t.Error("the adventure is not as it was")
+		}
+		s = got
+	}
+}
+
+// Closed in the middle of a battle, the game goes on from the start of that battle.
+func TestBattleBeginsAnewOnceLoaded(t *testing.T) {
+	var k saver
+	s := NewScreen([]Hero{adventurer("Bas", 0)}, nil, fixedSeed)
+	k.on(s)
+	battles := func(s *Screen) *[]Battle {
+		var got []Battle
+		s.OnBattle = func(b Battle) game.Screen { got = append(got, b); return s }
+		return &got
+	}
+	battles(s)
+	toBattle(s)
 	want := *s.pending
 
 	got, err := LoadScreen(k.data, fixedSeed)

@@ -46,6 +46,16 @@ var alone = map[string]string{
 	"You were not quite honest with us": "You were not quite honest with me",
 	"We have been everywhere. Almost":   "I have been everywhere. Almost",
 	"What are you not telling us?":      "What are you not telling me?",
+
+	// To the one at the end of the dungeon.
+	"We are nobody's payment":         "I am nobody's payment",
+	"Cross us off the list":           "Cross me off the list",
+	"We would like a refund":          "I would like a refund",
+	"We are burning them all":         "I am burning them all",
+	"We only wanted to stay a little": "I only wanted to stay a little",
+
+	// To whoever offers the way out.
+	stayBelow: "I would like to stay",
 }
 
 // Lines of talks that are not picked from a list.
@@ -53,6 +63,7 @@ const (
 	teachWhom  = "Choose one hero and one stat to raise:"
 	healAll    = "Heal us all"
 	nobodyHurt = "Nobody is hurt"
+	stayBelow  = "We would like to stay"
 )
 
 // inPerson returns line as it is said with as many heroes as there are in the

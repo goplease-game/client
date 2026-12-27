@@ -16,7 +16,8 @@ const (
 	pocketLimit = 400
 )
 
-// pocketShader draws the fog of the pockets: dark, with paler wisps drifting in it. The
+// pocketShader draws the fog of the pockets: gray, much paler than the rocks, not to be taken
+// for one, with wisps still paler drifting in it. The
 // source position is that on the level, for the fog to stay with it as the camera moves; a
 // vertex's green is how opaque it is.
 const pocketShader = `//kage:unit pixels
@@ -43,7 +44,7 @@ func Fragment(_ vec4, src vec2, color vec4) vec4 {
 	p := src/70 + 500
 	drift := vec2(Time*0.10, Time*0.04)
 	n := 0.6*noise(p+drift) + 0.3*noise(p*2.1-drift*1.3) + 0.1*noise(p*4.3+drift*2)
-	fog := mix(vec3(0.095, 0.120, 0.150), vec3(0.205, 0.250, 0.300), smoothstep(0.25, 0.8, n))
+	fog := mix(vec3(0.30, 0.34, 0.38), vec3(0.50, 0.55, 0.59), smoothstep(0.25, 0.8, n))
 	return vec4(fog, 1) * smoothstep(0, 1, color.g)
 }
 `

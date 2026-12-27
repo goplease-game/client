@@ -82,7 +82,7 @@ func contains(r *Run, c *cat) bool {
 
 // While the party stands, so does the cat.
 func TestCatWaitsForTheParty(t *testing.T) {
-	r := catRun(3, 1)
+	r := someCatRun(t, 1)
 	at := r.cat.cell
 	for range 10 * TicksPerSecond {
 		r.Tick()
@@ -119,7 +119,7 @@ func TestCatLore(t *testing.T) {
 
 // Eaten, the cat heals everyone, and leaves them with 1 HP at most less.
 func TestEatCat(t *testing.T) {
-	r := catRun(3, 2)
+	r := someCatRun(t, 2)
 	r.SetStats(0, 20, 1, 3)
 	r.SetStats(1, 1, 1, 3)
 	r.stats[0].HP = 4
@@ -170,4 +170,17 @@ func TestCatComes(t *testing.T) {
 			t.Errorf("on level %d it finds a room %d times of %d", d, rooms[d], levels[d])
 		}
 	}
+}
+
+// someCatRun is catRun of the first seed that has such a room.
+func someCatRun(t *testing.T, n int) *Run {
+	t.Helper()
+	for seed := range int64(100) {
+		if r := catRun(seed, n); r != nil {
+			return r
+		}
+	}
+	t.Fatal("the cat's room is nowhere to be seen")
+
+	return nil
 }

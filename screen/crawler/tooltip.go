@@ -3,7 +3,6 @@ package crawler
 import (
 	"fmt"
 	"image"
-	"math"
 	"strings"
 
 	eimage "github.com/ebitenui/ebitenui/image"
@@ -22,12 +21,8 @@ const (
 	// tipStatGap is how far at least a thing's name is from what it adds.
 	tipStatGap = 16
 	tipBorder  = 2
-	// tipShadow is how far the card's shadow spreads round it; it falls
-	// tipShadowDrop pixels lower than it rises, as from a light above.
-	tipShadow     = 10
-	tipShadowDrop = 4
-	// tipShadowAlpha is the shadow's darkness where it meets the card.
-	tipShadowAlpha = 140
+	// tipBeside is how far the shadows of cards side by side are from each other.
+	tipBeside = 2
 )
 
 // The item card has the arena's tooltip colors.
@@ -49,15 +44,15 @@ func ItemToolTip(it *dungeon.Item) *widget.ToolTip {
 
 // cardToolTip shows card, on its shadow, over the widget it is for.
 func cardToolTip(card *widget.Container) *widget.ToolTip {
-	return toolTipOver(shadowed(card))
+	return toolTipOver(ui.Shadowed(card))
 }
 
-// toolTipOver shows c, that has a shadow, over the widget it is for.
+// toolTipOver shows c, that is shadowed, over the widget it is for.
 func toolTipOver(c *widget.Container) *widget.ToolTip {
 	return widget.NewToolTip(
 		widget.ToolTipOpts.Content(c),
 		widget.ToolTipOpts.Position(widget.TOOLTIP_POS_WIDGET),
-		widget.ToolTipOpts.Offset(image.Point{X: 0, Y: tipShadow + tipShadowDrop - 8}), //nolint:mnd
+		widget.ToolTipOpts.Offset(image.Point{X: 0, Y: ui.TipShadow + ui.TipShadowDrop - 8}), //nolint:mnd
 		widget.ToolTipOpts.AnchorOriginHorizontal(widget.TOOLTIP_ANCHOR_MIDDLE),
 		widget.ToolTipOpts.AnchorOriginVertical(widget.TOOLTIP_ANCHOR_START),
 		widget.ToolTipOpts.ContentOriginHorizontal(widget.TOOLTIP_ANCHOR_MIDDLE),
@@ -106,7 +101,7 @@ func wornTab(name string) *widget.Container {
 	tab.AddChild(label(shortened("Worn by "+name, 14, tipWidth), 14, ui.PlateTextColor)) //nolint:mnd
 	// Level with the card, that has a shadow.
 	line := widget.NewContainer(widget.ContainerOpts.Layout(widget.NewRowLayout(
-		widget.RowLayoutOpts.Padding(&widget.Insets{Left: tipShadow}),
+		widget.RowLayoutOpts.Padding(&widget.Insets{Left: ui.TipShadow}),
 	)))
 	line.AddChild(tab)
 
@@ -119,23 +114,23 @@ func wornTab(name string) *widget.Container {
 // widget it is for is, sees to it.
 func compareToolTip(it *dungeon.Item, worn []*dungeon.Item, name string) (tip *widget.ToolTip, place func(on image.Rectangle)) {
 	// The tab stands on the edge of the card, over its shadow.
-	const onEdge = -(tipShadow - tipShadowDrop) - tipBorder
+	const onEdge = -(ui.TipShadow - ui.TipShadowDrop) - tipBorder
 	tab := wornTab(name)
-	stack := column(-tipShadow)
+	stack := column(tipBeside)
 	for _, w := range worn {
-		stack.AddChild(shadowed(wornCard(w)))
+		stack.AddChild(ui.Shadowed(wornCard(w)))
 	}
 
 	_, tabH := tab.PreferredSize()
 	left := column(onEdge, tab, stack)
 	above := widget.NewContainer(widget.ContainerOpts.WidgetOpts(widget.WidgetOpts.MinSize(1, tabH)))
-	cards := row(-tipShadow, left, column(onEdge, above, shadowed(itemCard(it))))
+	cards := row(tipBeside, left, column(onEdge, above, ui.Shadowed(itemCard(it))))
 	tip = toolTipOver(cards)
 
 	return tip, func(on image.Rectangle) {
 		width, _ := cards.PreferredSize()
 		more, _ := left.PreferredSize()
-		x := -(more - tipShadow) / 2                            //nolint:mnd // the middle of the last card is over the widget
+		x := -(more + tipBeside) / 2                            //nolint:mnd // the middle of the last card is over the widget
 		tip.Offset.X = max(x, (width+1)/2-(on.Min.X+on.Dx()/2)) //nolint:mnd
 	}
 }
@@ -174,23 +169,6 @@ func skillLine(sk *dungeon.Skill) *widget.Container {
 	)
 }
 
-// shadowed sets c on a soft dark shadow, so it stands out over what it
-// covers.
-func shadowed(c *widget.Container) *widget.Container {
-	wrap := widget.NewContainer(
-		widget.ContainerOpts.BackgroundImage(tipShadowImage()),
-		widget.ContainerOpts.Layout(widget.NewAnchorLayout(
-			widget.AnchorLayoutOpts.Padding(&widget.Insets{
-				Top: tipShadow - tipShadowDrop, Left: tipShadow, Right: tipShadow, Bottom: tipShadow + tipShadowDrop,
-			}),
-		)),
-		widget.ContainerOpts.AutoDisableChildren(),
-	)
-	wrap.AddChild(c)
-
-	return wrap
-}
-
 // tipLine is a thin line across the card.
 func tipLine() *widget.Container {
 	return widget.NewContainer(
@@ -200,36 +178,6 @@ func tipLine() *widget.Container {
 			widget.WidgetOpts.LayoutData(widget.RowLayoutData{Stretch: true}),
 		),
 	)
-}
-
-// tipShadowSlice is made once, the first time a card is.
-var tipShadowSlice *eimage.NineSlice
-
-// tipShadowImage is a dark square that fades out over tipShadow pixels
-// on every side, cut to stretch round a card of any size.
-func tipShadowImage() *eimage.NineSlice {
-	if tipShadowSlice != nil {
-		return tipShadowSlice
-	}
-
-	const s = tipShadow
-	pix := make([]byte, 0, 4*(3*s)*(3*s))
-	for y := range 3 * s {
-		for x := range 3 * s {
-			// How far the pixel is out from the middle square, 0 inside it.
-			dx := max(s-x, x-(2*s-1), 0)
-			dy := max(s-y, y-(2*s-1), 0)
-			d := math.Hypot(float64(dx), float64(dy)) / s
-			f := math.Max(0, 1-d)
-			a := byte(tipShadowAlpha * f * f)
-			pix = append(pix, 0, 0, 0, a) // premultiplied black
-		}
-	}
-	img := ebiten.NewImage(3*s, 3*s)
-	img.WritePixels(pix)
-	tipShadowSlice = eimage.NewNineSliceSimple(img, s, s)
-
-	return tipShadowSlice
 }
 
 // cardBox is an empty card, its things one under another.

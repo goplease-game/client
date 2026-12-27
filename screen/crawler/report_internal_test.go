@@ -39,6 +39,10 @@ func TestReportFitsTheSmallestScreen(t *testing.T) {
 
 func TestReportTellsHowItEnded(t *testing.T) {
 	s := NewScreen([]Hero{{Unit: party.Unit{Name: "Bas", HP: 20}, Weapon: dungeon.ItemGladius}}, nil, func() int64 { return 1 })
+	if str := s.reportHeadline(s.run.Tally()); !strings.HasPrefix(str, "You are on level 1, ") {
+		t.Errorf("in the middle of it, it says %q", str)
+	}
+	s.finish()
 	if str := s.reportHeadline(s.run.Tally()); !strings.HasPrefix(str, "You turned back on level 1, ") {
 		t.Errorf("left, it says %q", str)
 	}
@@ -61,5 +65,31 @@ func TestReportTellsHowItEnded(t *testing.T) {
 	}
 	if !countOf("", 3, 3).full || countOf("", 2, 3).full || countOf("", 0, 0).full {
 		t.Error("what is all there was stands out wrongly")
+	}
+}
+
+// Looked at on the way, the numbers do not tell what there is still to find.
+func TestStatsOnTheWay(t *testing.T) {
+	s := NewScreen([]Hero{{Unit: party.Unit{Name: "Bas", HP: 20}, Weapon: dungeon.ItemGladius}}, nil, func() int64 { return 1 })
+	s.pause()
+	s.showStats()
+	if s.menu == nil || !s.paused || s.over {
+		t.Error("the adventure does not wait for the player")
+	}
+	for _, over := range []bool{false, true} {
+		for _, p := range reportParts(s.run.Tally(), over, false) {
+			for _, r := range p.rows {
+				switch r.name {
+				case "Secret rooms found", "Chests opened", "Enemies slain":
+					if strings.Contains(r.value, " of ") != over {
+						t.Errorf("over: %v, %s: %s", over, r.name, r.value)
+					}
+				}
+			}
+		}
+	}
+	s.resume()
+	if s.menu != nil || s.paused {
+		t.Error("there is no way back")
 	}
 }

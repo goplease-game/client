@@ -4,24 +4,35 @@ import (
 	"testing"
 
 	dungeon "github.com/goplease-game/client/crawler"
-	"github.com/goplease-game/client/ui"
 	"github.com/goplease-game/game-server/party"
 	"github.com/hajimehoshi/ebiten/v2"
-	"github.com/hajimehoshi/ebiten/v2/text/v2"
 )
 
 func TestBetterLineIsAlwaysTheSame(t *testing.T) {
-	const name, skill = "Fletch", "Bottomless Vial" // the longest there is
+	h := &Hero{Unit: party.Unit{Name: "Fletch"}}
+	sk := &dungeon.Skill{Name: "Bottomless Vial", Icon: "heart.png"} // the longest name there is
 	for level := 2; level <= dungeon.MaxSkillLevel; level++ {
 		want := "Fletch is now better at Bottomless Vial"
 		if level == dungeon.MaxSkillLevel {
 			want = "Fletch has mastered Bottomless Vial"
 		}
-		got := betterLine(name, skill, level)
-		if w, _ := text.Measure(got, ui.TextFaceBold(lootText), 0); got != want || w > 700 {
+		n := lootNote{parts: betterParts(h, sk, level)}
+		got := said(n)
+		if _, w := n.shown(); got != want || w > 700 {
 			t.Errorf("at level %d: %q, %v pixels wide, want %q", level, got, w, want)
 		}
 	}
+}
+
+// said returns the words of n.
+func said(n lootNote) string {
+	str := ""
+	parts, _ := n.shown()
+	for _, p := range parts {
+		str += p.text
+	}
+
+	return str
 }
 
 func TestOnlyMasteryIsGold(t *testing.T) {

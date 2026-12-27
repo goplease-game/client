@@ -10,7 +10,8 @@ type Tally struct {
 	// Visited are the levels the party has been on, Passed those it left by the
 	// stairs, and Cleared those with nothing left to do, see Run.Cleared.
 	Visited, Passed, Cleared int
-	// Survivors are the heroes who made it out of the dungeon.
+	// Survivors are the heroes who made it to the way out of the dungeon, whether they took it
+	// or went on below.
 	Survivors int
 	// Hideouts are the secret rooms on the levels visited, and HideoutsFound those
 	// found.
