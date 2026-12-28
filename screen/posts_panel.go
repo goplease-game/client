@@ -33,7 +33,7 @@ const (
 
 	// postsViewWidth is the width of the posts list, and postsBodyWidth of
 	// the text in a post.
-	postsViewWidth = postsPanelWidth - postsPanelPadding - postsPanelPaddingRight - scrollSliderGap - scrollSliderWidth
+	postsViewWidth = postsPanelWidth - postsPanelPadding - postsPanelPaddingRight - ui.ScrollSliderGap - ui.ScrollSliderWidth
 	postsBodyWidth = postsViewWidth - 2*postsCardPadding
 )
 
@@ -61,7 +61,7 @@ type postsPanel struct {
 	content *contentclient.Client
 
 	root *widget.Container
-	area *scrollArea
+	area *ui.ScrollArea
 	list *widget.Container
 	// footer is under the posts: Loading…, Load more, or why loading failed.
 	footer *widget.Container
@@ -99,7 +99,7 @@ func newPostsPanel(content *contentclient.Client) *postsPanel {
 		widget.ContainerOpts.WidgetOpts(widget.WidgetOpts.LayoutData(widget.RowLayoutData{Stretch: true})),
 	)
 	p.list.AddChild(p.footer)
-	p.area = newScrollArea(p.list, postsViewWidth)
+	p.area = ui.NewScrollArea(p.list, postsViewWidth)
 
 	p.root = widget.NewContainer(
 		widget.ContainerOpts.BackgroundImage(image.NewNineSliceColor(postsPanelBg)),
@@ -113,7 +113,7 @@ func newPostsPanel(content *contentclient.Client) *postsPanel {
 			HorizontalPosition: widget.AnchorLayoutPositionEnd,
 		})),
 	)
-	p.root.AddChild(p.area.root)
+	p.root.AddChild(p.area.Root)
 
 	p.load()
 
@@ -135,7 +135,7 @@ func (p *postsPanel) place(h, topH, bottomH int) bool {
 		VerticalPosition:   widget.AnchorLayoutPositionStart,
 		Padding:            &widget.Insets{Top: topH + postsPanelGap, Right: postsPanelGap},
 	}
-	p.area.setMaxHeight(h - topH - bottomH - 2*postsPanelGap - 2*postsPanelPadding)
+	p.area.SetMaxHeight(h - topH - bottomH - 2*postsPanelGap - 2*postsPanelPadding)
 
 	return true
 }
@@ -152,12 +152,12 @@ func (p *postsPanel) update() bool {
 
 	if h := p.list.GetWidget().Rect.Dy(); h != p.contentH {
 		if p.contentH > 0 {
-			p.area.keepOffset(p.contentH, h)
+			p.area.KeepOffset(p.contentH, h)
 		}
 		p.contentH = h
 	}
 
-	return p.area.fill()
+	return p.area.Fill()
 }
 
 // load fetches the next page in the background.

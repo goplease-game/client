@@ -16,7 +16,7 @@ See
 
 ## Third-party assets
 This project uses assets with various licenses (including CC0, CC BY 3.0, and CC BY 4.0). 
- * Most graphics are sourced from [game-icons.net](https://game-icons.net/); their respective creators are documented in [CREDITS.md](./asset/data/CREDITS.md). 
- * Most sound effects are sourced from [freesound.org](https://freesound.org/); their respective creators are documented in [SFX/CREDITS.txt](./asset/data/sfx/CREDITS.txt). 
+ * Most graphics are sourced from [game-icons.net](https://game-icons.net/); they are licensed under CC BY 3.0, and their creators are named in [CREDITS.MD](./asset/data/CREDITS.MD).
+ * Most sound effects are sourced from [freesound.org](https://freesound.org/); their respective creators are documented in [sfx/CREDITS.txt](./asset/data/sfx/CREDITS.txt). 
 
-Unless stated otherwise or credited to a specific author in those lists, all graphical and media assets are released under the CC0 (Public Domain) license.
+If an asset is not mentioned in those lists, do not assume it is free to use: it may be under any of these licenses.

@@ -241,13 +241,13 @@ func choiceButton(label string, chosen bool, onClick func()) widget.PreferredSiz
 // iconButton is a clickable icon. A selected one gets a gold frame; a
 // disabled one is dimmed.
 func iconButton(icon *ebiten.Image, selected, disabled bool, onClick func(), onHover func()) *widget.Button {
-	return coloredIconButton(icon, rosterSlotColor, rosterSlotHover, selected, disabled, onClick, onHover, nil)
+	return coloredIconButton(icon, rosterSlotColor, rosterSlotHover, selected, disabled, onClick, onHover)
 }
 
 // coloredIconButton is an iconButton on the given background, lighter
-// under the cursor. onLeave runs when the cursor leaves it.
+// under the cursor.
 func coloredIconButton(
-	icon *ebiten.Image, bg, hover color.Color, selected, disabled bool, onClick, onHover, onLeave func(),
+	icon *ebiten.Image, bg, hover color.Color, selected, disabled bool, onClick, onHover func(),
 	extra ...widget.ButtonOpt,
 ) *widget.Button {
 	idle := image.NewNineSliceColor(bg)
@@ -270,11 +270,6 @@ func coloredIconButton(
 		widget.ButtonOpts.CursorEnteredHandler(func(_ *widget.ButtonHoverEventArgs) {
 			if onHover != nil {
 				onHover()
-			}
-		}),
-		widget.ButtonOpts.CursorExitedHandler(func(_ *widget.ButtonHoverEventArgs) {
-			if onLeave != nil {
-				onLeave()
 			}
 		}),
 		widget.ButtonOpts.ClickedHandler(func(_ *widget.ButtonClickedEventArgs) {

@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	server "github.com/goplease-game/game-server"
 )
 
 // HexCoord represents a position on the hex board using axial coordinates.
@@ -40,6 +42,14 @@ type BoardCells map[HexCoord]*BoardCell
 // Board represents the hex board and its cells.
 type Board struct {
 	Cells BoardCells `json:"cells"`
+	// Walls stand in the way of sight; a match arena has none.
+	Walls server.Walls `json:"walls"`
+}
+
+// ClearSight reports whether no wall stands between two cells: an ability
+// can be aimed from one at the other.
+func (b *Board) ClearSight(from, to HexCoord) bool {
+	return b.Walls.ClearSight(server.HexCoord(from), server.HexCoord(to))
 }
 
 // UnmarshalJSON decodes BoardCells from a JSON object keyed by "q:r" coordinate strings.

@@ -47,7 +47,9 @@ func (s *Screen) paintAbilityRange(ab ability.Ability) {
 	case ability.AreaLine:
 		cells = hexAllLines(caster.Pos, ab.AreaRadius, s.board)
 	default:
-		cells = grid.CellsInRange(caster.Pos, rangeN, s.board)
+		cells = slices.DeleteFunc(grid.CellsInRange(caster.Pos, rangeN, s.board), func(c ds.HexCoord) bool {
+			return !s.board.ClearSight(caster.Pos, c)
+		})
 	}
 
 	s.abilityHighlightCells = cells

@@ -27,7 +27,7 @@ type AbilityFxComposer func(s *Screen, unit *ds.Unit, target ds.HexCoord, onDone
 // according to its PlayMode. Called by playAbilityFx for abilities
 // declared in abilityFxRegistry.
 func (s *Screen) abilityFxComposer(abFx AbilityFx, abilityID ability.ID, unit *ds.Unit, target ds.HexCoord, onDone func()) {
-	casterCtx := FxContext{Px: s.cellCentrePx(unit.Pos), Coord: unit.Pos}
+	casterCtx := FxContext{Coord: unit.Pos}
 
 	// Determine End targets — AOE plays on all valid targets, single target plays on target.
 	abDef := ability.ByID(abilityID)
@@ -55,10 +55,10 @@ func (s *Screen) abilityFxComposer(abFx AbilityFx, abilityID ability.ID, unit *d
 				}
 			}
 			for _, t := range targets {
-				s.playFxAt(abFx.End, FxContext{Px: s.cellCentrePx(t), Coord: t}, done)
+				s.playFxAt(abFx.End, FxContext{Coord: t}, done)
 			}
 		} else {
-			s.playFxAt(abFx.End, FxContext{Px: s.cellCentrePx(target), Coord: target}, afterDone)
+			s.playFxAt(abFx.End, FxContext{Coord: target}, afterDone)
 		}
 	}
 
@@ -135,7 +135,6 @@ func (s *Screen) teleport(unit *ds.Unit, target ds.HexCoord, onDone func()) {
 	sfx.Play("teleport_out.ogg")
 
 	s.activeFxAnims = append(s.activeFxAnims, &ActiveFxAnim{
-		pos:             s.cellCentrePx(unit.Pos),
 		coord:           unit.Pos,
 		programFx:       fxUnitFadeZoomOut(unitImg),
 		programDuration: int(0.5 * 60),
@@ -148,7 +147,6 @@ func (s *Screen) teleport(unit *ds.Unit, target ds.HexCoord, onDone func()) {
 			sfx.Play("teleport_in.ogg")
 
 			s.activeFxAnims = append(s.activeFxAnims, &ActiveFxAnim{
-				pos:             s.cellCentrePx(target),
 				coord:           target,
 				programFx:       fxUnitFadeZoomIn(unitImg),
 				programDuration: int(0.5 * 60),

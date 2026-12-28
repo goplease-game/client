@@ -5,6 +5,7 @@ import (
 	"image"
 	"image/color"
 	"path"
+	"strings"
 	"sync"
 
 	"github.com/hajimehoshi/ebiten/v2"
@@ -100,7 +101,12 @@ func (b *ImageBuilder) Render() *ebiten.Image {
 			return lostImagePlaceHolder()
 		}
 		if b.width > 0 {
-			return resizeImage(src, b.width, b.height)
+			h := b.height
+			if strings.HasSuffix(b.filename, Crowned+portraitExt) {
+				h += 2 * crownRise(h)
+			}
+
+			return resizeImage(src, b.width, h)
 		}
 		return src
 	})
@@ -159,6 +165,21 @@ func colorKey(c color.Color) (r, g, b, a uint32) {
 
 // loadEbitenImageFromAssets loads and decodes an image file from the game assets filesystem.
 func loadEbitenImageFromAssets(path string) (*ebiten.Image, error) {
+	src, err := decodeAsset(path)
+	if err != nil {
+		return nil, err
+	}
+
+	return ebiten.NewImageFromImage(src), nil
+}
+
+// decodeAsset decodes an image file of the game assets, or the picture path names with
+// Crowned.
+func decodeAsset(path string) (image.Image, error) {
+	if base, ok := strings.CutSuffix(path, Crowned+portraitExt); ok {
+		return crown(base + portraitExt)
+	}
+
 	f, err := dataFS.Open(path)
 	if err != nil {
 		return nil, err
@@ -171,11 +192,8 @@ func loadEbitenImageFromAssets(path string) (*ebiten.Image, error) {
 	}()
 
 	src, _, err := image.Decode(f)
-	if err != nil {
-		return nil, err
-	}
 
-	return ebiten.NewImageFromImage(src), nil
+	return src, err
 }
 
 // resizeImage scales the source image to the specified width and height using linear filtering.

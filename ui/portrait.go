@@ -3,8 +3,10 @@ package ui
 import (
 	"path"
 	"slices"
+	"strings"
 
 	"github.com/goplease-game/client/asset"
+	"github.com/goplease-game/game-server/ability"
 	"github.com/goplease-game/game-server/party"
 	"github.com/hajimehoshi/ebiten/v2"
 )
@@ -29,11 +31,22 @@ func Portraits() []string {
 	return keys
 }
 
+// foePortraits is where the portraits of the foes of an adventure are, among the units, which
+// no player is offered. The key of one is its path there without .png: adventure/1/rat.
+const foePortraits = "adventure/"
+
+// eventPortraits is where the portraits of those met in the events of an adventure are, which
+// no player is offered. The key of one is its path without .png: event/chok.
+const eventPortraits = "event/"
+
 // PortraitPath returns the asset path of a unit portrait. A key the assets
 // do not have falls back to the portrait of the default party's hero in
 // slot fallback, or to the first portrait.
 func PortraitPath(portrait string, fallback int) string {
-	if asset.HasPortrait(portrait) {
+	if strings.HasPrefix(portrait, eventPortraits) {
+		return portrait + ".png"
+	}
+	if strings.HasPrefix(portrait, foePortraits) || asset.HasPortrait(portrait) {
 		return asset.PortraitPath(portrait)
 	}
 
@@ -55,5 +68,15 @@ func PortraitImage(portrait string, size int) *ebiten.Image {
 
 // AbilityImage loads an ability icon at the given size.
 func AbilityImage(id string, size int) *ebiten.Image {
-	return asset.Image(path.Join("abilities", id+".png"), size)
+	return asset.Image(AbilityImagePath(id), size)
+}
+
+// AbilityImagePath returns the path of an ability's icon. An ability of the
+// adventure, at any level, has the icon of the one it is made from.
+func AbilityImagePath(id string) string {
+	if ab := ability.ByID(ability.ID(id)); ab.ID != ability.Unknown {
+		id = string(ab.Picture())
+	}
+
+	return path.Join("abilities", id+".png")
 }

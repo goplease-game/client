@@ -69,9 +69,14 @@ jobs:
             ability_2: X
             ability_3: C
             ability_4: V
+            ability_5: B
+            ability_6: N
             show_game_log: L
             show_coordinates: AltLeft
             end_turn: Space
+            auto_battle: Q
+            use_chalk: S
+            toggle_minimap: M
           EOF
 
       - name: Set build metadata

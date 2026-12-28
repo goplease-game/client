@@ -176,8 +176,27 @@ func (s *Screen) handleGameLog(data json.RawMessage) {
 		log.Printf("[gamelog] unmarshal error: %v", err)
 		return
 	}
+	if s.snapshot.OpenBoard {
+		var ok bool
+		if msg.Text, ok = adventureLogText(msg.Text); !ok {
+			return
+		}
+	}
 	s.logWindow.messages = append(s.logWindow.messages, msg)
 	s.appendLogEntry(msg)
+}
+
+// adventureLogText returns text of the server's log as a battle of an
+// adventure tells it; ok is false for a line that only makes sense online.
+func adventureLogText(text string) (out string, ok bool) {
+	switch {
+	case strings.HasSuffix(text, "</player> connected"):
+		return "", false
+	case text == "Game started.":
+		return "Battle begins", true
+	default:
+		return text, true
+	}
 }
 
 func (s *Screen) appendLogEntry(msg logMessage) {

@@ -27,12 +27,15 @@ func (s *Screen) moveUnitAnim(u *ds.Unit, to ds.HexCoord) unitMoveAnimAction {
 
 	from := s.queuedPos(u)
 
-	return unitMoveAnimAction{
+	act := unitMoveAnimAction{
 		anim:   newMoveAnim(img, s.cellCentrePx(from), s.cellCentrePx(to)),
 		unitID: u.ID,
 		from:   from,
 		to:     to,
 	}
+	act.anim.origin = s.laidOrigin()
+
+	return act
 }
 
 // walkUnitAnim is moveUnitAnim for a unit that walks to the cell on its own
@@ -79,6 +82,9 @@ type unitMoveAnim struct {
 	// pathPx are the centres of the cells a walking unit goes through, both
 	// ends included; empty for a unit that moves straight.
 	pathPx []image.Point
+	// origin is where the board's cell 0:0 was on screen when the pixels
+	// above were worked out: an open board moves with its camera since.
+	origin image.Point
 }
 
 // newMoveAnim creates a unitMoveAnim and decides whether to use the lift arc.
@@ -192,6 +198,12 @@ func (s *Screen) movingUnitColor(u *ds.Unit) color.Color {
 func (s *Screen) drawMoveAnims(screen *ebiten.Image) {
 	for _, action := range s.playingMoves() {
 		cx, cy := action.anim.currentCentre()
+		dx, dy := s.boardShift(action.anim.origin)
+		cx, cy = cx+dx, cy+dy
+		// In the dark of a dungeon nobody sees a foe walk.
+		if s.hiddenAt(cx, cy) {
+			continue
+		}
 		if u := s.unitByID(action.unitID); u != nil {
 			ui.DrawHex(screen, cx, cy, s.movingUnitColor(u), boardGridColor)
 		}
@@ -210,6 +222,10 @@ func (s *Screen) layOutWalks(group []unitMoveAnimAction) {
 	for _, action := range group {
 		if action.walks {
 			action.anim.pathPx = s.cellCentresPx(s.board.Path(action.from, action.to))
+			// The ends too, from the board as it lies now.
+			action.anim.fromPx = s.cellCentrePx(action.from)
+			action.anim.toPx = s.cellCentrePx(action.to)
+			action.anim.origin = s.laidOrigin()
 		}
 	}
 }
@@ -348,6 +364,7 @@ func (s *Screen) moveUnitForced(u *ds.Unit, to ds.HexCoord) {
 		from:   from,
 		to:     to,
 	}
+	act.anim.origin = s.laidOrigin()
 
 	s.unitMoveAnimQueue = append(s.unitMoveAnimQueue, []unitMoveAnimAction{act})
 }

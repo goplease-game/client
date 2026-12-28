@@ -1,6 +1,57 @@
-Most art is sourced from [game-icons.net](https://game-icons.net/) (CC BY 3.0).
-Unless stated otherwise, any graphical or media assets not credited
-to specific authors are contributed and distributed under the CC0 (Public Domain) license.
+# Credits
+
+## Icons
+
+Most icons, those of the heroes, foes, abilities, statuses, things and events among them, are from
+[game-icons.net](https://game-icons.net/), licensed under
+[CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
+Most of them are recolored, and some are edited or put together from several.
+
+Icons made by:
+ * [Lorc](http://lorcblog.blogspot.com)
+ * [Delapouite](http://delapouite.com)
+ * [John Colburn](http://ninmunanmu.com)
+ * [Felbrigg](http://blackdogofdoom.blogspot.co.uk)
+ * [John Redman](http://www.uniquedicetowers.com)
+ * [Carl Olsen](https://twitter.com/unstoppableCarl)
+ * [Sbed](http://opengameart.org/content/95-game-icons)
+ * PriorBlue
+ * [Willdabeast](http://wjbstories.blogspot.com)
+ * [Lord Berandas](http://berandas.deviantart.com)
+ * [Irongamer](http://ecesisllc.wix.com/home)
+ * [HeavenlyDog](http://www.gnomosygoblins.blogspot.com)
+ * Lucas
+ * [Faithtoken](http://fungustoken.deviantart.com)
+ * Skoll
+ * [Andy Meneely](http://www.se.rit.edu/~andy/)
+ * Cathelineau
+ * Kier Heyl
+ * Aussiesim
+ * [Sparker](http://citizenparker.com)
+ * Rihlsul
+ * Quoting
+ * [Guard13007](https://guard13007.com)
+ * [DarkZaitzev](http://darkzaitzev.deviantart.com)
+ * SpencerDub
+ * GeneralAce135
+ * Zajkonur
+ * Catsu
+ * Starseeker
+ * Pepijn Poolman
+ * Pierre Leducq
+ * Caro Asercion
+ * SeregaCthtuf
+
+and, released under CC0 (Public Domain):
+ * [Viscious Speed](http://viscious-speed.deviantart.com)
+ * Zeromancer
+
+These are the contributors of game-icons.net, as it names them in its
+[license](https://github.com/game-icons/icons/blob/master/license.txt). The list below tells where
+some of the icons are from, but not all of them: take an icon that is not on it to be licensed
+under CC BY 3.0.
+
+### Where some of the icons are from
 
 dead-head.png: https://game-icons.net/1x1/delapouite/dead-head.html \
 knockout.png: https://game-icons.net/1x1/skoll/knockout.html \
@@ -63,5 +114,11 @@ Abilities:
   * purify: https://game-icons.net/1x1/lorc/shining-heart.html
   * vial: https://game-icons.net/1x1/lorc/glass-heart.html
 
+## UI icons
+
 UI icons (asset/icons) are from [Tabler Icons](https://tabler.io/icons) (MIT), see asset/icons/LICENSE:
  * brand-discord-filled.svg, check.svg, message-filled.svg, spider.svg, user-filled.svg, x.svg
+
+## Sounds and music
+
+See [sfx/CREDITS.txt](./sfx/CREDITS.txt) and [music/CREDITS.txt](./music/CREDITS.txt).

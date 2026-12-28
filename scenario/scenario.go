@@ -89,6 +89,17 @@ type Scenario struct {
 	EndScreen *ds.EndScreen
 	// Endless makes the match an endless run, see Endless.
 	Endless bool
+	// OpenBoard is set when the board is a whole dungeon level, see
+	// ds.GameSnapshot.OpenBoard.
+	OpenBoard bool
+	// Joining and InSight are those of server.Arena, for a battle of the
+	// adventure.
+	Joining func() []*server.Unit
+	InSight func() bool
+	// BotSeed, if not 0, is what the bot decides by: the same moves come to the same.
+	BotSeed uint64
+	// OnSession, if set, is given the session the scenario is played in, before it starts.
+	OnSession func(*server.Session)
 }
 
 // NewSimpleScenario initializes and returns a Scenario with two players and
@@ -131,6 +142,8 @@ func (s *Scenario) Arena() *server.Arena {
 		LoseOnFirstDeath:       s.LoseOnFirstDeath,
 		DisablePhantomAP:       s.DisablePhantomAP,
 		WinAfterRounds:         s.SurviveRounds,
+		Joining:                s.Joining,
+		InSight:                s.InSight,
 	}
 	if s.Endless {
 		ar.EnableEndless()

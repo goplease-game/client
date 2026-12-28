@@ -89,8 +89,12 @@ func (s *Screen) handleHotkeys(keys *config.Keybindings, tutorialWasVisible, det
 		return
 	}
 
-	if game.KeyJustPressed(keys.EndTurn) {
+	if !s.botPlays() && game.KeyJustPressed(keys.EndTurn) {
 		s.endTurn()
+	}
+
+	if s.auto.btn != nil && !s.menuVisible && !s.feedbackOpen && game.KeyJustPressed(keys.AutoBattle) {
+		s.toggleAutoBattle()
 	}
 
 	if game.KeyJustPressed(keys.Move) {

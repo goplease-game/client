@@ -216,7 +216,7 @@ func (s *MainScreen) setMenuOffset(x int) {
 func (s *MainScreen) hideDesc() {
 	s.descFor = nil
 	s.descAlpha = 0
-	s.descBox.GetWidget().SetVisibility(widget.Visibility_Hide)
+	s.descShown.GetWidget().SetVisibility(widget.Visibility_Hide)
 }
 
 // menuBtnShown reports whether b is on screen: a group's buttons while it

@@ -253,7 +253,9 @@ func (s *Screen) buildNextMoveButton() {
 			widget.WidgetOpts.MinSize(size, size),
 		),
 		widget.ButtonOpts.ClickedHandler(func(_ *widget.ButtonClickedEventArgs) {
-			s.endTurn()
+			if !s.botPlays() {
+				s.endTurn()
+			}
 		}),
 	)
 
@@ -341,9 +343,10 @@ func (s *Screen) setNextActionLabel(label string) {
 	}
 }
 
-// enableNextActionBtn enables the Next button so the player can end their turn.
+// enableNextActionBtn enables the Next button so the player can end their turn,
+// unless the bot plays for them.
 func (s *Screen) enableNextActionBtn() {
-	if s.nextActionBtn != nil {
+	if s.nextActionBtn != nil && !s.botPlays() {
 		s.nextActionBtn.GetWidget().Disabled = false
 	}
 }
@@ -385,7 +388,8 @@ func (s *Screen) updateNextActionLabel() {
 }
 
 // createGameMenu builds a full-screen semi-transparent overlay with a centered
-// menu window: Return to game, Restart, Surrender, Back to challenges (in a
+// menu window: Return to game, Restart (in a battle of an adventure, Restart
+// battle and New adventure), Surrender, Back to challenges (in a
 // challenge), Feedback, Exit to main
 // screen and, outside the browser, Exit game. The window's × closes it. Hidden by default.
 func (s *Screen) createGameMenu() *widget.Container {
@@ -410,8 +414,18 @@ func (s *Screen) createGameMenu() *widget.Container {
 		s.closeGameMenu()
 	})
 
+	if s.OnRestartBattle != nil {
+		add("Restart battle", func(_ *widget.ButtonClickedEventArgs) {
+			s.closeGameMenu()
+			s.leave(s.OnRestartBattle)
+		})
+	}
 	if s.OnRestartScreen != nil {
-		add("Restart", func(_ *widget.ButtonClickedEventArgs) {
+		label := "Restart"
+		if s.RestartText != "" {
+			label = s.RestartText
+		}
+		add(label, func(_ *widget.ButtonClickedEventArgs) {
 			s.closeGameMenu()
 			s.leave(s.OnRestartScreen)
 		})

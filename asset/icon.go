@@ -23,7 +23,8 @@ type IconName string
 // The icons the game uses.
 const (
 	IconArrowLeft   IconName = "arrow-left"
-	IconBook        IconName = "book"
+	IconArrowRight  IconName = "arrow-right"
+	IconBook       IconName = "book"
 	IconCheck       IconName = "check"
 	IconChessRook   IconName = "chess-rook"
 	IconDoorExit    IconName = "door-exit"
@@ -52,7 +53,7 @@ const (
 
 // Icons lists every icon, one for each file in asset/icons.
 var Icons = []IconName{
-	IconArrowLeft, IconBook, IconCheck, IconChessRook, IconDiscord, IconDoorExit, IconDownload, IconFlag, IconFlame, IconInfinity, IconInfo,
+	IconArrowLeft, IconArrowRight, IconBook, IconCheck, IconChessRook, IconDiscord, IconDoorExit, IconDownload, IconFlag, IconFlame, IconInfinity, IconInfo,
 	IconMessage, IconPlus, IconSettings, IconSpider, IconSquare, IconSquareCheck, IconSquareX, IconSwords,
 	IconTarget, IconTrophy, IconUser, IconUserPlus, IconUsers, IconUsersGroup, IconX,
 }

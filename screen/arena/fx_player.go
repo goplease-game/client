@@ -1,7 +1,6 @@
 package arena
 
 import (
-	"image"
 	"log"
 	"math"
 
@@ -15,15 +14,13 @@ import (
 
 // FxContext holds the positional context for a single fx playback.
 type FxContext struct {
-	Px    image.Point // screen pixel position
-	Coord ds.HexCoord // hex coord for program fx
+	Coord ds.HexCoord // the cell it plays on
 }
 
 // ActiveFxAnim is a single fx animation currently playing on screen,
 // either sprite-sheet-driven (player) or code-driven (programFx).
 type ActiveFxAnim struct {
 	player          *anim.AnimationPlayer
-	pos             image.Point
 	onDone          func()
 	finished        bool
 	delayFrames     int
@@ -32,19 +29,23 @@ type ActiveFxAnim struct {
 	programFx       ProgramFx
 	programDuration int
 	programTick     int
-	coord           ds.HexCoord // hex coord for program fx
+	coord           ds.HexCoord // the cell it plays on, wherever the board is by now
 }
 
 // playAbilityFx plays the visual effects for the given ability, preferring
 // a registered composer over a plain fx-sequence registry entry, and
 // calling onDone immediately if neither is registered.
 func (s *Screen) playAbilityFx(abilityID ability.ID, unit *ds.Unit, target ds.HexCoord, onDone func()) {
-	if composer, ok := abilityComposerRegistry[abilityID]; ok {
+	looks := abilityID
+	if ab := ability.ByID(abilityID); ab.ID != ability.Unknown {
+		looks = ab.Picture()
+	}
+	if composer, ok := abilityComposerRegistry[looks]; ok {
 		composer(s, unit, target, onDone)
 		return
 	}
 
-	if abFx, ok := abilityFxRegistry[abilityID]; ok {
+	if abFx, ok := abilityFxRegistry[looks]; ok {
 		s.abilityFxComposer(abFx, abilityID, unit, target, onDone)
 		return
 	}
@@ -92,7 +93,6 @@ func (s *Screen) playFxStep(step FxStep, ctx FxContext, onDone func()) {
 
 	if step.ProgramFx != nil {
 		s.activeFxAnims = append(s.activeFxAnims, &ActiveFxAnim{
-			pos:             ctx.Px,
 			onDone:          onDone,
 			delayFrames:     int(step.DelaySeconds * 60),
 			sound:           step.Sound,
@@ -130,7 +130,7 @@ func (s *Screen) playFxStep(step FxStep, ctx FxContext, onDone func()) {
 
 	s.activeFxAnims = append(s.activeFxAnims, &ActiveFxAnim{
 		player:      player,
-		pos:         ctx.Px,
+		coord:       ctx.Coord,
 		onDone:      onDone,
 		delayFrames: int(step.DelaySeconds * 60),
 		sound:       step.Sound,
@@ -187,6 +187,8 @@ func (s *Screen) drawActiveFxAnims(screen *ebiten.Image) {
 		if fx.delayFrames > 0 {
 			continue
 		}
+		// The camera over an open board may move while the effect plays.
+		pos := s.cellCentrePx(fx.coord)
 		if fx.programFx != nil {
 			t := float64(fx.programTick) / float64(fx.programDuration)
 			if t > 1.0 {
@@ -195,7 +197,7 @@ func (s *Screen) drawActiveFxAnims(screen *ebiten.Image) {
 			fx.programFx(ProgramFxContext{
 				Screen:     s,
 				Coord:      fx.coord,
-				Px:         fx.pos,
+				Px:         pos,
 				Unit:       s.unitAtCoord(fx.coord),
 				Widget:     s.boardCellWidgets[fx.coord],
 				T:          t,
@@ -209,8 +211,8 @@ func (s *Screen) drawActiveFxAnims(screen *ebiten.Image) {
 		frame := fx.player.CurrentFrame
 		op := &ebiten.DrawImageOptions{}
 		op.GeoM.Translate(
-			float64(fx.pos.X)-float64(frame.Bounds().Dx())/2,
-			float64(fx.pos.Y)-float64(frame.Bounds().Dy())/2,
+			float64(pos.X)-float64(frame.Bounds().Dx())/2,
+			float64(pos.Y)-float64(frame.Bounds().Dy())/2,
 		)
 		screen.DrawImage(frame, op)
 	}

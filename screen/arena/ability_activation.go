@@ -17,7 +17,7 @@ import (
 // onAbilityCardClicked is called when the player clicks an ability card.
 // Instant abilities fire immediately; others enter targeting mode.
 func (s *Screen) onAbilityCardClicked(ab ability.Ability, card *widget.Container, bgColor color.Color) {
-	if ab.IsPassive {
+	if ab.IsPassive || s.botPlays() {
 		return
 	}
 
@@ -103,7 +103,7 @@ func (s *Screen) isValidAbilityTarget(ab ability.Ability, coord ds.HexCoord) boo
 	hasUnit := cell != nil && cell.Unit != nil
 
 	// Haste does not stack.
-	if ab.ID == ability.Haste && hasUnit && cell.Unit.HasStatus(status.Hasted) {
+	if ab.ID.Is(ability.Haste) && hasUnit && cell.Unit.HasStatus(status.Hasted) {
 		return false
 	}
 
@@ -122,8 +122,8 @@ func (s *Screen) isValidTargetFor(ab ability.Ability, coord ds.HexCoord) bool {
 		return false
 	}
 
-	// Must be within range.
-	if ab.Range > 0 && grid.Distance(caster.Pos, coord) > ab.Range {
+	// Must be within range and in sight.
+	if ab.Range > 0 && (grid.Distance(caster.Pos, coord) > ab.Range || !s.board.ClearSight(caster.Pos, coord)) {
 		return false
 	}
 
@@ -243,6 +243,9 @@ func (s *Screen) sendUseAbility(abilityID ability.ID, target *ds.HexCoord) {
 	} else {
 		u.PhantomAPUsedThisTurn++
 		s.player.PhantomAP--
+	}
+	if abilityID.Is(ability.ShadowStep) || abilityID.Is(ability.Translocation) {
+		u.MovedThisTurn = true
 	}
 
 	s.clearAbilityHighlight()

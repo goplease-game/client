@@ -2,6 +2,7 @@ package arena
 
 import (
 	"fmt"
+	stdimage "image"
 	"image/color"
 	"math"
 	"time"
@@ -167,6 +168,8 @@ type Screen struct {
 	// autoEndTurnTicks counts the ticks the active unit has stood with
 	// nothing left to do; see autoEndTurn.
 	autoEndTurnTicks int
+	// auto plays for the player while it is on.
+	auto autoBattle
 	// pendingDrawOps holds draw operations queued by ProgramFx to be executed in Draw.
 	pendingDrawOps []pendingDrawOp
 
@@ -192,6 +195,56 @@ type Screen struct {
 	// player started there: the game menu then offers to go back to it. nil
 	// in any other game.
 	OnChallengesScreen func() game.Screen
+	// OnContinueScreen returns where a battle won goes on: a battle of an
+	// adventure, which goes back to it at once, with no results to show.
+	// nil in any other game. RestartText then names what OnRestartScreen
+	// does, in the game menu and once the battle is lost.
+	OnContinueScreen func() game.Screen
+	// OnRestartBattle, if set, returns the screen a battle of an adventure
+	// begins anew on, as it began: the game menu offers it.
+	OnRestartBattle func() game.Screen
+	// Escaped is set once the party has got away from a battle of an
+	// adventure: it goes on with OnContinueScreen too, though nobody has won.
+	Escaped     bool
+	RestartText string
+	// DefeatResults, if set, returns what a battle lost shows in place of the
+	// scenario's results.
+	DefeatResults func() *widget.Container
+	// VictoryMusic, if set, is the music file played as a battle of an
+	// adventure is won.
+	VictoryMusic string
+	// Backdrop, if set, draws what the board lies on in place of the
+	// arena's backdrop and motes: the dungeon a battle of an adventure is
+	// fought in. (x, y) is where on screen the middle of the board's cell
+	// 0:0 is, whether the board has that cell or not.
+	Backdrop func(screen *ebiten.Image, x, y float64)
+	// Overlay, if set, draws over the board and its panels, under the menus.
+	// board is where on it the board is, clear of the log and the bars.
+	Overlay func(screen *ebiten.Image, board stdimage.Rectangle)
+	// OnLesson, if set, tells the player that the player's unit in slot has got
+	// better at skill: now is the ability it gives at its new level.
+	OnLesson func(slot int, skill string, now ability.ID)
+
+	// CellShown, if set, tells whether cell c of an open board is in sight:
+	// the arena draws nothing on a cell out of it, as nothing is seen in the
+	// dark of a dungeon.
+	CellShown func(c ds.HexCoord) bool
+	// CellWalkable, if set, tells whether the player's units may walk over
+	// cell c of an open board: one the party does not see they may not.
+	CellWalkable func(c ds.HexCoord) bool
+	// ItemLook gives the picture, at most size pixels, of the item id a unit
+	// carries. Without it items have no button.
+	ItemLook func(id string, size int) *ebiten.Image
+
+	// cam is where the camera looks over an open board; nil on any other.
+	cam *boardCam
+	// continueIn counts the ticks down to OnContinueScreen after a battle
+	// won; 0 while none is.
+	continueIn int
+	// joinedAt is the tick a foe last joined a battle of an adventure on.
+	joinedAt int64
+	// fadeImg is where drawFading draws what fades out, to fade it as one.
+	fadeImg *ebiten.Image
 
 	// OnMatchOver runs when the match ends, however it ended. nil does nothing.
 	OnMatchOver func()
@@ -336,7 +389,8 @@ done:
 	s.handleBoardClick(inputBlocked)
 	s.handleHotkeys(keys, tutorialWasVisible, detailsWasOpen)
 
-	s.showCellCoordinates = game.KeyPressed(keys.ShowCoordinates)
+	// On an open board the coordinates would give away the cells in the dark.
+	s.showCellCoordinates = !s.snapshot.OpenBoard && game.KeyPressed(keys.ShowCoordinates)
 
 	// The target preview repaints the cells around the caster, so it goes
 	// before the pulse: the active unit's cell must not lose a pulse frame.
@@ -365,6 +419,8 @@ done:
 	}
 
 	s.boardMotes.Update()
+	s.updateCam()
+	s.updateContinue()
 	s.updateLeaving()
 
 	if s.exitGame {
@@ -375,6 +431,7 @@ done:
 	}
 
 	s.updateTurnTimer()
+	s.updateAutoBattle()
 	s.autoEndTurn()
 	return s, nil
 }
@@ -384,14 +441,26 @@ done:
 // (drag cards, tooltips). The movement animation is drawn as the topmost layer.
 // Implements game.Screen.
 func (s *Screen) Draw(screen *ebiten.Image) {
-	s.bg.Draw(screen)
+	if s.Backdrop != nil {
+		if x, y, ok := s.boardOrigin(); ok {
+			s.Backdrop(screen, x, y)
+		}
+	} else {
+		s.bg.Draw(screen)
+	}
 	s.ui.Draw(screen)
-	s.boardMotes.Draw(screen)
+	if s.Backdrop == nil {
+		s.boardMotes.Draw(screen)
+	}
 
 	if u := s.unitByID(s.activeUnitID); u != nil {
 		if cell, ok := s.boardCellWidgets[u.Pos]; ok && !s.isMoving(u) {
 			s.drawAPMarkers(screen, u, cell)
 		}
+	}
+
+	if s.Overlay != nil {
+		s.Overlay(screen, s.boardContainerRef.GetWidget().Rect)
 	}
 
 	if s.tutorialOverlay != nil && s.tutorialOverlay.IsVisible() {
@@ -406,10 +475,10 @@ func (s *Screen) Draw(screen *ebiten.Image) {
 		s.gameOverUI.Draw(screen)
 	}
 
-	s.drawActiveFxAnims(screen)
+	s.drawActiveFxAnims(s.boardLayer(screen))
 
 	// Movement animation is rendered above everything including EbitenUI windows.
-	s.drawMoveAnims(screen)
+	s.drawMoveAnims(s.boardLayer(screen))
 
 	// Send ready_to_play once after the first complete draw so the server
 	// knows the client is ready to receive game events.
@@ -423,7 +492,7 @@ func (s *Screen) Draw(screen *ebiten.Image) {
 				Text: fmt.Sprintf("Press <ability>[%s]</ability> to toggle this log", game.KeyName(keys.ShowGameLog)),
 			})
 		}
-		if keys.ShowCoordinates != nil {
+		if keys.ShowCoordinates != nil && !s.snapshot.OpenBoard {
 			s.appendLogEntry(logMessage{
 				Text: fmt.Sprintf("Hold <ability>[%s]</ability> to show cell coordinates", game.KeyName(keys.ShowCoordinates)),
 			})
@@ -437,7 +506,7 @@ func (s *Screen) Draw(screen *ebiten.Image) {
 	}
 
 	s.drawRoundBanner(screen)
-	s.drawFloatingTexts(screen)
+	s.drawFloatingTexts(s.boardLayer(screen))
 
 	for _, d := range s.pendingDrawOps {
 		screen.DrawImage(d.img, d.op)
@@ -547,7 +616,9 @@ func (s *Screen) setupUI() {
 		// PostRenderHook is called after the main container renders but before
 		// EbitenUI windows (drag card, tooltips), giving us the correct layer order:
 		// hex fills → grid → unit portraits → drop zone FX → HUD badges → FX effects.
-		PostRenderHook: func(screen *ebiten.Image) {
+		PostRenderHook: func(whole *ebiten.Image) {
+			// The board, an open one larger than its room, stays out of the bars.
+			screen := s.boardLayer(whole)
 			vacated := s.vacatedCells()
 			s.drawBoard(screen, vacated)
 
@@ -556,7 +627,7 @@ func (s *Screen) setupUI() {
 
 			// unit portraits — sorted for deterministic overlap at hex borders.
 			for _, cell := range s.sortedCells {
-				if !vacated[cell.Coord] {
+				if !vacated[cell.Coord] && !s.hidden(cell.Coord) {
 					cell.RenderUnitLayer(screen)
 				}
 			}
@@ -568,13 +639,17 @@ func (s *Screen) setupUI() {
 			s.drawMoveHoverIcon(screen)
 			// HUD badges (hp, shield, move indicator).
 			for _, cell := range s.sortedCells {
-				if !vacated[cell.Coord] {
+				if !vacated[cell.Coord] && !s.hidden(cell.Coord) {
 					cell.RenderHUDLayer(screen)
 				}
 			}
+			// the foes and the fallen fading out after a battle won.
+			s.drawFading(screen)
 			// FX (damage numbers, attack effects).
 			for _, cell := range s.sortedCells {
-				cell.RenderFXLayer(screen)
+				if !s.hidden(cell.Coord) {
+					cell.RenderFXLayer(screen)
+				}
 			}
 
 			if s.showCellCoordinates {
@@ -584,10 +659,10 @@ func (s *Screen) setupUI() {
 			// ...
 			// Dev panel rendered on top of hex layer.
 			if s.devPanelRef != nil {
-				s.devPanelRef.Render(screen)
+				s.devPanelRef.Render(whole)
 			}
 			// Timer bar — rendered above hex layers but below EbitenUI tooltips.
-			s.drawTurnTimer(screen)
+			s.drawTurnTimer(whole)
 		},
 	}
 
@@ -645,6 +720,15 @@ func (s *Screen) refreshStatusBar() {
 func (s *Screen) updateActiveUnitStatusLabel() {
 	u := s.unitByID(s.activeUnitID)
 	if u == nil {
+		return
+	}
+
+	if u.Pet && !u.IsOpponent {
+		s.setStatus(u.Name + " has a mind of its own")
+		return
+	}
+	if s.auto.on {
+		s.setStatus("Auto battle is on")
 		return
 	}
 
