@@ -300,7 +300,7 @@ func (l loot) shieldStats(rng *rand.Rand) (hp, atk int) {
 	}
 }
 
-// Chest is a chest on the level: a hero who steps on it opens it.
+// Chest is a chest on the level: a hero sent to open it does, see OpenChest.
 type Chest struct {
 	Cell ds.HexCoord
 	Open bool
@@ -486,21 +486,41 @@ func (r *Run) potions() int {
 	return n
 }
 
-// openChests opens the chests the heroes still standing stand on.
-func (r *Run) openChests() {
-	for i := range r.chests {
-		c := &r.chests[i]
-		if c.Open {
+// ShutChestAt reports whether a chest not opened yet is on c.
+func (r *Run) ShutChestAt(c ds.HexCoord) bool {
+	return slices.ContainsFunc(r.chests, func(ch Chest) bool { return ch.Cell == c && !ch.Open })
+}
+
+// OpenChest sends the party to the chest on c to open it: those who only pass by one, or
+// stop on it, leave it shut. It reports whether they set out.
+func (r *Run) OpenChest(c ds.HexCoord) bool {
+	defer r.act(DoOpenChest, c.Q, c.R)()
+	if !r.ShutChestAt(c) || !r.WalkTo(c) {
+		return false
+	}
+	r.opening, r.toOpen = true, c
+
+	return true
+}
+
+// openChest opens the chest the party is sent to, once a hero still standing is on it.
+func (r *Run) openChest() {
+	if !r.opening {
+		return
+	}
+	for h := range r.heroes {
+		if r.stats[h].HP <= 0 || r.heroes[h].cell != r.toOpen {
 			continue
 		}
-		for h := range r.heroes {
-			if r.stats[h].HP > 0 && r.heroes[h].cell == c.Cell {
+		r.opening = false
+		for i := range r.chests {
+			if c := &r.chests[i]; c.Cell == r.toOpen && !c.Open {
 				c.Open = true
 				r.find(c.item)
 				r.treasure(uint64(i)) //nolint:gosec // an index
-
-				break
 			}
 		}
+
+		return
 	}
 }

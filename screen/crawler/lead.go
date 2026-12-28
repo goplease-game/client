@@ -58,7 +58,7 @@ func (s *Screen) leadOn(cell ds.HexCoord, at image.Point, ticks int) {
 	s.lead.cell, s.lead.from = cell, party
 
 	goal := cell
-	if !known && !(s.run.Seen(cell) && s.run.Level.IsFloor(cell)) { // not where a foe stands
+	if !known && (!s.run.Seen(cell) || !s.run.Level.IsFloor(cell)) { // not where a foe stands
 		if near, ok := s.run.Toward(cell); ok {
 			goal = near
 		}

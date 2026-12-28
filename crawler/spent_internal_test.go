@@ -55,7 +55,10 @@ func TestMerchantAndHealerStay(t *testing.T) {
 		r := withKeeper(k)
 		r.stats[0].HP = 1
 		r.Heal()
-		for len(r.goods) > 0 && r.BuyWare(0) {
+		for len(r.goods) > 0 {
+			if !r.BuyWare(0) {
+				break
+			}
 		}
 		if len(r.DismissKeepers()) != 0 {
 			t.Errorf("keeper %d leaves", k)

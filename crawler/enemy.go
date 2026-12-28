@@ -163,7 +163,7 @@ func FoeByID(id FoeID) (Foe, bool) {
 }
 
 // Enemy is one foe on the level, where it stands.
-type Enemy struct {
+type Enemy struct { //nolint:recvcheck // small ones go by value
 	Foe  FoeID
 	Cell ds.HexCoord
 	// Aggro is the foe's aggression radius: a hero it sees this many cells
@@ -187,7 +187,7 @@ type Enemy struct {
 // Pack is foes standing together in one room. They stand still until a
 // hero comes within the aggression radius of one, and then the party has to
 // face them all.
-type Pack struct {
+type Pack struct { //nolint:recvcheck // as Enemy
 	Enemies []Enemy
 	Room    int  // the room the pack stands in
 	noticed bool // the party has seen it, see Run.notice

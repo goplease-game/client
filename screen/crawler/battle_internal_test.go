@@ -73,7 +73,7 @@ func TestFallenHeroIsLost(t *testing.T) {
 	}
 	out[1].HP = 0
 	s.EndBattle(&dungeon.Outcome{End: dungeon.Won, Heroes: out}, [][]Better{{{dungeon.SkillStab, dungeon.MaxSkillLevel}}, {{dungeon.SkillCleave, 2}}, nil})
-	if s.run.Heroes() != 2 || len(s.heroes) != 2 || s.heroes[0].Name != "Bas" || s.heroes[1].Name != "Silver" {
+	if s.run.Heroes() != 2 || len(s.heroes) != 2 || s.heroes[0].Name != "Bas" || s.heroes[1].Name != "Silver" { //nolint:goconst // a name in a test
 		t.Fatalf("%d heroes left, %d on screen", s.run.Heroes(), len(s.heroes))
 	}
 	if cards := heroCards(s.run, s.heroes); cards[1].name != "Silver" || cards[1].hp != 7 {

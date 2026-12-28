@@ -46,7 +46,7 @@ func (s *Screen) catch() {
 
 // handleCat does d to the cat, and tells the player what has come of it.
 func (s *Screen) handleCat(d catDeed) {
-	at, _, _, _ := s.run.Cat()
+	at, _, _, _ := s.run.Cat() //nolint:dogsled // only where it is
 	if !s.run.HandleCat(d.deed) {
 		return
 	}

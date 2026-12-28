@@ -176,7 +176,8 @@ func TestPotionsAreTakenFromTheBagInBattle(t *testing.T) {
 	r.bag = []ItemID{ItemHealingPotion, ItemGladius, ItemHealingPotion}
 
 	s := r.Supply()
-	if !s.Take(1, ItemHealingPotion) || !s.Take(1, ItemHealingPotion) || s.Take(0, ItemHealingPotion) {
+	first, second := s.Take(1, ItemHealingPotion), s.Take(1, ItemHealingPotion)
+	if !first || !second || s.Take(0, ItemHealingPotion) {
 		t.Fatal("the bag does not give the two potions it has")
 	}
 	if len(r.bag) != 3 {

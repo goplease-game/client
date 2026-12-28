@@ -2,8 +2,6 @@ package crawler
 
 import (
 	"testing"
-
-	"github.com/goplease-game/client/ds"
 )
 
 // The wind blows into a way near the party it has not gone, while the party stands.
@@ -56,6 +54,6 @@ func TestWindBlowsWhereThePartyHasNotBeen(t *testing.T) {
 	}
 	blow(windDelay + windRise)
 	if len(s.wind.ways) != 0 {
-		t.Fatalf("it blows to nowhere, %v", ds.HexCoord(end))
+		t.Fatalf("it blows to nowhere, %v", end)
 	}
 }

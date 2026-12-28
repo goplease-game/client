@@ -90,6 +90,7 @@ func TestDungeonFoesMayGoFirst(t *testing.T) {
 // TestDungeonBattlePlaysToTheEnd has the bot's goblin go round the room
 // and beat heroes who only wait.
 func TestDungeonBattlePlaysToTheEnd(t *testing.T) {
+	t.Parallel()
 	for name, foesFirst := range map[string]bool{"a hero first": false, "a foe first": true} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

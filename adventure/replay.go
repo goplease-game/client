@@ -210,7 +210,8 @@ func (f *Fight) play(moves []dungeon.Move) error {
 			return err
 		}
 		done, err := catchUp()
-		if err = errors.Join(midTurn, err); err != nil {
+		err = errors.Join(midTurn, err)
+		if err != nil {
 			return err
 		}
 		if !stepped && !done && !f.isOver() {

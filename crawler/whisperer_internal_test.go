@@ -107,7 +107,8 @@ func TestWhatTheWhispererCounts(t *testing.T) {
 		t.Errorf("%d of %d foes left, want %d of %d", left, all, foes-beaten, foes)
 	}
 	r.heroes[0].cell = r.chests[0].Cell
-	r.openChests()
+	r.opening, r.toOpen = true, r.chests[0].Cell
+	r.openChest()
 	if left, all := r.ChestsLeft(); left != chests-1 || all != chests {
 		t.Errorf("%d of %d chests left, want %d of %d", left, all, chests-1, chests)
 	}

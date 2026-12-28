@@ -9,13 +9,18 @@ import (
 
 // send sends the party to c, clicked or with the cursor, held down, drawn
 // over it. To stairs down it goes off at once only from a cleared level:
-// clicked, it is asked first, and drawn over them, it does not go there.
+// clicked, it is asked first, and drawn over them, it does not go there. A chest it opens
+// only if that is clicked.
 func (s *Screen) send(c ds.HexCoord, clicked bool) {
 	if c == s.run.Level.Exit && s.run.Seen(c) && s.run.Sealed() {
 		if clicked {
 			s.shutOut()
 		}
 
+		return
+	}
+	if clicked && s.run.ShutChestAt(c) {
+		s.run.OpenChest(c)
 		return
 	}
 	deep, ok := s.run.Level.Hideout.Stairs()

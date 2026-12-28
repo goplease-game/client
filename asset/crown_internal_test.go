@@ -29,7 +29,8 @@ func TestCrown(t *testing.T) {
 	if gold == 0 || white < gold {
 		t.Errorf("%d pixels of the crown, %d of the rat", gold, white)
 	}
-	if _, err := decodeAsset(path.Join(dataDir, PortraitPath("nobody"+Crowned))); err == nil {
+	_, err = decodeAsset(path.Join(dataDir, PortraitPath("nobody"+Crowned)))
+	if err == nil {
 		t.Error("nobody wears a crown")
 	}
 }

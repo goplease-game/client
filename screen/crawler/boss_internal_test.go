@@ -46,8 +46,10 @@ func TestWayOutLooksOfItsOwn(t *testing.T) {
 
 // All the built-in heroes but Mist are paid with.
 func TestWhoIsOnTheList(t *testing.T) {
-	names := []string{"Somebody Else"}
-	for _, u := range party.Default().Units {
+	units := party.Default().Units
+	names := make([]string, 1, 1+len(units))
+	names[0] = "Somebody Else"
+	for _, u := range units {
 		names = append(names, u.Name)
 	}
 	for _, name := range names {

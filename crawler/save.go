@@ -225,13 +225,13 @@ func (s *cellSet) UnmarshalJSON(data []byte) error {
 }
 
 // MarshalJSON writes the run out, to go on from by UnmarshalJSON.
-func (r *Run) MarshalJSON() ([]byte, error) { return json.Marshal(r.saved()) }
+func (r *Run) MarshalJSON() ([]byte, error) { return json.Marshal(r.saved()) } //nolint:musttag // by the names of the fields
 
 // UnmarshalJSON makes r the run MarshalJSON has written out. A party that was in a
 // battle is before it again: Fighting tells.
 func (r *Run) UnmarshalJSON(data []byte) error {
 	var sv savedRun
-	err := json.Unmarshal(data, &sv)
+	err := json.Unmarshal(data, &sv) //nolint:musttag // as in MarshalJSON
 	if err != nil {
 		return err
 	}
@@ -348,7 +348,10 @@ func (sv *savedLevel) level() *Level {
 }
 
 func (b *skillBook) saved() []savedSkill {
-	var out []savedSkill
+	if len(*b) == 0 {
+		return nil
+	}
+	out := make([]savedSkill, 0, len(*b))
 	for _, k := range *b {
 		out = append(out, savedSkill{ID: k.ID, Level: k.Level, Uses: k.uses, Innate: k.innate})
 	}
@@ -367,7 +370,7 @@ func bookOf(skills []savedSkill) skillBook {
 
 // MarshalJSON writes out the hero who has stayed behind.
 func (c *Companion) MarshalJSON() ([]byte, error) {
-	return json.Marshal(savedHero{
+	return json.Marshal(savedHero{ //nolint:musttag // by the names of the fields
 		Gear: c.gear.slots, Stats: c.stats, Skills: c.skills.saved(), Hidden: c.hidden, Order: c.order, Depth: c.depth,
 	})
 }
@@ -375,7 +378,7 @@ func (c *Companion) MarshalJSON() ([]byte, error) {
 // UnmarshalJSON makes c the hero MarshalJSON has written out.
 func (c *Companion) UnmarshalJSON(data []byte) error {
 	var h savedHero
-	err := json.Unmarshal(data, &h)
+	err := json.Unmarshal(data, &h) //nolint:musttag // as in MarshalJSON
 	if err != nil {
 		return err
 	}

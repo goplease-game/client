@@ -63,9 +63,10 @@ const (
 // cat is the cat on the level: it goes about its room, and has to be driven into a corner. It
 // moves only while the party walks, as the thief does.
 type cat struct {
+	stride
+
 	cell ds.HexCoord
 	room int // the one of Level.Rooms it does not leave
-	stride
 }
 
 // catLore is what there has been between the party and the cat.

@@ -55,7 +55,7 @@ func TestPartyStaysInTheDungeon(t *testing.T) {
 		t.Errorf("heroes are met on %v, not %v", met, want)
 	}
 
-	data, err := json.Marshal(r)
+	data, err := json.Marshal(r) //nolint:errchkjson // it writes itself out
 	if err != nil {
 		t.Fatal(err)
 	}

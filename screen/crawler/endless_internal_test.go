@@ -2,6 +2,7 @@ package crawler
 
 import (
 	"encoding/json"
+	"maps"
 	"strings"
 	"testing"
 
@@ -23,9 +24,7 @@ func buttons(c *widget.Container) map[string]*widget.Button {
 				all[w.Text().Label] = w
 			}
 		case *widget.Container:
-			for k, b := range buttons(w) {
-				all[k] = b
-			}
+			maps.Copy(all, buttons(w))
 		}
 	}
 
@@ -48,7 +47,7 @@ func stayIn(s *Screen) (label string, b *widget.Button) {
 func won(t *testing.T, s *Screen) {
 	t.Helper()
 	var run map[string]any
-	data, err := json.Marshal(s.run)
+	data, err := json.Marshal(s.run) //nolint:errchkjson // it writes itself out
 	if err == nil {
 		err = json.Unmarshal(data, &run)
 	}

@@ -81,7 +81,8 @@ func windWays(run *dungeon.Run) [][][2]float64 {
 // smooth cuts the corners of line, its ends staying where they are.
 func smooth(line [][2]float64) [][2]float64 {
 	const near, far = 0.75, 0.25
-	out := [][2]float64{line[0]}
+	out := make([][2]float64, 0, 2*len(line))
+	out = append(out, line[0])
 	for i := range len(line) - 1 {
 		a, b := line[i], line[i+1]
 		out = append(out,

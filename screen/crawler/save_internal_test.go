@@ -227,7 +227,7 @@ func TestAdventureIsSavedInTime(t *testing.T) {
 }
 
 func TestPartyStaysIfItCannotBeSaved(t *testing.T) {
-	k := saver{err: errors.New("no room")}
+	k := saver{err: errors.New("no room")} //nolint:err113 // a test
 	s := NewScreen([]Hero{adventurer("Bas", 0)}, nil, fixedSeed)
 	k.on(s)
 	exits := 0

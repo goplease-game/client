@@ -247,14 +247,15 @@ func (b *TextBox) Update(updObj *widget.UpdateObject) {
 	b.edited, b.caretMoved = false, false
 	b.followSlider()
 
-	if b.Disabled {
+	switch {
+	case b.Disabled:
 		b.composer.Cancel()
 		b.composition = ""
 		b.dragging = false
 		b.wheeled = false
-	} else if b.blurred {
+	case b.blurred:
 		b.handleMouse() // only the wheel: a click brings the focus
-	} else {
+	default:
 		b.handleInput()
 	}
 

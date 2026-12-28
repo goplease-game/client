@@ -54,7 +54,7 @@ func TestPersonalityGoesToBattleAndGrows(t *testing.T) {
 	}
 
 	p := r.Practice(0)
-	var got []SkillChange
+	got := make([]SkillChange, 0, 1)
 	for range practices[frenzy][0] {
 		got = append(got, p.Use(ability.AdventureFrenzy)...)
 	}

@@ -145,7 +145,8 @@ func (e *Enemy) Abilities(depth int) []ability.ID {
 	case e.Last():
 		level += lastSkillUp
 	}
-	ids := []ability.ID{f.basicAttack()}
+	ids := make([]ability.ID, 1, 1+len(e.Skills))
+	ids[0] = f.basicAttack()
 	for _, id := range e.Skills {
 		ids = append(ids, ability.AtLevel(id, level))
 	}

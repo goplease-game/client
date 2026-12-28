@@ -106,7 +106,8 @@ func TestDoorOpensWithAKey(t *testing.T) {
 
 	// The corners of the room are seen from inside.
 	goTo(t, r, along(v.Stairs, v.toMiddle(), 1))
-	goTo(t, r, v.Chest)
+	r.OpenChest(v.Chest)
+	ticks(r, 60*StepTicks)
 	if c := r.Chests()[chests]; !c.Open || c.Cell != v.Chest {
 		t.Fatal("the chest in the vault does not open")
 	}

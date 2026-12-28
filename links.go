@@ -16,6 +16,9 @@ var links = map[string]string{
 	"golang":          "https://go.dev",
 	"ebitengine":      "https://ebitengine.org",
 	"ebitenui":        "https://github.com/ebitenui/ebitenui",
+	"game-icons":      "https://game-icons.net",
+	"cc-by-3.0":       "https://creativecommons.org/licenses/by/3.0/",
+	"credits":         "https://github.com/goplease-game/client/blob/main/asset/data/CREDITS.MD",
 	"discord":         "https://discord.gg/8KPNMrFT9v",
 	"latest-releases": "https://github.com/goplease-game/client/releases/latest",
 }

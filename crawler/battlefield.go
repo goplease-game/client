@@ -292,7 +292,7 @@ func (r *Run) makeRoom() {
 			return c
 		}
 		free := nearest(c, 1, r.Level.IsFloor, func(c ds.HexCoord) bool {
-			return !r.SomeoneAt(c) && !r.enemyAt(c) && !r.Level.IsStairs(c) && !r.buttonAt(c) && !r.closedChestAt(c) &&
+			return !r.SomeoneAt(c) && !r.enemyAt(c) && !r.Level.IsStairs(c) && !r.buttonAt(c) && !r.ShutChestAt(c) &&
 				!slices.ContainsFunc(r.heroes, func(w walker) bool { return w.cell == c })
 		})
 		if len(free) == 0 {
@@ -309,10 +309,6 @@ func (r *Run) makeRoom() {
 			p.Enemies[i].Cell = aside(p.Enemies[i].Cell)
 		}
 	}
-}
-
-func (r *Run) closedChestAt(c ds.HexCoord) bool {
-	return slices.ContainsFunc(r.chests, func(ch Chest) bool { return ch.Cell == c && !ch.Open })
 }
 
 // survivors returns the pack as it is after a battle its foes came out of as

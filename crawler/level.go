@@ -93,6 +93,16 @@ func (l *Level) RoomAt(c ds.HexCoord) int {
 	return -1
 }
 
+// IsLast reports whether this is the last level of the dungeon: there is the way out. Those
+// below it have stairs down, as those above.
+func (l *Level) IsLast() bool {
+	return l.Depth == MaxDepth
+}
+
+// HasBoss reports whether a boss keeps the exit of the level shut: on the last level, and on
+// every MaxDepth-th below it.
+func (l *Level) HasBoss() bool { return l.Depth%MaxDepth == 0 }
+
 // deadEnd reports whether there is only one way into room i, so that whoever goes there has to
 // come back by it. The way to a locked door is not counted: it may never be opened.
 func (l *Level) deadEnd(i int) bool {
@@ -133,16 +143,6 @@ func (l *Level) deadEnd(i int) bool {
 
 	return len(way) == len(mouth)
 }
-
-// IsLast reports whether this is the last level of the dungeon: there is the way out. Those
-// below it have stairs down, as those above.
-func (l *Level) IsLast() bool {
-	return l.Depth == MaxDepth
-}
-
-// HasBoss reports whether a boss keeps the exit of the level shut: on the last level, and on
-// every MaxDepth-th below it.
-func (l *Level) HasBoss() bool { return l.Depth%MaxDepth == 0 }
 
 // walls returns the cells round the floor that are not floor themselves. A
 // line from floor to floor that leaves the floor crosses one of them.

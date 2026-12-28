@@ -17,23 +17,28 @@ type audience struct {
 var audiences = map[dungeon.FoeID]audience{
 	dungeon.BossCinder: {
 		"Visitors! Wait, I have a paper for this. I bought it for the seal. Look how it shines.",
-		"It says that the king has borrowed, and that he pays in adventurers. I would have preferred gold. Nobody asked me.",
+		"It says that the king has borrowed, and that he pays in adventurers. I would have preferred gold. " +
+			"You thought it was your own idea to come? They all do. That is not on the paper, I noticed it myself.",
 	},
 	dungeon.BossCount: {
 		"Good evening. Stand still, please. I count everybody twice.",
-		"The king's interest, almost on time. I shall count you once more when you are lying down.",
+		"The king's interest, almost on time. " +
+			"You all think it was your own idea to come. I count that, too. I shall count you once more when you are lying down.",
 	},
 	dungeon.BossMorsel: {
 		"Come in, dears, come in! Let me see who the king has sent me for supper.",
-		"There is a debt behind it, a very old one. I never read that far. I only read the names, as one reads a menu.",
+		"There is a debt behind it, a very old one. I never read that far. I only read the names, as one reads a menu. " +
+			"And you all think it was your own idea to come! It keeps the meat tender.",
 	},
 	dungeon.BossNobody: {
 		"Do not mind me, I am nobody important. I only keep the paper. Let me see who is on it.",
-		"The king has borrowed, and you are what he pays with. Please do not read the small print. Everybody who does gets upset.",
+		"The king has borrowed, and you are what he pays with. Please do not read the small print. Everybody who does gets upset. " +
+			"You thought it was your own idea to come, did you not? Somebody should have told you.",
 	},
 	dungeon.BossKing: {
 		"You are late. I am late, too, but I have an excuse. My grandson was to send you on Tuesday.",
-		"I borrowed the gold. Then I died, and bought my own debt. Now the boy pays me, in adventurers. The best deal I ever made.",
+		"I borrowed the gold. Then I died, and bought my own debt. Now the boy pays me, in adventurers. The best deal I ever made. " +
+			"And they always think it was their own idea to come! I taught him that.",
 	},
 }
 

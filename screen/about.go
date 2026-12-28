@@ -43,6 +43,9 @@ func NewAboutScreen(prevScreen *MainScreen) *AboutScreen {
 		"Dev hub: [link=source]Github[/link]",
 		" ",
 		"Built using [link=golang]Go[/link], [link=ebitengine]Ebitengine[/link] and [link=ebitenui]EbitenUI[/link].",
+		" ",
+		"Icons by Lorc, Delapouite and other contributors of [link=game-icons]game-icons.net[/link],",
+		"licensed under [link=cc-by-3.0]CC BY 3.0[/link], some changed. See the [link=credits]full credits[/link].",
 	}
 
 	for _, line := range lines {

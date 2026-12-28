@@ -21,6 +21,7 @@ type Do string
 // journal that cannot be played over.
 const (
 	DoWalk           Do = "walk"
+	DoOpenChest      Do = "open_chest"
 	DoWalkToStairs   Do = "walk_to_stairs"
 	DoJumpToStairs   Do = "jump_to_stairs"
 	DoStop           Do = "stop"
@@ -137,12 +138,14 @@ func (r *Run) note(c Command) {
 
 // Do does what c says, as the player did. DoJoin, DoSwap and DoBattle take more than the
 // run knows: they are the adventure package's to do.
-func (r *Run) Do(c Command) error { //nolint:gocyclo // a list
+func (r *Run) Do(c Command) error {
 	n := [3]int{}
 	copy(n[:], c.N)
 	switch c.Do {
 	case DoWalk:
 		r.WalkTo(ds.HexCoord{Q: n[0], R: n[1]})
+	case DoOpenChest:
+		r.OpenChest(ds.HexCoord{Q: n[0], R: n[1]})
 	case DoWalkToStairs:
 		r.WalkToStairs()
 	case DoJumpToStairs:

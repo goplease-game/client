@@ -94,7 +94,7 @@ func (r *Run) thiefWalks(c ds.HexCoord) bool {
 
 // vacant reports whether there is nothing and nobody on floor cell c.
 func (r *Run) vacant(c ds.HexCoord) bool {
-	return r.thiefWalks(c) && !r.Level.IsStairs(c) && !r.buttonAt(c) && !r.closedChestAt(c) &&
+	return r.thiefWalks(c) && !r.Level.IsStairs(c) && !r.buttonAt(c) && !r.ShutChestAt(c) &&
 		!slices.ContainsFunc(r.heroes, func(w walker) bool { return w.cell == c || w.from() == c })
 }
 

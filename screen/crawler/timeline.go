@@ -342,7 +342,7 @@ func (st *stop) build(turns []turn, curves *chart, i int, at place) *widget.Cont
 		widget.ContainerOpts.Layout(widget.NewAnchorLayout()),
 		widget.ContainerOpts.WidgetOpts(append(opts, widget.WidgetOpts.MinSize(at.width, at.high))...),
 	)
-	name, clr := strconv.Itoa(st.depth), color.Color(gearLabelColor)
+	name, clr := strconv.Itoa(st.depth), gearLabelColor
 	if st.rest {
 		name = ""
 		if at.width >= restRoom {

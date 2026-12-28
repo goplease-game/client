@@ -133,17 +133,6 @@ func (b *SlidingMenuButton) WithPictures(paths ...string) *SlidingMenuButton {
 	return b
 }
 
-// nextPicture has any of the button's pictures but the one it shows be its icon.
-func (b *SlidingMenuButton) nextPicture() {
-	others := slices.DeleteFunc(slices.Clone(b.pics), func(p string) bool { return p == b.pic })
-	if len(others) > 0 {
-		b.pic = others[rand.IntN(len(others))] //nolint:gosec // a picture, not a secret
-	}
-}
-
-// hasIcon reports whether an icon comes in beside the text.
-func (b *SlidingMenuButton) hasIcon() bool { return b.icon != "" || b.pic != "" }
-
 // SlidingLeft makes the text slide left instead, to just right of the icon
 // at the left edge: for a button that goes back.
 func (b *SlidingMenuButton) SlidingLeft() *SlidingMenuButton {
@@ -217,6 +206,17 @@ func (b *SlidingMenuButton) Reset() {
 	b.label.hovered, b.label.lift, b.label.shift = false, 0, 0
 	b.label.apply()
 }
+
+// nextPicture has any of the button's pictures but the one it shows be its icon.
+func (b *SlidingMenuButton) nextPicture() {
+	others := slices.DeleteFunc(slices.Clone(b.pics), func(p string) bool { return p == b.pic })
+	if len(others) > 0 {
+		b.pic = others[rand.IntN(len(others))] //nolint:gosec // a picture, not a secret
+	}
+}
+
+// hasIcon reports whether an icon comes in beside the text.
+func (b *SlidingMenuButton) hasIcon() bool { return b.icon != "" || b.pic != "" }
 
 // hoverShift is how far right the text goes while the button is hovered:
 // over toward the right edge, until just the icon fits between them, or,

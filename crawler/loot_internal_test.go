@@ -250,6 +250,14 @@ func TestChestIsOpenedOnce(t *testing.T) {
 	r.packs = nil
 	c := r.Chests()[0]
 	r.heroes[0] = walker{cell: c.Cell}
+	r.look()
+	r.Tick()
+	if r.Chests()[0].Open {
+		t.Fatal("a chest nobody was sent to is open")
+	}
+	if !r.OpenChest(c.Cell) {
+		t.Fatal("the chest under the hero cannot be opened")
+	}
 	r.Tick()
 	taken, coins := r.TakeFound()
 	found := idsOf(taken)
@@ -263,6 +271,43 @@ func TestChestIsOpenedOnce(t *testing.T) {
 	r.Tick()
 	if found, more := r.TakeFound(); len(r.Bag()) != had || len(found) != 0 || more != 0 {
 		t.Fatal("the chest was opened twice")
+	}
+}
+
+// Only the chest the party is sent to open opens, and only if nothing changes on the way.
+func TestChestOpensOnlyWhenSentTo(t *testing.T) {
+	r := NewRun(1, 1)
+	r.packs = nil
+	r.chests = r.chests[:1]
+	c := &r.chests[0]
+	near := r.Hero(0).Neighbors()
+	i := slices.IndexFunc(near[:], r.CanWalkTo)
+	c.Cell = near[i]
+	start := r.Hero(0)
+
+	r.WalkTo(c.Cell)
+	ticks(r, 3*StepTicks)
+	if r.Hero(0) != c.Cell || c.Open {
+		t.Fatalf("passed by, it is open: %t", c.Open)
+	}
+	r.WalkTo(start)
+	ticks(r, 3*StepTicks)
+	r.OpenChest(c.Cell)
+	r.WalkTo(start) // changed their mind
+	ticks(r, 3*StepTicks)
+	r.WalkTo(c.Cell)
+	ticks(r, 3*StepTicks)
+	if c.Open {
+		t.Fatal("it opens though the party was sent elsewhere since")
+	}
+	r.WalkTo(start)
+	ticks(r, 3*StepTicks)
+	if !r.OpenChest(c.Cell) {
+		t.Fatal("there is no way to it")
+	}
+	ticks(r, 3*StepTicks)
+	if !c.Open || r.OpenChest(c.Cell) {
+		t.Fatalf("sent to open it, it is open: %t", c.Open)
 	}
 }
 

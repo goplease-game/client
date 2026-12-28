@@ -158,6 +158,9 @@ type Run struct {
 	// on talkTo, or to open the door there.
 	talking bool
 	talkTo  ds.HexCoord
+	// opening is set while the party is on its way to open the chest on toOpen.
+	opening bool
+	toOpen  ds.HexCoord
 
 	seen      map[ds.HexCoord]bool // every cell the party has seen on this level
 	seenFloor int                  // how many of the seen are floor, but for the vaults'
@@ -343,6 +346,7 @@ func (r *Run) WalkTo(c ds.HexCoord) bool {
 		return false
 	}
 	r.talking, r.talkTo = talk, at
+	r.opening = false
 	for i := range r.heroes {
 		r.heroes[i].path = paths[i]
 	}
@@ -370,11 +374,11 @@ func (r *Run) JumpToStairs() bool {
 	if r.won || r.lost || r.facing >= 0 || !r.Cleared() {
 		return false
 	}
-	cells := nearest(r.Level.Exit, len(r.heroes), r.CanWalkTo, func(c ds.HexCoord) bool { return c != r.Level.Exit && !r.buttonAt(c) })
+	cells := nearest(r.Level.Exit, len(r.heroes), r.CanWalkTo, func(c ds.HexCoord) bool { return c != r.Level.Exit && !r.buttonAt(c) && !r.ShutChestAt(c) })
 	if len(cells) < len(r.heroes) {
 		return false
 	}
-	r.talking = false
+	r.talking, r.opening = false, false
 	for i, c := range cells {
 		r.heroes[i] = walker{cell: c}
 	}
@@ -387,7 +391,7 @@ func (r *Run) JumpToStairs() bool {
 // cell are parted: the later goes on to the nearest free one.
 func (r *Run) Stop() {
 	defer r.act(DoStop)()
-	r.talking = false
+	r.talking, r.opening = false, false
 	for i := range r.heroes {
 		w := &r.heroes[i]
 		if len(w.path) > 1 {
@@ -406,7 +410,9 @@ func (r *Run) Stop() {
 			taken[end] = true
 			continue
 		}
-		free := nearest(end, 1, r.CanWalkTo, func(c ds.HexCoord) bool { return !taken[c] && !r.Level.IsStairs(c) && !r.buttonAt(c) })
+		free := nearest(end, 1, r.CanWalkTo, func(c ds.HexCoord) bool {
+			return !taken[c] && !r.Level.IsStairs(c) && !r.buttonAt(c) && !r.ShutChestAt(c)
+		})
 		if len(free) == 0 {
 			continue
 		}
@@ -448,8 +454,8 @@ func (r *Run) Tick() Event {
 		}
 		moved = moved || arrived
 	}
-	// Not only as a hero steps on one: a battle may leave them standing on it.
-	r.openChests()
+	// Not only as a hero steps on it: they may have been standing there.
+	r.openChest()
 	if moved {
 		r.look()
 		if r.notice() {
@@ -664,14 +670,14 @@ func (r *Run) rewear(i, was int) {
 // The cells the party goes to are c and those nearest round it. They are
 // handed out one by one, c first, each to the nearest hero without one,
 // so the party arrives without anyone crossing the whole group. The
-// stairs, and the button of a secret room, are only gone to when sent there: a
+// stairs, the button of a secret room and a shut chest are only gone to when sent there: a
 // hero standing round c does not take the party down by chance.
 func (r *Run) plan(c ds.HexCoord) (paths [][]ds.HexCoord, lead int) {
 	if !r.CanWalkTo(c) {
 		return nil, -1
 	}
 	dests := nearest(c, len(r.heroes), r.CanWalkTo, func(d ds.HexCoord) bool {
-		return d == c || !r.Level.IsStairs(d) && !r.buttonAt(d)
+		return d == c || !r.Level.IsStairs(d) && !r.buttonAt(d) && !r.ShutChestAt(d)
 	})
 
 	steps := make([]map[ds.HexCoord]int, len(r.heroes))
@@ -757,7 +763,7 @@ func (r *Run) arrive(l *Level) {
 	}
 	r.packs, r.chests = nil, nil
 	r.cat, r.farm = nil, nil
-	r.hasStranger, r.hasWhisperer, r.talking = false, false, false
+	r.hasStranger, r.hasWhisperer, r.talking, r.opening = false, false, false, false
 	if l.Rest {
 		r.furnishRest()
 	} else {

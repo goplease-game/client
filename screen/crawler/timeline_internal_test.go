@@ -27,10 +27,10 @@ func TestStopsFollowTheParty(t *testing.T) {
 			t.Errorf("stop %d, rest %v: %+v", st.depth, st.rest, st)
 		}
 		up, down := 0, 0
-		switch {
-		case st.depth == 2:
+		switch st.depth {
+		case 2:
 			down = 1
-		case st.depth == 6:
+		case 6:
 			up = 1 // who fell on the level, and who gave up at the rest
 		}
 		if len(st.above) != up || len(st.below) != down {

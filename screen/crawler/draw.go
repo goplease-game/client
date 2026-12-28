@@ -170,7 +170,7 @@ func cornersOf(l *dungeon.Level, c ds.HexCoord, doors bool) corners {
 	var open corners
 	for i, d := range edgeDirs {
 		nb := ds.HexCoord{Q: c.Q + d.Q, R: c.R + d.R}
-		open[i] = !l.IsFloor(nb) && !isRock(l, nb) && !(doors && l.LockedDoor(nb))
+		open[i] = !l.IsFloor(nb) && !isRock(l, nb) && (!doors || !l.LockedDoor(nb))
 	}
 
 	return open.round()
@@ -385,6 +385,7 @@ func (s *Screen) drawLevel(screen *ebiten.Image) {
 	s.drawTheft(screen)
 	s.drawTalkBubble(screen)
 	s.drawFoeTip(screen)
+	s.drawThingName(screen)
 }
 
 // appendBands appends what is drawn of wall cell c to p: a band along each

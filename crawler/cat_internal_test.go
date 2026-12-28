@@ -2,6 +2,7 @@ package crawler
 
 import (
 	"math/rand/v2"
+	"slices"
 	"testing"
 
 	"github.com/goplease-game/client/grid"
@@ -38,7 +39,7 @@ func TestCatIsCaughtInTheEnd(t *testing.T) {
 				continue
 			}
 			tried++
-			for i := 0; i < 60*TicksPerSecond; i++ {
+			for i := range 60 * TicksPerSecond {
 				if i%(TicksPerSecond/2) == 0 {
 					r.WalkTo(r.cat.cell)
 					clicks++
@@ -71,13 +72,7 @@ func TestCatIsCaughtInTheEnd(t *testing.T) {
 }
 
 func contains(r *Run, c *cat) bool {
-	for _, x := range r.Level.Rooms[c.room].Cells {
-		if x == c.cell {
-			return true
-		}
-	}
-
-	return false
+	return slices.Contains(r.Level.Rooms[c.room].Cells, c.cell)
 }
 
 // While the party stands, so does the cat.

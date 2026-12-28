@@ -148,7 +148,7 @@ func TestSignsOpenTheHideout(t *testing.T) {
 
 // What is in it can all be got to, and its floor, foes and chests are needed to clear the level once
 // it is found; before, only the whisperer's secrets count them.
-func TestHideoutContents(t *testing.T) {
+func TestHideoutContents(t *testing.T) { //nolint:gocyclo // a list of checks
 	for _, has := range hideouts {
 		for seed := int64(1); seed <= 12; seed++ {
 			r := withHideout(t, seed, 8, SignCrack, has)

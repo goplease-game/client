@@ -133,8 +133,9 @@ func keeperLeaves(p dungeon.KeeperPost) leaver {
 
 // letGo has the keepers with nothing more to offer the party fade away.
 func (s *Screen) letGo() {
-	var gone []leaver
-	for _, p := range s.run.DismissKeepers() {
+	posts := s.run.DismissKeepers()
+	gone := make([]leaver, 0, len(posts))
+	for _, p := range posts {
 		gone = append(gone, keeperLeaves(p))
 	}
 	if len(gone) > 0 {

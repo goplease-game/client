@@ -10,9 +10,9 @@ import (
 )
 
 const (
-	// TipShadow is how far a tooltip's shadow spreads round it; it falls
-	// TipShadowDrop pixels lower than it rises, as from a light above.
-	TipShadow     = 4
+	// TipShadow is how far a tooltip's shadow spreads round it.
+	TipShadow = 4
+	// TipShadowDrop is how much lower it falls than it rises, as from a light above.
 	TipShadowDrop = 1
 	// TipShadowAlpha is the shadow's darkness where it meets the tooltip.
 	TipShadowAlpha = 140

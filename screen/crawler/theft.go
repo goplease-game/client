@@ -68,7 +68,7 @@ func (s *Screen) updateTheft(dt float64) {
 	if was < theftCaught && th.t >= theftCaught {
 		sfx.Play(chalkSound)
 	}
-	_, _, _, running := s.run.Thief()
+	_, _, _, running := s.run.Thief() //nolint:dogsled // only whether he runs
 	th.on = running && th.hero < s.run.Heroes() && th.t < theftCaught+theftRingTime
 }
 

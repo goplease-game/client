@@ -151,6 +151,72 @@ func NewFight(b Battle) *Fight {
 	return f
 }
 
+// PackOf returns the pack a foe of slot is of; ok is false if there is no such foe.
+func (f *Fight) PackOf(slot int) (n int, ok bool) {
+	if slot < 1 || slot > len(f.packOf) {
+		return 0, false
+	}
+
+	return f.packOf[slot-1], true
+}
+
+// Watch has f follow the battle as it is fought in session.
+func (f *Fight) Watch(session *server.Session) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.session = session
+	f.last = time.Now()
+	f.look()
+	session.OnAction = f.note
+	session.OnGameOver = f.end
+}
+
+// Advise returns what a bot would do now for the player with unitID, whose turn it is. The
+// unit goes to no free cell of the board that walkable, if not nil, keeps it off.
+func (f *Fight) Advise(unitID string, walkable func(ds.HexCoord) bool) (bot.Advice, error) {
+	id, err := sds.ParseID(unitID)
+	if err != nil {
+		return bot.Advice{}, err
+	}
+	f.mu.Lock()
+	session := f.session
+	f.mu.Unlock()
+	snapshot, err := session.Snapshot(f.Scenario.P1.ID)
+	if err != nil {
+		return bot.Advice{}, err
+	}
+	var may func(server.HexCoord) bool
+	if walkable != nil {
+		may = func(c server.HexCoord) bool { return walkable(ds.HexCoord{Q: c.Q, R: c.R}) }
+	}
+
+	return bot.Advise(snapshot, id, may)
+}
+
+// Outcome returns how the battle ended. It waits for the end: call it once the player
+// has been told of it.
+func (f *Fight) Outcome() *dungeon.Outcome {
+	<-f.over
+
+	return &f.outcome
+}
+
+// Untold returns what each hero has got better at and the player was not told of in the
+// battle, by hero.
+func (f *Fight) Untold() [][]server.Lesson {
+	untold := make([][]server.Lesson, len(f.Battle.Heroes))
+	for n, u := range f.units.Heroes {
+		for _, l := range u.Untold() {
+			if l.Better != "" {
+				i := f.fielded[n]
+				untold[i] = append(untold[i], l)
+			}
+		}
+	}
+
+	return untold
+}
+
 // onBoard returns the cell of the battle's board that is cell c of the level: its cell
 // 0:0 is Field.Center.
 func (f *Fight) onBoard(c ds.HexCoord) server.HexCoord {
@@ -203,26 +269,6 @@ func (f *Fight) packFighters() (foes []scenario.Fighter, others [][]scenario.Fig
 	}
 
 	return foes, others
-}
-
-// PackOf returns the pack a foe of slot is of; ok is false if there is no such foe.
-func (f *Fight) PackOf(slot int) (n int, ok bool) {
-	if slot < 1 || slot > len(f.packOf) {
-		return 0, false
-	}
-
-	return f.packOf[slot-1], true
-}
-
-// Watch has f follow the battle as it is fought in session.
-func (f *Fight) Watch(session *server.Session) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.session = session
-	f.last = time.Now()
-	f.look()
-	session.OnAction = f.note
-	session.OnGameOver = f.end
 }
 
 // note writes down an action about to be handled.
@@ -314,36 +360,6 @@ func (f *Fight) end(res server.Result) {
 	close(f.over)
 }
 
-// Advise returns what a bot would do now for the player with unitID, whose turn it is. The
-// unit goes to no free cell of the board that walkable, if not nil, keeps it off.
-func (f *Fight) Advise(unitID string, walkable func(ds.HexCoord) bool) (bot.Advice, error) {
-	id, err := sds.ParseID(unitID)
-	if err != nil {
-		return bot.Advice{}, err
-	}
-	f.mu.Lock()
-	session := f.session
-	f.mu.Unlock()
-	snapshot, err := session.Snapshot(f.Scenario.P1.ID)
-	if err != nil {
-		return bot.Advice{}, err
-	}
-	var may func(server.HexCoord) bool
-	if walkable != nil {
-		may = func(c server.HexCoord) bool { return walkable(ds.HexCoord{Q: c.Q, R: c.R}) }
-	}
-
-	return bot.Advise(snapshot, id, may)
-}
-
-// Outcome returns how the battle ended. It waits for the end: call it once the player
-// has been told of it.
-func (f *Fight) Outcome() *dungeon.Outcome {
-	<-f.over
-
-	return &f.outcome
-}
-
 // heroes returns how the heroes stand, by hero.
 func (f *Fight) heroes() []dungeon.HeroOutcome {
 	b := &f.Battle
@@ -384,22 +400,6 @@ func (f *Fight) foes() [][]dungeon.FoeOutcome {
 	}
 
 	return out
-}
-
-// Untold returns what each hero has got better at and the player was not told of in the
-// battle, by hero.
-func (f *Fight) Untold() [][]server.Lesson {
-	untold := make([][]server.Lesson, len(f.Battle.Heroes))
-	for n, u := range f.units.Heroes {
-		for _, l := range u.Untold() {
-			if l.Better != "" {
-				i := f.fielded[n]
-				untold[i] = append(untold[i], l)
-			}
-		}
-	}
-
-	return untold
 }
 
 // learnBy has a unit of the battle learn by practice p.

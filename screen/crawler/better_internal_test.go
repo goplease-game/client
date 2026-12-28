@@ -1,6 +1,7 @@
 package crawler
 
 import (
+	"strings"
 	"testing"
 
 	dungeon "github.com/goplease-game/client/crawler"
@@ -26,13 +27,13 @@ func TestBetterLineIsAlwaysTheSame(t *testing.T) {
 
 // said returns the words of n.
 func said(n lootNote) string {
-	str := ""
+	var str strings.Builder
 	parts, _ := n.shown()
 	for _, p := range parts {
-		str += p.text
+		str.WriteString(p.text)
 	}
 
-	return str
+	return str.String()
 }
 
 func TestOnlyMasteryIsGold(t *testing.T) {

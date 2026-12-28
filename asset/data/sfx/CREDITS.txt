@@ -45,3 +45,27 @@ teleport_out.ogg
 
 translocation.ogg
  > Swoosh 2.wav by AudioPapkin -- https://freesound.org/s/432294/ -- License: Creative Commons 0
+
+coins_1.ogg, coins_2.ogg, coins_3.ogg, coins_4.ogg, coins_5.ogg, 
+ > Coin Payment by moogleoftheages -- https://freesound.org/s/561359/ -- License: Creative Commons 0
+
+coins_6.ogg
+ > Bag_Of_Coins by wjb_88 -- https://freesound.org/s/828846/ -- License: Creative Commons 0
+
+new_item.ogg
+ > Open Bag Sound by Rickplayer -- https://freesound.org/s/531499/ -- License: Creative Commons 0
+
+chalk.ogg
+ > 10_psani_kridou.wav by 13GPanska_Markova_Lucie -- https://freesound.org/s/379893/ -- License: Creative Commons 0
+
+potion_drink.ogg
+ > Potion - drink - swallow.wav by ValentinPetiteau -- https://freesound.org/s/574077/ -- License: Creative Commons 0
+
+heal.ogg
+ > GAMEVideo_bubble power ups_Funky Audio_FASS.wav by Funky_Audio -- https://freesound.org/s/702995/ -- License: Creative Commons 0
+
+swoosh.ogg
+ > Clean fast Swoosh.aiff by Danjocross -- https://freesound.org/s/507466/ -- License: Creative Commons 0
+
+time_warp.ogg
+ > Magic Spell 09, Remastered 01.wav by LilMati -- https://freesound.org/s/659595/ -- License: Creative Commons 0

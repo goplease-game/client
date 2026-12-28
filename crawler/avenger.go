@@ -153,6 +153,6 @@ func (r *Run) Hunter() (at, next ds.HexCoord, t float64, noticed, ok bool) {
 	return at, r.stride.next, float64(r.stride.step) / avengerStepTicks, p.noticed, true
 }
 
-// Hunting reports whether the pack goes about after the party: where it is is known only while
+// Hunting reports whether the pack goes about after the party: its place is known only while
 // it is in sight.
 func (p Pack) Hunting() bool { return p.hunting }

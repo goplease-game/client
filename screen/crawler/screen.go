@@ -220,7 +220,7 @@ func newScreen(heroes, others []Hero, seed func() int64) *Screen {
 
 // Update walks the hero, follows them with the camera and handles the
 // player's clicks.
-func (s *Screen) Update(_ *game.Game) (game.Screen, error) {
+func (s *Screen) Update(_ *game.Game) (game.Screen, error) { //nolint:gocyclo // a list of what goes on
 	if s.next != nil {
 		return s.next, nil
 	}
@@ -514,7 +514,7 @@ func (s *Screen) handleMouse() {
 	if !s.hoverOK {
 		return
 	}
-	if s.overSomeone() || s.overHiddenWay() {
+	if _, _, onThing := s.thingUnderCursor(); onThing || s.overSomeone() || s.overHiddenWay() {
 		// The HUD resets the cursor every Update, so this has to come after it.
 		input.SetCursorShape(input.CURSOR_POINTER)
 	}
@@ -524,7 +524,9 @@ func (s *Screen) handleMouse() {
 		s.run.Stop()
 	case inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft):
 		s.beginLead(cell)
-		s.lead.off = onCat // it runs from under the cursor, which then would lead the party elsewhere
+		// The cat runs from under the cursor, and the camera moves a chest from under it: that
+		// would lead the party elsewhere.
+		s.lead.off = onCat || s.run.ShutChestAt(cell)
 		s.send(cell, true)
 	case ebiten.IsMouseButtonPressed(ebiten.MouseButtonLeft) && !s.overSomeone() && !s.overDoor() && !s.overHiddenWay():
 		s.leadOn(cell, image.Pt(mx, my), inpututil.MouseButtonPressDuration(ebiten.MouseButtonLeft))

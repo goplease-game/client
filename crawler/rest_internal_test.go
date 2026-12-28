@@ -59,7 +59,7 @@ func TestTheWayDownHasPlacesToRest(t *testing.T) {
 	}
 }
 
-func TestRestHasAMerchantAndNoFoes(t *testing.T) {
+func TestRestHasAMerchantAndNoFoes(t *testing.T) { //nolint:gocyclo // a list of checks
 	met := map[Keeper]int{}
 	chests, guests, hideouts := 0, 0, 0
 	const runs = 400
@@ -174,7 +174,7 @@ func TestSecretRoomAtRest(t *testing.T) {
 	for _, c := range slices.Concat(r.Level.Hideout.Passage, r.Level.Hideout.Cells) {
 		r.seen[c] = true
 	}
-	if !r.WalkTo(r.Chests()[0].Cell) {
+	if !r.OpenChest(r.Chests()[0].Cell) {
 		t.Fatal("there is no way to the chest")
 	}
 	ticks(r, 60*StepTicks)

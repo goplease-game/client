@@ -42,7 +42,7 @@ func TestSkillsAreDraggedIntoOrder(t *testing.T) {
 	was := s.run.Abilities(0)
 	want := func(what string, order ...int) {
 		t.Helper()
-		var ids []ability.ID
+		ids := make([]ability.ID, 0, len(order))
 		for _, n := range order {
 			ids = append(ids, was[n])
 		}

@@ -7,6 +7,8 @@ import (
 
 // Tally is what an adventure came to, from its start.
 type Tally struct {
+	Fight
+
 	// Visited are the levels the party has been on, Passed those it left by the
 	// stairs, and Cleared those with nothing left to do, see Run.Cleared.
 	Visited, Passed, Cleared int
@@ -26,7 +28,6 @@ type Tally struct {
 	Slain map[FoeID]int
 	// Battles are the battles fought, and Escapes those the party got away from.
 	Battles, Escapes int
-	Fight
 	// Exploring is the time out of battle; Fight.Time has it, too.
 	Exploring time.Duration
 

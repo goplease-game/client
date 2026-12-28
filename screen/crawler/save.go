@@ -97,7 +97,7 @@ func loadHeroes(heroes []savedHero) []Hero {
 // PeekSave returns what to tell of the adventure saved as data.
 func PeekSave(data []byte) (SaveInfo, error) {
 	var info SaveInfo
-	err := json.Unmarshal(data, &info)
+	err := json.Unmarshal(data, &info) //nolint:musttag // by the names of the fields
 	if err != nil {
 		return SaveInfo{}, fmt.Errorf("saved adventure: %w", err)
 	}
@@ -115,7 +115,7 @@ func readSave(data []byte) (*saved, error) {
 		return nil, fmt.Errorf("saved adventure: %w: %d, not %d", ErrOtherVersion, info.Version, saveVersion)
 	}
 	var sv saved
-	err = json.Unmarshal(data, &sv)
+	err = json.Unmarshal(data, &sv) //nolint:musttag // by the names of the fields
 	if err != nil {
 		return nil, fmt.Errorf("saved adventure: %w", err)
 	}
@@ -190,7 +190,7 @@ func (s *Screen) saveData() ([]byte, error) {
 		sv.Turns = append(sv.Turns, savedTurn{Hero: savedHero{Hero: t.Hero, Own: t.own, Back: t.back}, Fate: t.fate, Depth: t.depth})
 	}
 
-	return json.Marshal(sv)
+	return json.Marshal(sv) //nolint:musttag // by the names of the fields
 }
 
 // save saves the adventure, unless it is over, and reports whether it is safe to

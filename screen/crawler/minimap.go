@@ -156,7 +156,7 @@ func marksOf(run *dungeon.Run) []minimapMark {
 		}
 	}
 	for _, c := range run.Level.Stairs() {
-		var clr color.Color = exitLit
+		clr := exitLit
 		if c == run.Level.Exit {
 			_, clr, _ = exitLook(run.Level, run.Sealed())
 		}

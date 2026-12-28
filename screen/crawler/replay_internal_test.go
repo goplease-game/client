@@ -163,7 +163,9 @@ func (g *gambler) walk() {
 	case n < 9 && len(edge) > 0:
 		run.WalkTo(edge[g.rng.IntN(len(edge))])
 	default:
-		run.WalkTo(seen[g.rng.IntN(len(seen))])
+		if c := seen[g.rng.IntN(len(seen))]; !run.OpenChest(c) {
+			run.WalkTo(c)
+		}
 	}
 }
 
@@ -364,7 +366,7 @@ func (g *gambler) unit(queue []*server.Unit, turn server.PlayUnitPayload) *serve
 func state(t *testing.T, run *dungeon.Run) []byte {
 	t.Helper()
 	run.TakeFound()
-	data, err := json.Marshal(run)
+	data, err := json.Marshal(run) //nolint:errchkjson // it writes itself out
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -464,12 +466,12 @@ func playOver(t *testing.T, seed int64) *gambler {
 	run := g.s.run
 
 	// As it comes from a file.
-	raw, err := json.Marshal(run.Journal())
+	raw, err := json.Marshal(run.Journal()) //nolint:musttag // by the names of the fields
 	if err != nil {
 		t.Fatal(err)
 	}
 	var j dungeon.Journal
-	err = json.Unmarshal(raw, &j)
+	err = json.Unmarshal(raw, &j) //nolint:musttag // by the names of the fields
 	if err != nil {
 		t.Fatal(err)
 	}

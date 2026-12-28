@@ -113,7 +113,7 @@ func (l *Level) wayToRock(crag []ds.HexCoord, may func(ds.HexCoord) bool) []ds.H
 	for _, c := range crag {
 		step(c, nil)
 	}
-	for i := 0; i < len(ways); i++ {
+	for i := 0; i < len(ways); i++ { //nolint:intrange // they grow on the way
 		last := ways[i][len(ways[i])-1]
 		for _, nb := range last.Neighbors() {
 			if l.Rocks[nb] && !slices.Contains(crag, nb) && len(crag)+len(ways[i])+len(l.rockOf(nb)) <= hugeCrag {

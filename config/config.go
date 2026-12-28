@@ -164,6 +164,14 @@ type Keybindings struct {
 	ToggleMinimap *ebiten.Key `yaml:"toggle_minimap,omitempty"`
 }
 
+// Clash reports whether the actions bound at a and b, fields of k, cannot share a key: both
+// are of use in a battle, or both in the dungeon between battles. Auto battle is of use in both.
+func (k *Keybindings) Clash(a, b **ebiten.Key) bool {
+	inDungeon := func(ref **ebiten.Key) bool { return ref == &k.UseChalk || ref == &k.ToggleMinimap }
+
+	return a == &k.AutoBattle || b == &k.AutoBattle || inDungeon(a) == inDungeon(b)
+}
+
 // addNew gives the actions that came later than others their keys of def, for a config saved
 // before they had any. A key the player has put on another action stays there.
 func (k *Keybindings) addNew(def *Keybindings) {
@@ -194,14 +202,6 @@ func (k *Keybindings) taken(ref **ebiten.Key, key ebiten.Key) bool {
 		&k.Move, &k.Ability1, &k.Ability2, &k.Ability3, &k.Ability4, &k.Ability5, &k.Ability6,
 		&k.ShowGameLog, &k.ShowCoordinates, &k.EndTurn, &k.AutoBattle, &k.UseChalk, &k.ToggleMinimap,
 	}, func(used **ebiten.Key) bool { return *used != nil && **used == key && k.Clash(ref, used) })
-}
-
-// Clash reports whether the actions bound at a and b, fields of k, cannot share a key: both
-// are of use in a battle, or both in the dungeon between battles. Auto battle is of use in both.
-func (k *Keybindings) Clash(a, b **ebiten.Key) bool {
-	inDungeon := func(ref **ebiten.Key) bool { return ref == &k.UseChalk || ref == &k.ToggleMinimap }
-
-	return a == &k.AutoBattle || b == &k.AutoBattle || inDungeon(a) == inDungeon(b)
 }
 
 // loadConfigOnce ensures the config is loaded and parsed only once.

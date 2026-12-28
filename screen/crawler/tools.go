@@ -104,7 +104,7 @@ func (s *Screen) robbed() {
 
 // tellHunter tells the player who has come for the party, once it sees him.
 func (s *Screen) tellHunter() {
-	_, _, _, noticed, ok := s.run.Hunter()
+	_, _, _, noticed, ok := s.run.Hunter() //nolint:dogsled // only whether he is seen
 	if !ok || !noticed || s.hunted {
 		return
 	}

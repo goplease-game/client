@@ -69,6 +69,7 @@ func TestEveryFieldOfARunIsSaved(t *testing.T) {
 		"stride.next": true, "stride.step": true, "stride.owed": true,
 		"Run.visible": true,                     // seen anew
 		"Run.talking": true, "Run.talkTo": true, // nobody is on the way
+		"Run.opening": true, "Run.toOpen": true,
 		"Run.ticks": true, "Run.journal": true, "Run.acting": true, // saved apart, see Resume
 		"Run.unfought": true, // what is seen as the battle begins anew
 	}}
@@ -76,12 +77,12 @@ func TestEveryFieldOfARunIsSaved(t *testing.T) {
 	f.fill(t, reflect.ValueOf(&r).Elem())
 	r.size = len(r.heroes)
 
-	data, err := json.Marshal(r.saved())
+	data, err := json.Marshal(r.saved()) //nolint:musttag // by the names of the fields
 	if err != nil {
 		t.Fatal(err)
 	}
 	var sv savedRun
-	err = json.Unmarshal(data, &sv)
+	err = json.Unmarshal(data, &sv) //nolint:musttag // by the names of the fields
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -120,7 +121,7 @@ func TestEveryFieldOfACompanionIsSaved(t *testing.T) {
 // reload returns r written out and read back.
 func reload(t *testing.T, r *Run) *Run {
 	t.Helper()
-	data, err := json.Marshal(r)
+	data, err := json.Marshal(r) //nolint:errchkjson // it writes itself out
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -179,8 +180,8 @@ func TestAdventureGoesOnFromTheSave(t *testing.T) {
 				wander(r, a)
 				wander(saved, b)
 			}
-			x, _ := json.Marshal(r)
-			y, _ := json.Marshal(saved)
+			x, _ := json.Marshal(r)     //nolint:errchkjson // as in reload
+			y, _ := json.Marshal(saved) //nolint:errchkjson // as in reload
 			if string(x) != string(y) || !reflect.DeepEqual(r.visible, saved.visible) {
 				t.Fatalf("seed %d level %d goes on otherwise from the save", seed, depth)
 			}
@@ -209,7 +210,7 @@ func TestSaveInTheMiddleOfAWalk(t *testing.T) {
 func TestBadSavesAreRefused(t *testing.T) {
 	r := NewRun(3, 1)
 	r.Give(0, ItemGladius)
-	good, err := json.Marshal(r)
+	good, err := json.Marshal(r) //nolint:errchkjson // it writes itself out
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -228,12 +229,12 @@ func TestBadSavesAreRefused(t *testing.T) {
 		"a room with no way": func(sv *savedRun) { sv.Level.Hideout = &savedHideout{} },
 	} {
 		var sv savedRun
-		err := json.Unmarshal(good, &sv)
+		err := json.Unmarshal(good, &sv) //nolint:musttag // by the names of the fields
 		if err != nil {
 			t.Fatal(err)
 		}
 		spoil(&sv)
-		data, err := json.Marshal(sv)
+		data, err := json.Marshal(sv) //nolint:musttag // by the names of the fields
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -254,7 +255,7 @@ func BenchmarkSave(b *testing.B) {
 	}
 	n := 0
 	for b.Loop() {
-		data, _ := json.Marshal(r)
+		data, _ := json.Marshal(r) //nolint:errchkjson // it writes itself out
 		n = len(data)
 	}
 	b.ReportMetric(float64(n), "bytes")
