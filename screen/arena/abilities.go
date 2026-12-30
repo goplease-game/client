@@ -530,7 +530,7 @@ func abilityImage(abilityID string, sizeOpt ...int) *ebiten.Image {
 func (s *Screen) buildAbilityToolTip(ab ability.Ability) *widget.Container {
 	u := s.unitByID(s.activeUnitID)
 	if u == nil {
-		return abilityToolTipContent(ab, -1)
+		return abilityToolTipContent(ab, -1, 0)
 	}
 	atk := u.CurrentAtk
 	var plates []*widget.Container
@@ -546,7 +546,7 @@ func (s *Screen) buildAbilityToolTip(ab ability.Ability) *widget.Container {
 		plate(abilityImage(string(ability.SteadyAim), bonusIcon), bonus)
 	}
 
-	return abilityToolTipContent(ab, atk, plates...)
+	return abilityToolTipContent(ab, atk, u.ExtraCooldown[ab.ID.Plain()], plates...)
 }
 
 // AbilityToolTip is the tooltip of an ability card, shown above the card:
@@ -554,7 +554,7 @@ func (s *Screen) buildAbilityToolTip(ab ability.Ability) *widget.Container {
 // negative atk leaves the damage out. A non-empty hint is a muted last line,
 // such as how to act on the card.
 func AbilityToolTip(ab ability.Ability, atk int, hint string) *widget.ToolTip {
-	content := abilityToolTipContent(ab, atk)
+	content := abilityToolTipContent(ab, atk, 0)
 	if hint != "" {
 		content.AddChild(buildToolTipRow(hint, ttHintColor))
 	}
@@ -575,12 +575,17 @@ func aboveCard(content *widget.Container) *widget.ToolTip {
 	)
 }
 
+// EgoClash is what it is called when heroes have the same skill, and each waits longer
+// for it.
+const EgoClash = "Ego Clash"
+
 // bonusIcon is the size of the picture of an ability or a status by what it adds to the damage.
 const bonusIcon = 15
 
 // abilityToolTipContent is what a tooltip tells of ab, used by one with the given atk; see
-// AbilityToolTip. more goes after the damage, on the same line.
-func abilityToolTipContent(ab ability.Ability, atk int, more ...*widget.Container) *widget.Container {
+// AbilityToolTip. extraCooldown is how many turns longer they wait for it. more goes after
+// the damage, on the same line.
+func abilityToolTipContent(ab ability.Ability, atk, extraCooldown int, more ...*widget.Container) *widget.Container {
 	level := ""
 	if ab.Level > 0 {
 		level = fmt.Sprintf("Lv.%d", ab.Level)
@@ -602,7 +607,11 @@ func abilityToolTipContent(ab ability.Ability, atk int, more ...*widget.Containe
 		c.AddChild(row)
 	}
 	if ab.Cooldown > 0 {
-		c.AddChild(buildToolTipRow(fmt.Sprintf("Cooldown: %d", ab.Cooldown), colornames.Skyblue))
+		text := fmt.Sprintf("Cooldown: %d", ab.Cooldown+extraCooldown)
+		if extraCooldown > 0 {
+			text += fmt.Sprintf(" (+%d for %s)", extraCooldown, EgoClash)
+		}
+		c.AddChild(buildToolTipRow(text, colornames.Skyblue))
 	}
 	if ab.Range > 0 {
 		label := "Melee"

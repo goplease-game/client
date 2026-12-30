@@ -43,8 +43,12 @@ func TestDungeonFieldsEveryoneWhereTheyStand(t *testing.T) {
 	heroes, foes := dungeonFighters()
 	heroes[0].Item = &server.Item{ID: "potion", HealPercent: 30}
 	heroes[0].Abilities = []ability.ID{ability.BasicMeleeAttack, ability.AdventureHeal, ability.AdventureUndyingWill}
+	heroes[0].ExtraCooldown = map[ability.ID]int{ability.AdventureHeal: 1}
 	sc, fielded := scenario.Dungeon(room(), nil, heroes, foes, scenario.Around{})
 	units := fielded.Heroes
+	if units[0].ExtraCooldown[ability.AdventureHeal] != 1 {
+		t.Error("the hero does not wait longer for the skill")
+	}
 
 	if len(sc.Board.Cells) != len(room()) {
 		t.Fatalf("the board has %d cells, the room %d", len(sc.Board.Cells), len(room()))

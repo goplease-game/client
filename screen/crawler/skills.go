@@ -2,6 +2,7 @@ package crawler
 
 import (
 	"github.com/ebitenui/ebitenui/widget"
+	dungeon "github.com/goplease-game/client/crawler"
 	"github.com/goplease-game/client/screen/arena"
 	"github.com/goplease-game/game-server/ability"
 )
@@ -53,13 +54,16 @@ func (g *gearView) skillCard(id ability.ID) arena.BarCard {
 		return arena.BarCard{}
 	}
 	const icon, size, gap = 22, 14, 5
+	rivals := g.s.run.Rivals(g.hero, dungeon.SkillID(id.Plain()))
+	below := g.s.tellClash(rivals)
+	below = append(below, tipLine(), row(gap,
+		center(widget.NewGraphic(widget.GraphicOpts.Image(ItemImage(it, icon)))),
+		center(label("Given by", size, tipMutedColor)),
+		center(label(plainName(it), size, tipTitleColor)),
+	))
 
 	return arena.BarCard{
-		Below: []widget.PreferredSizeLocateableWidget{tipLine(), row(gap,
-			center(widget.NewGraphic(widget.GraphicOpts.Image(ItemImage(it, icon)))),
-			center(label("Given by", size, tipMutedColor)),
-			center(label(plainName(it), size, tipTitleColor)),
-		)},
+		Below: below, ExtraCooldown: len(rivals),
 		OnRightClick: func() { g.takeOff(in) },
 	}
 }

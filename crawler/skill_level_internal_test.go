@@ -21,7 +21,7 @@ func TestLevelIsTakenFromTheSkillLeastUsed(t *testing.T) {
 		{ID: SkillBoltShot, Level: 5}, {ID: SkillMagicBolt, Level: 10}, {ID: cleanse, Level: 1},
 	}
 	var changes []SkillChange
-	b.use(cleanse, func(id SkillID, level int, up bool) {
+	b.use(cleanse, 0, func(id SkillID, level int, up bool) {
 		changes = append(changes, SkillChange{Skill: id, Level: level, Up: up})
 	})
 	if b.total() != SkillLevels || b.level(cleanse) != 2 || b.level(heal) != 3 {
@@ -32,9 +32,9 @@ func TestLevelIsTakenFromTheSkillLeastUsed(t *testing.T) {
 	}
 
 	// Used again, heal is not the next to lose a level: the stab is.
-	b.use(heal, ignore)
+	b.use(heal, 0, ignore)
 	for b.level(cleanse) == 2 {
-		b.use(cleanse, ignore)
+		b.use(cleanse, 0, ignore)
 	}
 	if b.level(heal) != 3 || b.level(SkillStab) != 9 {
 		t.Fatalf("the skills are %+v", b)
@@ -45,13 +45,13 @@ func TestSkillGrowsToTheTopAndIsForgottenLast(t *testing.T) {
 	var b skillBook
 	uses := 0
 	for b.level(SkillStab) < MaxSkillLevel {
-		b.use(SkillStab, ignore)
+		b.use(SkillStab, 0, ignore)
 		uses++
 	}
 	if uses != 180 {
 		t.Errorf("a weapon's skill takes %d uses to the top", uses)
 	}
-	b.use(SkillStab, ignore)
+	b.use(SkillStab, 0, ignore)
 	if b.level(SkillStab) != MaxSkillLevel {
 		t.Fatal("past the top")
 	}
@@ -59,9 +59,30 @@ func TestSkillGrowsToTheTopAndIsForgottenLast(t *testing.T) {
 	// A new skill past the limit pushes out one at the first level.
 	b = skillBook{{ID: heal, Level: 1}, {ID: SkillStab, Level: 10}, {ID: SkillCleave, Level: 10},
 		{ID: SkillBoltShot, Level: 10}, {ID: SkillMagicBolt, Level: 9}}
-	b.use(cleanse, ignore)
+	b.use(cleanse, 0, ignore)
 	if len(b) != 5 || b.total() > SkillLevels || b.level(heal) != 1 {
 		t.Fatalf("the skills are %+v", b)
+	}
+}
+
+// However long a battle is, it teaches so much, and it takes many to get to the top.
+func TestBattleTeachesSoMuch(t *testing.T) {
+	const vial = SkillID(ability.AdventureBottomlessVial)
+	for id, want := range map[SkillID]int{
+		heal: 45, SkillStab: 90, SkillID(ability.AdventureFortify): 63, SkillID(ability.AdventureBattleCry): 63, vial: 90,
+	} {
+		var book skillBook
+		battles := 0
+		for ; book.level(id) < MaxSkillLevel && battles < 200; battles++ {
+			p := &Practice{worn: []SkillID{id}, book: book}
+			for range 30 {
+				p.Use(SkillByID(id).Ability)
+			}
+			book = p.book
+		}
+		if battles != want {
+			t.Errorf("%s is at the top after %d battles, want %d", id, battles, want)
+		}
 	}
 }
 
@@ -70,6 +91,7 @@ func TestSkillGrowsToTheTopAndIsForgottenLast(t *testing.T) {
 func TestSkillIsRememberedWithoutTheThing(t *testing.T) {
 	r := NewRun(1, 1)
 	r.Give(0, ItemGladius)
+	r.skills[0] = skillBook{{ID: SkillSwordStrike, Level: 1, uses: 2}}
 	p := r.Practice(0)
 	strike := ability.BasicMeleeAttack
 	uses := []ability.ID{ability.AtLevel(strike, 1), strike, ability.AdventureHeal, strike, strike}

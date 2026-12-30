@@ -191,7 +191,7 @@ func (g *gearView) slotCell(sl dungeon.Slot) *widget.Container {
 	var btn *widget.Button
 	switch it := dungeon.ItemByID(gear.In(sl)); {
 	case it != nil:
-		btn = cellButton(ItemImage(it, gearIconSize), func() { g.takeOff(sl) }, ItemToolTip(it))
+		btn = cellButton(ItemImage(it, gearIconSize), func() { g.takeOff(sl) }, ItemToolTip(it, g.s.clashOf(g.hero, it)...))
 	case gear.HeldBy(sl) != "":
 		held := dungeon.ItemByID(gear.HeldBy(sl))
 		btn = cellButton(asset.TintedImage(held.Icon, gearHeldColor, gearIconSize), nil, ItemToolTip(held))
@@ -268,14 +268,14 @@ func withArrow(img *ebiten.Image) *ebiten.Image {
 func (g *gearView) bagToolTip(it *dungeon.Item) (tip *widget.ToolTip, place func(on image.Rectangle)) {
 	worn := g.s.run.WornFor(g.hero, it.ID)
 	if len(worn) == 0 {
-		return ItemToolTip(it), func(image.Rectangle) {}
+		return ItemToolTip(it, g.s.clashOf(g.hero, it)...), func(image.Rectangle) {}
 	}
 	things := make([]*dungeon.Item, 0, len(worn))
 	for _, id := range worn {
 		things = append(things, dungeon.ItemByID(id))
 	}
 
-	return compareToolTip(it, things, g.s.heroes[g.hero].Name)
+	return compareToolTip(it, things, g.s.heroes[g.hero].Name, g.s.clashOf(g.hero, it)...)
 }
 
 // cellButton is a square cell showing img, lighter under the cursor,

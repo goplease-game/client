@@ -19,11 +19,11 @@ func IconLabel(icon *ebiten.Image, label string, face text.Face, clr color.Color
 	img := ebiten.NewImage(iw+gap+int(math.Ceil(tw)), h)
 
 	iop := &ebiten.DrawImageOptions{}
-	iop.GeoM.Translate(0, float64(h-ih)/2) //nolint:mnd
+	iop.GeoM.Translate(0, float64((h-ih)/2)) //nolint:mnd // whole pixels keep it sharp
 	img.DrawImage(icon, iop)
 
 	top := &text.DrawOptions{}
-	top.GeoM.Translate(float64(iw+gap), (float64(h)-th)/2) //nolint:mnd
+	top.GeoM.Translate(float64(iw+gap), math.Round((float64(h)-th)/2)) //nolint:mnd
 	top.ColorScale.ScaleWithColor(clr)
 	text.Draw(img, label, face, top)
 

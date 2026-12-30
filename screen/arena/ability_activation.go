@@ -236,7 +236,7 @@ func (s *Screen) sendUseAbility(abilityID ability.ID, target *ds.HexCoord) {
 	})
 
 	ab := ability.ByID(abilityID)
-	u.SetCooldown(ab.ID, ab.Cooldown)
+	u.SetCooldown(ab.ID, u.CooldownOf(ab))
 
 	if u.CurrentAP > 0 {
 		u.CurrentAP--

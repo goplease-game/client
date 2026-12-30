@@ -368,7 +368,7 @@ func (s *Screen) handleUseAbility(load ds.UseAbilityPayload) {
 	})
 
 	ab := ability.ByID(load.AbilityID)
-	unit.SetCooldown(ab.ID, ab.Cooldown)
+	unit.SetCooldown(ab.ID, unit.CooldownOf(ab))
 }
 
 // applyStateImmediate applies data mutations to the unit (no visuals).

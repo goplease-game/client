@@ -13,6 +13,8 @@ import (
 type BarCard struct {
 	// Below is what else to tell at the bottom of the tooltip.
 	Below []widget.PreferredSizeLocateableWidget
+	// ExtraCooldown is how many turns longer the unit waits for the ability.
+	ExtraCooldown int
 	// OnRightClick, unless it is nil, is called when the card is clicked with the right button.
 	OnRightClick func()
 }
@@ -39,7 +41,7 @@ func AbilityBar(ids []ability.ID, atk int, more func(id ability.ID) BarCard) *wi
 
 // abilityBarCard is the card of ab in slot of an AbilityBar.
 func abilityBarCard(ab ability.Ability, slot, atk int, more BarCard) *widget.Container {
-	tip := abilityToolTipContent(ab, atk)
+	tip := abilityToolTipContent(ab, atk, more.ExtraCooldown)
 	tip.AddChild(more.Below...)
 	bgColor := AbilityCardBgColor(ab)
 	idle := image.NewNineSliceColor(bgColor)

@@ -268,7 +268,9 @@ func (r *Run) settle(heroes []HeroOutcome, foes [][]FoeOutcome) (fallen []int) {
 	// The things come last: the potions drunk do not count any more, and what
 	// a hero puts on adds to the HP they came out of the battle with.
 	for _, p := range beaten {
-		r.find(dropsOf(r.Level, p)...)
+		for _, id := range dropsOf(r.Level, p) {
+			r.find(r.fresh(id))
+		}
 		if p.Room == thiefPack {
 			r.swearRevenge()
 		}

@@ -30,6 +30,8 @@ type Battle struct {
 	HP     []int
 	// Abilities are what each hero can do, in the order the player has put it in, by hero.
 	Abilities [][]ability.ID
+	// ExtraCooldown is how many turns longer each hero waits for an ability, by hero.
+	ExtraCooldown []map[ability.ID]int
 	// Practice is where each hero learns from what they do in it, by hero.
 	Practice []*dungeon.Practice
 	// Items are the consumables the heroes wear, by hero; nil if none.
@@ -57,6 +59,7 @@ func NewBattle(run *dungeon.Run, heroes []party.Unit) (b Battle, ok bool) {
 	for i := range run.Heroes() {
 		b.Heroes = append(b.Heroes, heroUnit(run, i, heroes[i]))
 		b.Abilities = append(b.Abilities, run.Abilities(i))
+		b.ExtraCooldown = append(b.ExtraCooldown, run.ExtraCooldown(i))
 		b.Practice = append(b.Practice, run.Practice(i))
 		b.HP = append(b.HP, run.Stats(i).HP)
 		b.Items = append(b.Items, dungeon.ItemByID(run.Gear(i).In(dungeon.SlotConsumable)))
@@ -121,7 +124,8 @@ func NewFight(b Battle) *Fight {
 		}
 		heroes = append(heroes, scenario.Fighter{
 			Unit: u, HP: b.HP[i], At: f.onBoard(b.Field.Heroes[i]),
-			Item: battleItem(b.Items[i]), NextItem: refill(b.Supply, i), Abilities: b.Abilities[i], Learn: learnBy(b.Practice[i])})
+			Item: battleItem(b.Items[i]), NextItem: refill(b.Supply, i), Abilities: b.Abilities[i],
+			ExtraCooldown: b.ExtraCooldown[i], Learn: learnBy(b.Practice[i])})
 		f.fielded = append(f.fielded, i)
 	}
 	foes, others := f.packFighters()

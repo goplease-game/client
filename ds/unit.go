@@ -31,9 +31,12 @@ type Unit struct {
 
 	Pos HexCoord `json:"pos"`
 
-	Abilities []ability.ID                 `json:"abilities"`
-	Cooldowns map[ability.ID]int           `json:"cooldowns"`
-	Statuses  map[status.Type]status.Value `json:"statuses"`
+	Abilities []ability.ID       `json:"abilities"`
+	Cooldowns map[ability.ID]int `json:"cooldowns"`
+	// ExtraCooldown is how many turns longer than others the unit waits for an ability,
+	// by the ability without its level.
+	ExtraCooldown map[ability.ID]int           `json:"extra_cooldown,omitempty"`
+	Statuses      map[status.Type]status.Value `json:"statuses"`
 
 	IsOpponent bool `json:"is_opponent"`
 	IsDead     bool `json:"is_dead"`
@@ -74,6 +77,16 @@ func (u *Unit) HasAbility(id ability.ID) bool {
 // AbilityReady reports whether the given ability is off cooldown.
 func (u *Unit) AbilityReady(id ability.ID) bool {
 	return u.Cooldowns[id] <= 0
+}
+
+// CooldownOf returns how long the unit waits for ab once it has used it. An ability
+// without a cooldown stays without one.
+func (u *Unit) CooldownOf(ab ability.Ability) int {
+	if ab.Cooldown == 0 {
+		return 0
+	}
+
+	return ab.Cooldown + u.ExtraCooldown[ab.ID.Plain()]
 }
 
 // SetCooldown sets the cooldown for the given ability, removing the entry

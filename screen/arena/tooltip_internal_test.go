@@ -11,7 +11,7 @@ import (
 
 // The level of an ability is at the right end of its tooltip's title line.
 func TestAbilityLevelIsInTheTitle(t *testing.T) {
-	c := abilityToolTipContent(ability.ByID(ability.AtLevel(ability.AdventureHeal, 3)), -1)
+	c := abilityToolTipContent(ability.ByID(ability.AtLevel(ability.AdventureHeal, 3)), -1, 0)
 	c.Validate()
 	w, h := c.PreferredSize()
 	c.GetWidget().Rect.Max.X, c.GetWidget().Rect.Max.Y = w, h
@@ -33,7 +33,7 @@ func TestAbilityLevelIsInTheTitle(t *testing.T) {
 		t.Errorf("the level has room %v for %v pixels of text", level.GetWidget().Rect, tw)
 	}
 
-	plain, ok := abilityToolTipContent(ability.ByID(ability.BasicMeleeAttack), -1).Children()[0].(*widget.Container)
+	plain, ok := abilityToolTipContent(ability.ByID(ability.BasicMeleeAttack), -1, 0).Children()[0].(*widget.Container)
 	if !ok || len(plain.Children()) != 2 {
 		t.Error("an ability without levels has one in its title line")
 	}
