@@ -440,6 +440,7 @@ func (s *HeroPickScreen) setOut() {
 		return
 	}
 	s.main.music.FadeOut(practiceMusicFade)
+	recordGivenUp(s.main.adventure)
 	s.next = NewCrawlerScreen(s.ctx, crawler.Hero{
 		Unit: *s.hero(), Weapon: s.heroWeapon(), Personality: s.heroPersonality(),
 	}, s.otherHeroes())

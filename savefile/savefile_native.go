@@ -4,13 +4,12 @@ package savefile
 
 import (
 	"errors"
-	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
 )
 
-// dir returns the directory the save is in, that of the game's settings.
+// dir returns the directory the files are in, that of the game's settings.
 var dir = func() (string, error) {
 	base, err := os.UserConfigDir()
 	if err != nil {
@@ -20,58 +19,58 @@ var dir = func() (string, error) {
 	return filepath.Join(base, "goplease"), nil
 }
 
-const name = "adventure.json"
+// The names of the files.
+const (
+	adventure = "adventure.json"
+	history   = "history.json"
+)
 
-// Load returns the save; nil if there is none.
-func Load() ([]byte, error) {
+// load returns what is in the file; nil if there is none.
+func load(name string) ([]byte, error) {
 	d, err := dir()
 	if err != nil {
-		return nil, fmt.Errorf("load adventure: %w", err)
+		return nil, err
 	}
 	data, err := os.ReadFile(filepath.Join(d, name)) //nolint:gosec // the game's own file
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
 	}
 	if err != nil {
-		return nil, fmt.Errorf("load adventure: %w", err)
+		return nil, err
 	}
 
 	return data, nil
 }
 
-// Store keeps data as the save, in place of the one before. It is written beside that
-// one first, so that a game cut short leaves one of them whole.
-func Store(data []byte) error {
+// store keeps data in the file, in place of what there was. It is written beside that
+// first, so that a game cut short leaves one of them whole.
+func store(name string, data []byte) error {
 	d, err := dir()
 	if err != nil {
-		return fmt.Errorf("save adventure: %w", err)
+		return err
 	}
 	err = os.MkdirAll(d, 0o750) //nolint:mnd
 	if err != nil {
-		return fmt.Errorf("save adventure: %w", err)
+		return err
 	}
 	path := filepath.Join(d, name)
 	err = os.WriteFile(path+".new", data, 0o600) //nolint:mnd
 	if err != nil {
-		return fmt.Errorf("save adventure: %w", err)
-	}
-	err = os.Rename(path+".new", path)
-	if err != nil {
-		return fmt.Errorf("save adventure: %w", err)
+		return err
 	}
 
-	return nil
+	return os.Rename(path+".new", path)
 }
 
-// Remove removes the save, if there is one.
-func Remove() error {
+// remove removes the file, if there is one.
+func remove(name string) error {
 	d, err := dir()
 	if err != nil {
-		return fmt.Errorf("remove adventure: %w", err)
+		return err
 	}
 	err = os.Remove(filepath.Join(d, name))
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return fmt.Errorf("remove adventure: %w", err)
+		return err
 	}
 
 	return nil

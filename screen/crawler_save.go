@@ -7,6 +7,7 @@ import (
 
 	"github.com/ebitenui/ebitenui/widget"
 	game "github.com/goplease-game/client"
+	"github.com/goplease-game/client/asset"
 	"github.com/goplease-game/client/savefile"
 	"github.com/goplease-game/client/screen/crawler"
 	"github.com/goplease-game/client/ui"
@@ -63,6 +64,46 @@ func LoadCrawlerScreen(ctx *game.Context, data []byte) (game.Screen, error) {
 	}
 
 	return playCrawler(ctx, s), nil
+}
+
+// adventureButton makes the menu's Adventure button. It starts a new adventure; with one to go
+// on with, or some over, it opens a menu of what there is.
+func (s *MainScreen) adventureButton() *widget.Button {
+	const (
+		name, desc = "Adventure", "Find your way to the bottom of the dungeon"
+		size       = 22
+		itemSize   = 16
+	)
+	s.adventure = loadSavedAdventure()
+	past := hasHistory()
+	if s.adventure == nil && !past {
+		return s.mainMenuButtonWithDesc(name, asset.IconSpider, size, desc, func(_ *widget.ButtonClickedEventArgs) {
+			s.newAdventure()
+		})
+	}
+
+	return s.newMenuGroup(name, asset.IconSpider, size, desc, func() {
+		if s.adventure != nil {
+			btn := s.menuButtonWithDesc(ui.NewPrimarySlidingMenuButton, "Continue", "", itemSize, s.adventure.where(),
+				func(_ *widget.ButtonClickedEventArgs) {
+					s.goOnAdventure()
+				})
+			s.menuBtns[len(s.menuBtns)-1].WithPictures(adventurePictures...)
+			if s.adventure.picture != nil {
+				s.descPic = newMenuPicture(btn, s.adventure.picture)
+				s.descArea.AddChild(s.descPic)
+			}
+		}
+		s.mainMenuButtonWithDesc("Start new", "", itemSize, "Choose a hero and set out", func(_ *widget.ButtonClickedEventArgs) {
+			s.newAdventure()
+		})
+		s.menuBtns[len(s.menuBtns)-1].WithPictures("stairs.png")
+		if past {
+			s.mainMenuButtonWithDesc("History", asset.IconBook, itemSize, "How your adventures went", func(_ *widget.ButtonClickedEventArgs) {
+				s.nextScreen = NewHistoryScreen(s)
+			})
+		}
+	}).header.Button
 }
 
 // forgetAdventure removes the saved adventure.

@@ -32,8 +32,13 @@ func TestSaveIsKeptReplacedAndRemoved(t *testing.T) {
 		}
 		want(text)
 	}
+	// The history is apart from the save, and stays without it.
+	err = StoreHistory([]byte("past"))
+	if err != nil {
+		t.Fatal(err)
+	}
 	left, err := os.ReadDir(tmp)
-	if err != nil || len(left) != 1 {
+	if err != nil || len(left) != 2 {
 		t.Errorf("%d files are left, %v", len(left), err)
 	}
 	err = Remove()
@@ -41,4 +46,8 @@ func TestSaveIsKeptReplacedAndRemoved(t *testing.T) {
 		t.Fatal(err)
 	}
 	want("")
+	past, err := LoadHistory()
+	if err != nil || string(past) != "past" {
+		t.Errorf("the history is %q, %v", past, err)
+	}
 }

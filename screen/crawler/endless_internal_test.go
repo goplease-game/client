@@ -115,7 +115,7 @@ func TestOnlyTheWinnersMayStay(t *testing.T) {
 	if label, _ := stayIn(s); label != "" {
 		t.Errorf("one who has stayed is offered %q", label)
 	}
-	for _, p := range reportParts(s.run.Tally(), true, s.run.Endless()) {
+	for _, p := range reportParts(s.run.Tally(), true, s.run.Endless(), dungeon.MaxDepth) {
 		for _, r := range p.rows {
 			if r.name == "Levels passed" && r.value != "1" {
 				t.Errorf("the levels passed are %s", r.value)

@@ -454,24 +454,7 @@ func (s *MainScreen) mainMenu(ctx *game.Context) *widget.Container {
 			})
 	})
 
-	adventureText := "Adventure"
-	if s.adventure = loadSavedAdventure(); s.adventure != nil {
-		adventureText = "New Adventure"
-		s.menuMain = append(s.menuMain, s.menuButtonWithDesc(ui.NewPrimarySlidingMenuButton, "Continue adventure", "", 18, s.adventure.where(),
-			func(_ *widget.ButtonClickedEventArgs) {
-				s.goOnAdventure()
-			}))
-		s.menuBtns[len(s.menuBtns)-1].WithPictures(adventurePictures...)
-		if s.adventure.picture != nil {
-			s.descPic = newMenuPicture(s.menuBtns[len(s.menuBtns)-1].Button, s.adventure.picture)
-			s.descArea.AddChild(s.descPic)
-		}
-	}
-	adventureButton := s.mainMenuButtonWithDesc(adventureText, asset.IconSpider, 22,
-		"Find your way to the bottom of the dungeon",
-		func(_ *widget.ButtonClickedEventArgs) {
-			s.newAdventure()
-		})
+	adventureButton := s.adventureButton()
 
 	rosterButton := s.mainMenuButtonWithDesc("Roster", asset.IconUsersGroup, 16,
 		"Manage your parties",

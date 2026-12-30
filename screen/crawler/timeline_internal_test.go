@@ -61,7 +61,7 @@ func TestTimelineOfADeeperDungeon(t *testing.T) {
 	s := NewScreen([]Hero{h("Bas"), h("Fletch"), h("Grit"), h("July")}, nil, func() int64 { return 1 })
 	s.tell(h("Mist"), fateFell)
 	for _, levels := range []int{1, 5, 10, 15, 20, 30, 45, 120} {
-		w, high := s.timelineOf(levels).PreferredSize()
+		w, high := s.record().timelineOf(levels).PreferredSize()
 		if w > wayWidth+2*sideWidth || high > 160 {
 			t.Errorf("of %d levels it is %d by %d", levels, w, high)
 		}

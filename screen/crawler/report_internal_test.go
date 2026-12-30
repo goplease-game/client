@@ -39,11 +39,11 @@ func TestReportFitsTheSmallestScreen(t *testing.T) {
 
 func TestReportTellsHowItEnded(t *testing.T) {
 	s := NewScreen([]Hero{{Unit: party.Unit{Name: "Bas", HP: 20}, Weapon: dungeon.ItemGladius}}, nil, func() int64 { return 1 })
-	if str := s.reportHeadline(s.run.Tally()); !strings.HasPrefix(str, "You are on level 1, ") {
+	if str := s.record().headline(); !strings.HasPrefix(str, "You are on level 1, ") {
 		t.Errorf("in the middle of it, it says %q", str)
 	}
 	s.finish()
-	if str := s.reportHeadline(s.run.Tally()); !strings.HasPrefix(str, "You turned back on level 1, ") {
+	if str := s.record().headline(); !strings.HasPrefix(str, "You turned back on level 1, ") {
 		t.Errorf("left, it says %q", str)
 	}
 	s.pause()
@@ -77,7 +77,7 @@ func TestStatsOnTheWay(t *testing.T) {
 		t.Error("the adventure does not wait for the player")
 	}
 	for _, over := range []bool{false, true} {
-		for _, p := range reportParts(s.run.Tally(), over, false) {
+		for _, p := range reportParts(s.run.Tally(), over, false, dungeon.MaxDepth) {
 			for _, r := range p.rows {
 				switch r.name {
 				case "Secret rooms found", "Chests opened", "Enemies slain":

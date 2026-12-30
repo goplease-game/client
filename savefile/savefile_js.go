@@ -8,8 +8,11 @@ import (
 	"syscall/js"
 )
 
-// key is what the save is under in localStorage.
-const key = "goplease.adventure"
+// What the save and the history are under in localStorage.
+const (
+	adventure = "goplease.adventure"
+	history   = "goplease.history"
+)
 
 // errStorage is the error of a browser that keeps nothing, or has no room left.
 var errStorage = errors.New("the browser's storage cannot be used")
@@ -26,11 +29,11 @@ func call(method string, args ...any) (v js.Value, err error) {
 	return js.Global().Get("localStorage").Call(method, args...), nil
 }
 
-// Load returns the save; nil if there is none.
-func Load() ([]byte, error) {
+// load returns what is kept under key; nil if there is nothing.
+func load(key string) ([]byte, error) {
 	v, err := call("getItem", key)
 	if err != nil {
-		return nil, fmt.Errorf("load adventure: %w", err)
+		return nil, err
 	}
 	if v.IsNull() {
 		return nil, nil
@@ -39,22 +42,16 @@ func Load() ([]byte, error) {
 	return []byte(v.String()), nil
 }
 
-// Store keeps data as the save, in place of the one before.
-func Store(data []byte) error {
+// store keeps data under key, in place of what there was.
+func store(key string, data []byte) error {
 	_, err := call("setItem", key, string(data))
-	if err != nil {
-		return fmt.Errorf("save adventure: %w", err)
-	}
 
-	return nil
+	return err
 }
 
-// Remove removes the save, if there is one.
-func Remove() error {
+// remove removes what is kept under key, if there is anything.
+func remove(key string) error {
 	_, err := call("removeItem", key)
-	if err != nil {
-		return fmt.Errorf("remove adventure: %w", err)
-	}
 
-	return nil
+	return err
 }
