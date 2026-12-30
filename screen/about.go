@@ -111,42 +111,6 @@ func NewAboutScreen(prevScreen *MainScreen) *AboutScreen {
 	return s
 }
 
-// row builds a row of the screen.
-func (s *AboutScreen) row(r aboutRow) *widget.Container {
-	lines := column(5) //nolint:mnd
-	for _, line := range r.lines {
-		lines.AddChild(s.line(line))
-	}
-	if r.label == "" {
-		return lines
-	}
-	label := rosterText(r.label, aboutText, aboutLabelColor)
-	label.GetWidget().MinWidth = aboutLabelW
-
-	return row(0, label, lines)
-}
-
-// line builds a line of text with links in it.
-func (s *AboutScreen) line(line string) *widget.Text {
-	face := ui.TextFace(aboutText)
-
-	text := widget.NewText(
-		widget.TextOpts.ProcessBBCode(true),
-		widget.TextOpts.Text(line, &face, aboutTextColor),
-		widget.TextOpts.LinkCursorEnteredHandler(func(args *widget.LinkEventArgs) { s.tip.show(args.Id) }),
-		widget.TextOpts.LinkCursorExitedHandler(func(args *widget.LinkEventArgs) { s.tip.hide(args.Id) }),
-		widget.TextOpts.LinkClickedHandler(func(args *widget.LinkEventArgs) {
-			err := game.OpenLink(args.Id)
-			if err != nil {
-				fmt.Printf("open URL error: %v\n", err)
-			}
-		}),
-	)
-	game.SetLinksColors(text.GetWidget(), aboutLinkColor, color.White)
-
-	return text
-}
-
 // aboutDivider is a line between two parts of the screen, with some room round it.
 func aboutDivider() *widget.Container {
 	c := widget.NewContainer(
@@ -190,4 +154,40 @@ func (s *AboutScreen) Draw(screen *ebiten.Image) {
 // Resize updates the backdrop dimensions when the window is resized.
 func (s *AboutScreen) Resize(width, height int) {
 	s.bg.Resize(width, height)
+}
+
+// row builds a row of the screen.
+func (s *AboutScreen) row(r aboutRow) *widget.Container {
+	lines := column(5) //nolint:mnd
+	for _, line := range r.lines {
+		lines.AddChild(s.line(line))
+	}
+	if r.label == "" {
+		return lines
+	}
+	label := rosterText(r.label, aboutText, aboutLabelColor)
+	label.GetWidget().MinWidth = aboutLabelW
+
+	return row(0, label, lines)
+}
+
+// line builds a line of text with links in it.
+func (s *AboutScreen) line(line string) *widget.Text {
+	face := ui.TextFace(aboutText)
+
+	text := widget.NewText(
+		widget.TextOpts.ProcessBBCode(true),
+		widget.TextOpts.Text(line, &face, aboutTextColor),
+		widget.TextOpts.LinkCursorEnteredHandler(func(args *widget.LinkEventArgs) { s.tip.show(args.Id) }),
+		widget.TextOpts.LinkCursorExitedHandler(func(args *widget.LinkEventArgs) { s.tip.hide(args.Id) }),
+		widget.TextOpts.LinkClickedHandler(func(args *widget.LinkEventArgs) {
+			err := game.OpenLink(args.Id)
+			if err != nil {
+				fmt.Printf("open URL error: %v\n", err)
+			}
+		}),
+	)
+	game.SetLinksColors(text.GetWidget(), aboutLinkColor, color.White)
+
+	return text
 }

@@ -62,7 +62,7 @@ func (s *Screen) tellClash(others []int) []widget.PreferredSizeLocateableWidget 
 
 // clashOf is tellClash for thing it, worn by hero or to be.
 func (s *Screen) clashOf(hero int, it *dungeon.Item) []widget.PreferredSizeLocateableWidget {
-	var told []widget.PreferredSizeLocateableWidget
+	told := make([]widget.PreferredSizeLocateableWidget, 0, len(it.Skills))
 	for _, sk := range it.Skills {
 		told = append(told, s.tellClash(s.run.Rivals(hero, sk))...)
 	}

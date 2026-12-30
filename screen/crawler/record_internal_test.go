@@ -110,7 +110,8 @@ func TestRecordOfASave(t *testing.T) {
 	if !r.Over || r.Seed != s.run.Seed || r.Outcome() != "Turned back on level 1" || r.Heroes[0].Name != "Bas" {
 		t.Errorf("%+v", r)
 	}
-	if _, err = RecordOfSave([]byte("{}")); err == nil {
+	_, err = RecordOfSave([]byte("{}"))
+	if err == nil {
 		t.Error("nothing is told of")
 	}
 }

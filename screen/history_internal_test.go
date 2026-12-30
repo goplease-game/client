@@ -28,8 +28,10 @@ func TestHistoryOpensAReport(t *testing.T) {
 		t.Errorf("the rows are %d wide", w)
 	}
 	// The last is first; a click on a column puts the most of it first, and one more the least.
-	order := []int64{s.sorted()[0].Seed}
-	for _, by := range []*historySort{historyByScore, historyByScore, historyByTime, historyByDate, historyByDate} {
+	clicks := []*historySort{historyByScore, historyByScore, historyByTime, historyByDate, historyByDate}
+	order := make([]int64, 0, len(clicks)+1)
+	order = append(order, s.sorted()[0].Seed)
+	for _, by := range clicks {
 		s.sortBy(by)
 		order = append(order, s.sorted()[0].Seed)
 	}

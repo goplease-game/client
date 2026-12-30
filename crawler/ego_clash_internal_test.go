@@ -6,11 +6,11 @@ import (
 	"github.com/goplease-game/game-server/ability"
 )
 
-// thingOf returns the n-th thing of kind that gives skill id.
-func thingOf(t *testing.T, kind Kind, id SkillID, n int) ItemID {
+// glovesOf returns the n-th gloves that give skill id.
+func glovesOf(t *testing.T, id SkillID, n int) ItemID {
 	t.Helper()
 	for seed := range uint32(5000) {
-		it := ItemByID(loot{kind: kind, level: 3, seed: seed}.id())
+		it := ItemByID(loot{kind: KindGloves, level: 3, seed: seed}.id())
 		if len(it.Skills) == 1 && it.Skills[0] == id {
 			if n--; n < 0 {
 				return it.ID
@@ -29,7 +29,7 @@ func TestEgoClash(t *testing.T) {
 		r.SetPersonality(i, Personalities[0])
 		r.gear[i].Equip(ItemGladius)
 	}
-	r.gear[0].Equip(thingOf(t, KindGloves, heal, 0))
+	r.gear[0].Equip(glovesOf(t, heal, 0))
 	uses := func() int { // it takes to learn it
 		var book skillBook
 		for n := 1; n <= 20; n++ {
@@ -47,7 +47,7 @@ func TestEgoClash(t *testing.T) {
 
 	for _, c := range []struct{ others, uses int }{{0, need}, {1, 2 * need}, {2, 0}} {
 		if c.others > 0 {
-			r.gear[c.others].Equip(thingOf(t, KindGloves, heal, c.others))
+			r.gear[c.others].Equip(glovesOf(t, heal, c.others))
 		}
 		if got := r.ExtraCooldown(0); got[ability.AdventureHeal] != c.others || len(got) != min(c.others, 1) {
 			t.Errorf("%d others have it: longer by %v", c.others, got)
@@ -83,9 +83,9 @@ func TestSkillsThePartyHasAreRarer(t *testing.T) {
 	}
 	r := NewRun(1, 2)
 	none := found(r)
-	r.bag = append(r.bag, thingOf(t, KindGloves, heal, 0)) // in the bag counts, too
+	r.bag = append(r.bag, glovesOf(t, heal, 0)) // in the bag counts, too
 	one := found(r)
-	r.gear[0].Equip(thingOf(t, KindGloves, heal, 1))
+	r.gear[0].Equip(glovesOf(t, heal, 1))
 	two := found(r)
 	if one*3 > none || two*2 > one || two == 0 {
 		t.Errorf("found %d times with none, %d with one, %d with two", none, one, two)
@@ -95,8 +95,8 @@ func TestSkillsThePartyHasAreRarer(t *testing.T) {
 func TestImprovedThingStaysImproved(t *testing.T) {
 	heal := SkillID(ability.AdventureHeal)
 	r := NewRun(1, 1)
-	r.gear[0].Equip(thingOf(t, KindGloves, heal, 0))
-	id, _ := betterOf(thingOf(t, KindGloves, heal, 1))
+	r.gear[0].Equip(glovesOf(t, heal, 0))
+	id, _ := betterOf(glovesOf(t, heal, 1))
 	if it := ItemByID(r.fresh(id)); it.Improved != 1 {
 		t.Errorf("made anew it is %+v", it)
 	}
@@ -106,7 +106,7 @@ func TestImprovedThingStaysImproved(t *testing.T) {
 func TestFoundThingOfAnothersSkillGoesToTheBag(t *testing.T) {
 	heal := SkillID(ability.AdventureHeal)
 	r := NewRun(1, 2)
-	first, second := thingOf(t, KindGloves, heal, 0), thingOf(t, KindGloves, heal, 1)
+	first, second := glovesOf(t, heal, 0), glovesOf(t, heal, 1)
 	r.find(first, second)
 	if r.gear[0].In(SlotHands) != first || r.gear[1].In(SlotHands) != "" || len(r.bag) != 1 {
 		t.Errorf("they wear %q and %q", r.gear[0].In(SlotHands), r.gear[1].In(SlotHands))
