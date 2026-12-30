@@ -184,6 +184,9 @@ type Screen struct {
 	// was given before; OnForget removes that, once the adventure is over.
 	OnSave   func(data []byte) error
 	OnForget func()
+	// OnRecord keeps what there is to tell of the adventure, once it is over. One the party
+	// goes on with after that is told of again.
+	OnRecord func(r *Record)
 	// OnBattle returns the screen battle b is fought on: the arena, which
 	// gives this one back by EndBattle, or by NewAdventure once the party
 	// has fallen.

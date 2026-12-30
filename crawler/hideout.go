@@ -330,13 +330,13 @@ func (r *Run) openHideout() {
 	for n := range h.chests {
 		// At the wall across from the way in, and on both sides of it.
 		at := h.at([maxHideoutChests]int{3, 2, 4}[n], vaultRadius) //nolint:mnd
-		r.chests = append(r.chests, Chest{Cell: at, item: rollLoot(rng, l.Depth)})
+		r.chests = append(r.chests, Chest{Cell: at, item: r.fresh(rollLoot(rng, l.Depth))})
 	}
 	if h.has.foes {
 		p := Pack{Room: hideoutPack, hidden: true, Enemies: h.foes}
 		// With no chest to guard, as in an adventure saved before, they have a thing on them.
 		if !h.has.chests {
-			p.prize = rollLoot(rng, l.Depth)
+			p.prize = r.fresh(rollLoot(rng, l.Depth))
 		}
 		p.giveSkills(r.Seed, l)
 		r.packs = append(r.packs, p)

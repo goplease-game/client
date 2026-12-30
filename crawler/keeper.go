@@ -327,7 +327,7 @@ func (r *Run) stockGoods() {
 	rng := rand.New(rand.NewPCG(uint64(r.Seed), r.Level.stream(goodsStream))) //nolint:gosec // a game's loot, not a secret
 	r.goods = make([]Ware, 0, merchantGoods+len(alwaysSold))
 	for range merchantGoods {
-		id := rollLoot(rng, r.Level.Depth)
+		id := r.fresh(rollLoot(rng, r.Level.Depth))
 		r.goods = append(r.goods, Ware{id, Worth(id)})
 	}
 	for _, id := range alwaysSold {

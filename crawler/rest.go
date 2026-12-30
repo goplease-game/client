@@ -90,7 +90,7 @@ func (r *Run) furnishRest() {
 				spots = append(spots, c)
 			}
 		}
-		r.chests = append(r.chests, Chest{Cell: spots[rng.IntN(len(spots))], item: rollLoot(rng, l.Depth)})
+		r.chests = append(r.chests, Chest{Cell: spots[rng.IntN(len(spots))], item: r.fresh(rollLoot(rng, l.Depth))})
 	}
 	if guest {
 		if k, ok := r.absentKeeper(rng); ok {

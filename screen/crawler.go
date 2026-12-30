@@ -35,7 +35,7 @@ func newSeed() int64 { return time.Now().UnixNano() }
 // playCrawler has the adventure on s fought in the arena, saved on this device, and left
 // for the main menu.
 func playCrawler(ctx *game.Context, s *crawler.Screen) game.Screen {
-	s.OnSave, s.OnForget = savefile.Store, forgetAdventure
+	s.OnSave, s.OnForget, s.OnRecord = savefile.Store, forgetAdventure, recordAdventure
 	s.OnExit = func() game.Screen {
 		return NewMainScreen(ctx)
 	}

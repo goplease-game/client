@@ -48,6 +48,7 @@ func TestGearWindowHidesWhatIsRemembered(t *testing.T) {
 	for i := range used {
 		used[i] = ability.AtLevel(ability.BasicMeleeAttack, 1)
 	}
+	winBattle(t, s, used) // a battle teaches only half of it
 	winBattle(t, s, used)
 
 	if at := s.run.Abilities(0); ability.ByID(at[0]).Level != 2 {

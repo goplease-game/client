@@ -785,6 +785,14 @@ func (r *Run) arrive(l *Level) {
 func (r *Run) populate() {
 	r.packs = Packs(r.Level)
 	r.chests = chestsOf(r.Level, r.packs)
+	for i := range r.chests {
+		r.chests[i].item = r.fresh(r.chests[i].item)
+	}
+	for i := range r.packs {
+		if p := &r.packs[i]; p.prize != "" {
+			p.prize = r.fresh(p.prize)
+		}
+	}
 	r.replaceGambler()
 	r.placeStranger()
 	r.placeWhisperer()

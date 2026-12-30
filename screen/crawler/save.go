@@ -236,6 +236,9 @@ func (s *Screen) finish() {
 	if s.OnForget != nil {
 		s.OnForget()
 	}
+	if r := s.record(); s.OnRecord != nil && r.Begun() {
+		s.OnRecord(r)
+	}
 }
 
 // saveAndLeave goes back to the screen the adventure was started from, to go on with

@@ -79,7 +79,7 @@ func TestPersonalityIsNeverForgotten(t *testing.T) {
 	if b.total() != SkillLevels {
 		t.Fatalf("%d levels in all", b.total())
 	}
-	b.use(cleanse, ignore)
+	b.use(cleanse, 0, ignore)
 	if b.level(will) != 5 || slices.ContainsFunc(b, func(k KnownSkill) bool { return k.ID == heal }) {
 		t.Fatalf("the skills are %+v", b)
 	}

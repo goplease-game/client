@@ -177,7 +177,7 @@ func (r *Run) JudgeFarm(n int) (j Judgement, ok bool) {
 		r.foundCoins += coins
 		r.tally.CoinsFound += coins
 		rng := rand.New(rand.NewPCG(uint64(r.Seed), r.Level.stream(farmGiftStream))) //nolint:gosec // a game's loot, not a secret
-		r.find(rollLoot(rng, r.Level.Depth))
+		r.find(r.fresh(rollLoot(rng, r.Level.Depth)))
 	}
 
 	return j, true

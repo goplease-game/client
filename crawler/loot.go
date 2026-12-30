@@ -203,6 +203,17 @@ func lootByID(id ItemID) *Item {
 	return it
 }
 
+// seedOf returns the seed of the recipe id is; 0 if it is none.
+func seedOf(id ItemID) uint64 {
+	var l loot
+	_, err := fmt.Sscanf(string(id), lootID, &l.kind, &l.level, &l.seed)
+	if err != nil {
+		return 0
+	}
+
+	return uint64(l.seed)
+}
+
 // rollLoot returns a random thing for level depth.
 func rollLoot(rng *rand.Rand, depth int) ItemID {
 	return loot{kind: lootKinds[rng.IntN(len(lootKinds))], level: depth, seed: rng.Uint32()}.id()
@@ -412,8 +423,8 @@ func (r *Run) TakeFound() (items []Found, coins int) {
 }
 
 // find gives the party what it has found: the first hero standing with
-// nothing in the slot a thing is for puts it on, and the rest goes in the
-// bag.
+// nothing in the slot a thing is for puts it on, unless another has the skill it gives,
+// and the rest goes in the bag.
 func (r *Run) find(ids ...ItemID) {
 	for _, id := range ids {
 		f := Found{ID: id, Wearer: r.wearFound(id)}
@@ -432,7 +443,7 @@ func (r *Run) find(ids ...ItemID) {
 func (r *Run) wearFound(id ItemID) int {
 	for i := range r.gear {
 		s, ok := r.gear[i].freeSlot(id)
-		if !ok || r.stats[i].HP <= 0 {
+		if !ok || r.stats[i].HP <= 0 || r.sharesSkill(i, id) {
 			continue
 		}
 		was := r.maxHP(i)

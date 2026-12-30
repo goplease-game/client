@@ -58,7 +58,7 @@ func (e *Equipment) attack() ability.ID {
 }
 
 // worth returns what it is worth to hero i to wear e: its HP, its ATK and its
-// skills, as good as the hero is at them. HP, ATK and skills count as in the merchant's prices,
+// skills, as good as the hero is at them, but for those another hero has. HP, ATK and skills count as in the merchant's prices,
 // and each level of a skill as one HP more.
 func (r *Run) worth(i int, e *Equipment) int {
 	sum := e.HP()*hpWorth + e.ATK()*atkWorth
@@ -71,6 +71,9 @@ func (r *Run) worth(i int, e *Equipment) int {
 		ab := ability.ByID(ability.AtLevel(SkillByID(id).Ability, level))
 		switch {
 		case !ab.IsBasicAttack():
+			if len(r.Rivals(i, id)) > 0 {
+				continue
+			}
 			sum += skillWorth + level*hpWorth
 		case !basic: // only the first is the hero's
 			basic = true

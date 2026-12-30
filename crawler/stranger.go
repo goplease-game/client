@@ -38,7 +38,7 @@ func (r *Run) Join(weapon ItemID, st Stats) (hero int, ok bool) {
 	rng := strangerRand(r.Level)
 	r.gear[hero].Equip(weaponLike(rng, weapon, r.Level.Depth))
 	for _, k := range strangerClothes {
-		r.gear[hero].Equip(loot{kind: k, level: r.Level.Depth, seed: rng.Uint32()}.id())
+		r.gear[hero].Equip(r.fresh(loot{kind: k, level: r.Level.Depth, seed: rng.Uint32()}.id()))
 	}
 	r.stats[hero].HP = r.maxHP(hero)
 	r.look()

@@ -17,7 +17,10 @@ const (
 
 // practice is how many uses of a skill at a level take it to the next: the
 // first number is the way from level 1 to 2, the last from 9 to 10. A skill
-// used often takes more of them.
+// used often takes more of them. With lessons they are such that a skill used all along
+// the way gets to the top on level 8 or 9 of the dungeon: a party that leaves no foe
+// behind has fought some 100 battles by level 8 and 120 by level 9, and even a favourite
+// skill is used in little more than half of them.
 type practice [MaxSkillLevel - 1]int
 
 var (
@@ -27,7 +30,9 @@ var (
 	// that work by themselves.
 	sometimes = practice{2, 4, 6, 8, 10, 12, 14, 16, 18}
 	// seldom is for what waits long for its turn, or for its moment.
-	seldom = practice{1, 2, 3, 4, 5, 6, 7, 8, 9}
+	seldom = practice{1, 3, 4, 6, 7, 8, 10, 11, 13}
+	// rarely is for what waits for the hero to be in trouble.
+	rarely = practice{1, 2, 3, 4, 5, 6, 7, 8, 9}
 	// hardlyEver is for what works once in many battles.
 	hardlyEver = practice{1, 1, 1, 1, 2, 2, 2, 3, 3}
 )
@@ -49,9 +54,25 @@ var practices = map[SkillID]*practice{
 	SkillID(ability.AdventurePurge):       &seldom,
 	SkillID(ability.AdventurePurify):      &seldom,
 	SkillID(ability.AdventureHaste):       &seldom,
-	SkillID(ability.AdventureFrenzy):      &seldom,
+	SkillID(ability.AdventureFrenzy):      &rarely,
 
 	SkillID(ability.AdventureUndyingWill): &hardlyEver,
+}
+
+// lessons returns how many uses of skill id in one battle a hero learns from: a battle
+// drawn out for the sake of it teaches no more. What works by itself does so in nearly
+// every battle, and teaches once.
+func lessons(id SkillID) int {
+	switch practices[id] {
+	case &seldom, &rarely, &hardlyEver:
+		return 1
+	default:
+	}
+	if slices.Contains(Personalities, id) {
+		return 1
+	}
+
+	return 2 //nolint:mnd
 }
 
 // KnownSkill is a skill a hero has used, and how good they are at it.
@@ -103,21 +124,22 @@ func (b *skillBook) total() int {
 	return sum
 }
 
-// use has the hero use skill id once, which may take it to the next level.
+// use has the hero use skill id once, which may take it to the next level. others is how
+// many heroes more have the skill, see Rivals: with them it takes longer, or never happens.
 // Past SkillLevels, the skill not used for the longest loses one for it. It
 // calls changed for each skill whose level changes.
-func (b *skillBook) use(id SkillID, changed func(id SkillID, level int, up bool)) {
+func (b *skillBook) use(id SkillID, others int, changed func(id SkillID, level int, up bool)) {
 	k := KnownSkill{ID: id, Level: 1}
 	if i := slices.IndexFunc(*b, func(k KnownSkill) bool { return k.ID == id }); i >= 0 {
 		k = (*b)[i]
 		*b = slices.Delete(*b, i, i+1)
 	}
-	if k.Level < MaxSkillLevel {
+	if k.Level < MaxSkillLevel && LearnsWith(others) {
 		need := practices[id]
 		if need == nil {
 			need = &sometimes
 		}
-		if k.uses++; k.uses >= need[k.Level-1] {
+		if k.uses++; k.uses >= need[k.Level-1]*(1+others) {
 			k.Level, k.uses = k.Level+1, 0
 			changed(id, k.Level, true)
 		}
@@ -184,24 +206,37 @@ func (r *Run) GivenBy(i int, id ability.ID) (it *Item, in Slot) {
 // with and their personality. The run knows of it once the battle is won, see HeroOutcome.
 type Practice struct {
 	worn []SkillID
-	book skillBook
+	// rivals is how many others have each of the skills, as the battle begins.
+	rivals map[SkillID]int
+	book   skillBook
+	// used is how many times they have learnt from each of the skills, see lessons.
+	used map[SkillID]int
 	ups  int // how many times they have got better at a skill
 }
 
 // Practice returns the practice hero i begins a battle with.
 func (r *Run) Practice(i int) *Practice {
-	return &Practice{worn: r.skillsOf(i), book: slices.Clone(r.skills[i])}
+	return &Practice{worn: r.skillsOf(i), rivals: r.rivals(i), book: slices.Clone(r.skills[i])}
 }
 
 // Use has the hero learn from the use of ability used, at any level, and
-// returns how their skills have changed.
+// returns how their skills have changed. Past so many uses in a battle there is nothing
+// to learn, see lessons.
 func (p *Practice) Use(used ability.ID) []SkillChange {
 	n := p.wornFor(used)
 	if n < 0 {
 		return nil // fists
 	}
+	skill := p.worn[n]
+	if p.used[skill] >= lessons(skill) {
+		return nil
+	}
+	if p.used == nil {
+		p.used = make(map[SkillID]int)
+	}
+	p.used[skill]++
 	var changes []SkillChange
-	p.book.use(p.worn[n], func(id SkillID, level int, up bool) {
+	p.book.use(skill, p.rivals[skill], func(id SkillID, level int, up bool) {
 		c := SkillChange{Skill: id, Level: level, Up: up}
 		if up {
 			p.ups++

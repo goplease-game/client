@@ -52,8 +52,8 @@ type reportPart struct {
 
 // reportParts returns the numbers of the adventure, as they are shown. Until it is over
 // they do not give away how much there is still to find. endless is whether the party has gone
-// on below the last level: there is no telling how many levels there are then.
-func reportParts(t dungeon.Tally, over, endless bool) []reportPart {
+// on below the last level: there is no telling how many there are then, else it is levels.
+func reportParts(t dungeon.Tally, over, endless bool, levels int) []reportPart {
 	countFound := func(name string, n, all int) reportRow {
 		if !over {
 			return count(name, n)
@@ -61,7 +61,7 @@ func reportParts(t dungeon.Tally, over, endless bool) []reportPart {
 
 		return countOf(name, n, all)
 	}
-	passed := countOf("Levels passed", t.Passed, dungeon.MaxDepth)
+	passed := countOf("Levels passed", t.Passed, levels)
 	if endless {
 		passed = count("Levels passed", t.Passed)
 	}
@@ -100,36 +100,38 @@ func reportParts(t dungeon.Tally, over, endless bool) []reportPart {
 	return []reportPart{land, fights, loot}
 }
 
-// Report is what the adventure came to, or has so far: how the party went, and what it did.
-func (s *Screen) Report() *widget.Container {
-	t := s.run.Tally()
+// Report is what the adventure came to, or has so far, see Record.Report.
+func (s *Screen) Report() *widget.Container { return s.record().Report() }
+
+// Report shows how the party went, and what it did.
+func (r *Record) Report() *widget.Container {
 	score := "Final Score"
-	if !s.over {
+	if !r.Over {
 		score = "Score"
 	}
 
 	columns := row(reportGap)
-	for i, p := range reportParts(t, s.over, s.run.Endless()) {
+	for i, p := range reportParts(r.Tally, r.Over, r.Endless, r.Levels) {
 		if i > 0 {
 			columns.AddChild(reportDivider())
 		}
 		c := column(3, label(p.title, reportTitle, tipTitleColor)) //nolint:mnd
 		c.GetWidget().MinWidth = reportColumn
-		for _, r := range p.rows {
-			c.AddChild(reportDivider(), r.build())
+		for _, line := range p.rows {
+			c.AddChild(reportDivider(), line.build())
 		}
 		columns.AddChild(c)
 	}
 
 	return column(reportSpace,
-		center(label(s.reportHeadline(t), reportText, gearLabelColor)),
-		center(s.timeline()),
+		center(label(r.headline(), reportText, gearLabelColor)),
+		center(r.timeline()),
 		center(timelineKey()),
 		center(columns),
 		reportDivider(),
 		center(row(2*gearGap, //nolint:mnd
 			center(label(score, reportTitle, gearLabelColor)),
-			center(label(thousands(t.Score()), reportScore, tipTitleColor)),
+			center(label(r.Points(), reportScore, tipTitleColor)),
 		)),
 	)
 }
@@ -155,26 +157,25 @@ func thousands(n int) string {
 	return str
 }
 
-// reportHeadline tells how the adventure ended, or where it is now, and how long it was.
-func (s *Screen) reportHeadline(t dungeon.Tally) string {
-	at := fmt.Sprintf("level %d, %s", s.run.Depth(), s.run.Level.Name())
-	if s.run.Level.Rest {
-		at = "the way, at " + s.run.Level.Name()
+// headline tells how the adventure ended, or where it is now, and how long it was.
+func (r *Record) headline() string {
+	at := fmt.Sprintf("level %d, %s", r.Depth, r.Place)
+	if r.Rest {
+		at = "the way, at " + r.Place
 	}
 	var how string
 	switch {
-	case s.run.Won():
-		boss, _ := dungeon.FoeByID(dungeon.BossOf(s.run.Seed, dungeon.MaxDepth))
-		how = fmt.Sprintf("All %d levels are behind, %s is beaten", dungeon.MaxDepth, boss.Name)
-	case s.run.Lost():
+	case r.Won:
+		how = fmt.Sprintf("All %d levels are behind, %s is beaten", r.Levels, r.Boss)
+	case r.Lost:
 		how = "The adventure ended on " + at
-	case !s.over:
+	case !r.Over:
 		how = "You are on " + at
 	default:
 		how = "You turned back on " + at
 	}
 
-	return how + "  •  " + playTime(t.Time)
+	return how + "  •  " + r.Lasted()
 }
 
 // playTime writes d out in hours and minutes, or in seconds if it is short.

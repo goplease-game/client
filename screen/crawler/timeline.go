@@ -162,18 +162,21 @@ func stops(levels int, legs []dungeon.Leg, turns []turn) []stop {
 
 // timeline shows the way of the party through the dungeon, level by level: what it
 // did there, who joined it and who fell.
-func (s *Screen) timeline() *widget.Container {
-	if s.run.Endless() { // one more level always lies ahead
-		return s.timelineOf(s.run.Depth() + 1)
+func (r *Record) timeline() *widget.Container {
+	if r.Endless { // one more level always lies ahead
+		return r.timelineOf(r.Depth + 1)
 	}
 
-	return s.timelineOf(dungeon.MaxDepth)
+	return r.timelineOf(r.Levels)
 }
 
 // timelineOf is the timeline of a dungeon of that many levels.
-func (s *Screen) timelineOf(levels int) *widget.Container {
-	turns := s.allTurns()
-	all := stops(levels, s.run.Legs(), turns)
+func (r *Record) timelineOf(levels int) *widget.Container {
+	turns := make([]turn, 0, len(r.Turns))
+	for _, t := range r.Turns {
+		turns = append(turns, turn{Hero: t.hero(), fate: t.Fate, depth: t.Depth})
+	}
+	all := stops(levels, r.Legs, turns)
 	all = all[max(0, len(all)-mostStops):]
 
 	var most scale
@@ -196,13 +199,13 @@ func (s *Screen) timelineOf(levels int) *widget.Container {
 	at.line = max(above+stopDot+chartGap+curveDot, side)
 	at.high = at.line + max(lineBelow+below, side)
 
-	path := row(0, timelineSide(s.party, "Set out", at))
+	path := row(0, timelineSide(r.Party, "Set out", at))
 	for i, st := range all {
 		path.AddChild(st.build(turns, &curves, i, at))
 	}
-	var out []Hero
-	if s.run.Won() {
-		out = s.heroes
+	var out []Face
+	if r.Won {
+		out = r.Heroes
 	}
 	path.AddChild(timelineSide(out, "Made it out", at))
 
@@ -308,7 +311,7 @@ func facePicture(portrait string, size int) *ebiten.Image {
 
 // timelineSide is an end of the timeline: heroes, by its line, and who they are
 // under the cursor.
-func timelineSide(heroes []Hero, title string, at place) *widget.Graphic {
+func timelineSide(heroes []Face, title string, at place) *widget.Graphic {
 	img := ebiten.NewImage(sideWidth, at.high)
 	if len(heroes) == 0 {
 		return widget.NewGraphic(widget.GraphicOpts.Image(img))
@@ -317,7 +320,7 @@ func timelineSide(heroes []Hero, title string, at place) *widget.Graphic {
 	card := cardBox()
 	card.AddChild(label(title, reportText, tipTitleColor), tipLine())
 	for i, h := range heroes {
-		faces[i] = turn{Hero: h, fate: fateJoined}
+		faces[i] = turn{Hero: h.hero(), fate: fateJoined}
 		card.AddChild(label(h.Name, reportText, tipTextColor))
 	}
 	drawFaces(img, faces, sideWidth/2, at.line-facesHigh(len(heroes), faceRow, sideFace)/2, faceRow, sideFace) //nolint:mnd

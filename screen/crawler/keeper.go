@@ -222,7 +222,7 @@ func (s *Screen) trade() {
 		wares := s.run.Goods()
 		goods.show(len(wares), func(i int) priced {
 			it := dungeon.ItemByID(wares[i].ID)
-			p := priced{img: picture(it), tip: ItemToolTip(it), price: wares[i].Price}
+			p := priced{img: picture(it), tip: ItemToolTip(it, s.haveSkillOf(it)...), price: wares[i].Price}
 			if s.run.Coins() >= p.price {
 				p.onClick = func() { done(s.run.BuyWare(i)) }
 			}

@@ -18,6 +18,8 @@ type Fighter struct {
 	// Abilities are what they can do, their basic attack first; if empty, what
 	// Unit can. They are not in Unit, whose slots are those of an arena party.
 	Abilities []ability.ID
+	// ExtraCooldown is how many turns longer they wait for an ability, see server.Unit.
+	ExtraCooldown map[ability.ID]int
 	// Learn is called with each ability they use, see server.Unit.
 	Learn func(used ability.ID) []server.Lesson
 	// Item is what they carry to use in the battle, nil if nothing.
@@ -113,6 +115,7 @@ func (f *Fighter) ready(u *server.Unit) *server.Unit {
 	u.Item = f.Item
 	u.NextItem = f.NextItem
 	u.Learn = f.Learn
+	u.ExtraCooldown = f.ExtraCooldown
 	if len(f.Abilities) > 0 {
 		u.Abilities = slices.Clone(f.Abilities)
 	}

@@ -37,9 +37,9 @@ var (
 
 // ItemToolTip is the card of an item, shown over what it is on while the
 // cursor rests there: its picture and name, what sort of thing it is,
-// what it is like, and the skills it gives.
-func ItemToolTip(it *dungeon.Item) *widget.ToolTip {
-	return cardToolTip(itemCard(it))
+// what it is like, and the skills it gives. more goes at the bottom.
+func ItemToolTip(it *dungeon.Item, more ...widget.PreferredSizeLocateableWidget) *widget.ToolTip {
+	return cardToolTip(itemCard(it, more...))
 }
 
 // cardToolTip shows card, on its shadow, over the widget it is for.
@@ -74,9 +74,10 @@ func HowHeld(it *dungeon.Item) string {
 	return how + ", melee"
 }
 
-func itemCard(it *dungeon.Item) *widget.Container {
+func itemCard(it *dungeon.Item, more ...widget.PreferredSizeLocateableWidget) *widget.Container {
 	card := cardBox()
 	tellItem(card, it)
+	card.AddChild(more...)
 
 	return card
 }
@@ -111,8 +112,8 @@ func wornTab(name string) *widget.Container {
 // compareToolTip is the card of it with those of the things the hero called name wears
 // to its left, level with it. The card of it is where it would be alone, unless
 // the others are past the edge of the screen then: place, called with where the
-// widget it is for is, sees to it.
-func compareToolTip(it *dungeon.Item, worn []*dungeon.Item, name string) (tip *widget.ToolTip, place func(on image.Rectangle)) {
+// widget it is for is, sees to it. more goes at the bottom of the card of it.
+func compareToolTip(it *dungeon.Item, worn []*dungeon.Item, name string, more ...widget.PreferredSizeLocateableWidget) (tip *widget.ToolTip, place func(on image.Rectangle)) {
 	// The tab stands on the edge of the card, over its shadow.
 	const onEdge = -(ui.TipShadow - ui.TipShadowDrop) - tipBorder
 	tab := wornTab(name)
@@ -124,7 +125,7 @@ func compareToolTip(it *dungeon.Item, worn []*dungeon.Item, name string) (tip *w
 	_, tabH := tab.PreferredSize()
 	left := column(onEdge, tab, stack)
 	above := widget.NewContainer(widget.ContainerOpts.WidgetOpts(widget.WidgetOpts.MinSize(1, tabH)))
-	cards := row(tipBeside, left, column(onEdge, above, ui.Shadowed(itemCard(it))))
+	cards := row(tipBeside, left, column(onEdge, above, ui.Shadowed(itemCard(it, more...))))
 	tip = toolTipOver(cards)
 
 	return tip, func(on image.Rectangle) {
