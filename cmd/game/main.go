@@ -36,7 +36,9 @@ func main() {
 		ebiten.SetFullscreen(true)
 	}
 
-	sfx.SetVolume(conf.Volume)
+	sfx.SetVolume(conf.SoundVolume.General)
+	sfx.SetMusicVolume(conf.SoundVolume.Music)
+	sfx.SetEffectsVolume(conf.SoundVolume.Effects)
 
 	contentCl := contentclient.New()
 	usr := user.Load(contentCl)
