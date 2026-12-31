@@ -277,7 +277,7 @@ func (r *Run) settle(heroes []HeroOutcome, foes [][]FoeOutcome) (fallen []int) {
 		if p.prize != "" {
 			r.find(p.prize)
 		}
-		r.treasure(packSource + uint64(p.Room)) //nolint:gosec // an index
+		r.treasure(packSource + uint64(p.source())) //nolint:gosec // an index
 		r.dropKey(p)
 	}
 	r.look()

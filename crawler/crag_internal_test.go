@@ -31,7 +31,7 @@ func theirHall() *Level {
 func TestSmallRocksOfAHallJoin(t *testing.T) {
 	for seed := range uint64(100) {
 		l := theirHall()
-		l.joinRocks(rand.New(rand.NewPCG(seed, cragStream)))
+		l.joinRocks(rand.New(rand.NewPCG(seed, cragStream)), nil)
 		most := 0
 		for c := range l.Rocks {
 			most = max(most, len(l.rockOf(c)))

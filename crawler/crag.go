@@ -31,9 +31,10 @@ const (
 // joinRocks makes crags of some of the rocks that stand near each other, so that
 // there are not only small ones about. As any rock, a crag has floor all
 // round it, cuts off nothing, and keeps away from the middle of the room.
-func (l *Level) joinRocks(rng *rand.Rand) {
-	for _, room := range l.Rooms {
-		if len(room.Cells) <= smallRoom {
+// Those of the rooms in set, by their numbers, stay as they are.
+func (l *Level) joinRocks(rng *rand.Rand, set map[int]bool) {
+	for i, room := range l.Rooms {
+		if len(room.Cells) <= smallRoom || set[i] {
 			continue
 		}
 		crags := 0

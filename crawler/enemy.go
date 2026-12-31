@@ -25,6 +25,14 @@ const (
 	minGroups   = 3
 	// crowdStream picks the random numbers of the foes added for that.
 	crowdStream = 0xC409D
+	// A room of hugeCells or more, see hugeShape, has minHugePacks to maxHugePacks packs,
+	// with packsApart cells at least from one to another: more than maxAggro, so that
+	// a fight with one does not draw the next at once. hugeStream picks their numbers.
+	hugeCells    = 200
+	minHugePacks = 2
+	maxHugePacks = 3
+	packsApart   = maxAggro + 2
+	hugeStream   = 0x4C6E
 	// quietRadius is how many cells round the way in no pack stands: the
 	// party does not meet foes the moment it arrives.
 	quietRadius = SightRadius + 2
@@ -190,6 +198,7 @@ type Enemy struct { //nolint:recvcheck // small ones go by value
 type Pack struct { //nolint:recvcheck // as Enemy
 	Enemies []Enemy
 	Room    int  // the room the pack stands in
+	Spot    int  // 0 for the pack in the middle of the room; others of a huge room count on from 1
 	noticed bool // the party has seen it, see Run.notice
 	// fallen is how many of the pack fell in battles the party got away from:
 	// what they leave is found once the rest are beaten.
@@ -205,14 +214,35 @@ type Pack struct { //nolint:recvcheck // as Enemy
 // size returns how many foes there were in the pack at first.
 func (p Pack) size() int { return len(p.Enemies) + p.fallen }
 
+// source is a number no other pack of the level has: what it leaves and can do
+// is drawn by it.
+func (p Pack) source() int {
+	const spotStep = 512 // more than there are rooms on a level
+
+	return p.Room + p.Spot*spotStep
+}
+
 // Packs returns the foes of level l: a pack or none in each room, but for
-// the rooms round the way in. The same level always has the same foes.
+// the rooms round the way in, and two or three in a huge one. The same level
+// always has the same foes.
 func Packs(l *Level) []Pack {
 	rng := rand.New(rand.NewPCG(uint64(l.Seed), uint64(l.Depth)<<32|enemyStream)) //nolint:gosec // a game's foes, not a secret
 	chance := packChance + packChanceStep*(min(l.Depth, fullDepth)-1)
 
 	var packs []Pack
+	roles := rolesOf(l)
 	for i, room := range l.Rooms {
+		switch as := roles[i]; as {
+		case roleBarracks:
+			packs = garrison(rng, l, packs, i)
+			continue
+		case roleLair, roleAmbush:
+			if p, ok := packAs(rng, l, i, as); ok {
+				packs = append(packs, p)
+			}
+			continue
+		case roleNone:
+		}
 		if grid.Distance(room.Center, l.Start) <= quietRadius || rng.IntN(100) >= chance { //nolint:mnd
 			continue
 		}
@@ -220,7 +250,7 @@ func Packs(l *Level) []Pack {
 			packs = append(packs, p)
 		}
 	}
-	packs = crowd(l, packs)
+	packs = fillHuge(l, crowd(l, packs))
 	// Drawn last, so that the radii do not change which foes there are.
 	for i := range packs {
 		for j := range packs[i].Enemies {
@@ -238,16 +268,82 @@ func Packs(l *Level) []Pack {
 // packIn puts a pack of size foes in the middle of room i of l; not ok if there is no place
 // for any.
 func packIn(rng *rand.Rand, l *Level, i, size int) (p Pack, ok bool) {
-	cells := nearest(l.Rooms[i].Center, size, l.IsFloor, func(c ds.HexCoord) bool {
+	inside := cellsOf(l.Rooms[i]) // the next room may be but a wall away
+	cells := nearest(l.Rooms[i].Center, size, func(c ds.HexCoord) bool { return inside[c] && l.IsFloor(c) }, func(c ds.HexCoord) bool {
 		return c != l.Exit && grid.Distance(c, l.Start) > quietRadius
 	})
 	if len(cells) == 0 {
 		return Pack{}, false
 	}
-	p = Pack{Room: i, Enemies: foesTogether(rng, l.Depth, cells)}
+
+	return packOn(rng, l, i, 0, cells), true
+}
+
+// packOn returns a pack of room i of l with a foe on each of cells; spot is its Pack.Spot.
+func packOn(rng *rand.Rand, l *Level, i, spot int, cells []ds.HexCoord) Pack {
+	p := Pack{Room: i, Spot: spot, Enemies: foesTogether(rng, l.Depth, cells)}
 	p.giveSkills(l.Seed, l)
 
-	return p, true
+	return p
+}
+
+// fillHuge adds to packs, the foes of level l, more of them in its huge room, if it has one:
+// one pack would be lost there. They stand far enough apart to be met one by one. There are
+// none in the room the party comes in by.
+func fillHuge(l *Level, packs []Pack) []Pack {
+	i := slices.IndexFunc(l.Rooms, func(room Room) bool { return len(room.Cells) >= hugeCells })
+	if i < 0 || l.Rooms[i].Center == l.Start {
+		return packs
+	}
+	rng := rand.New(rand.NewPCG(uint64(l.Seed), l.stream(hugeStream))) //nolint:gosec // a game's foes, not a secret
+	want := minHugePacks + rng.IntN(maxHugePacks-minHugePacks+1)
+
+	return scatter(rng, l, packs, i, want, 1, nil)
+}
+
+// scatter adds packs to those of level l till there are want in room i, if there is place,
+// packsApart or more from each other, and each of least foes or more. They are where chance
+// has it, but sooner on a cell that order, if it is set, has before others.
+func scatter(rng *rand.Rand, l *Level, packs []Pack, i, want, least int, order func(a, b ds.HexCoord) int) []Pack {
+	inside, taken := cellsOf(l.Rooms[i]), map[ds.HexCoord]bool{}
+	var here []ds.HexCoord // the foes in the room
+	have := 0
+	for _, p := range packs {
+		for _, e := range p.Enemies {
+			taken[e.Cell] = true
+			if p.Room == i {
+				here = append(here, e.Cell)
+			}
+		}
+		if p.Room == i {
+			have++
+		}
+	}
+	free := func(c ds.HexCoord) bool {
+		return inside[c] && l.IsFloor(c) && !taken[c] && c != l.Exit && grid.Distance(c, l.Start) > quietRadius &&
+			!slices.ContainsFunc(here, func(o ds.HexCoord) bool { return grid.Distance(c, o) < packsApart })
+	}
+
+	spots := slices.Clone(l.Rooms[i].Cells)
+	rng.Shuffle(len(spots), func(a, b int) { spots[a], spots[b] = spots[b], spots[a] })
+	if order != nil {
+		slices.SortStableFunc(spots, order)
+	}
+	spot := 1
+	for _, c := range spots {
+		if have >= want {
+			break
+		}
+		if !free(c) || !l.surrounded(c) {
+			continue
+		}
+		cells := nearest(c, max(least, packSize(rng, l.Depth)), func(c ds.HexCoord) bool { return inside[c] && l.IsFloor(c) }, free)
+		packs, here = append(packs, packOn(rng, l, i, spot, cells)), append(here, cells...)
+		have++
+		spot++
+	}
+
+	return packs
 }
 
 // crowd adds to packs, the foes of level l, if luck has left it too empty: packs in the rooms
@@ -284,7 +380,7 @@ func crowd(l *Level, packs []Pack) []Pack {
 		if foes >= least && groups >= minGroups {
 			break
 		}
-		if len(packs[i].Enemies) > 1 {
+		if len(packs[i].Enemies) > 1 || packs[i].Spot > 0 {
 			continue
 		}
 		if p, ok := packIn(rng, l, packs[i].Room, 2); ok { //nolint:mnd // a pair
@@ -309,10 +405,11 @@ func aggroFor(rng *rand.Rand, depth int) int {
 // packSize returns how many foes a pack on level depth has: one or two on
 // the first level, up to maxPack deeper down.
 func packSize(rng *rand.Rand, depth int) int {
-	most := min(maxPack, 2+depth/3) //nolint:mnd
-
-	return 1 + rng.IntN(most)
+	return 1 + rng.IntN(mostTogether(depth))
 }
+
+// mostTogether returns how many foes a pack on level depth has at most.
+func mostTogether(depth int) int { return min(maxPack, 2+depth/3) } //nolint:mnd
 
 // tierWeights are how likely a tier is met, by how many levels away the one is where it
 // is met the most.
