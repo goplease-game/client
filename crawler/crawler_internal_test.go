@@ -237,7 +237,7 @@ func TestVisibleBehindWall(t *testing.T) {
 // walkToExit walks r's hero to the stairs as if they knew the level.
 func walkToExit(t *testing.T, r *Run) Event {
 	t.Helper()
-	r.packs = nil // the walk is what is tested, not the foes on the way
+	r.packs, r.cat = nil, nil // the walk is what is tested, not the foes on the way, nor the cat, who stops the party
 	for c := range r.Level.Floor {
 		r.seen[c] = true
 	}

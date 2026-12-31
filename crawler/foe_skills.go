@@ -81,7 +81,7 @@ var supportSkills = map[FoeID][]ability.ID{
 // pack of the same adventure always gets the same.
 func (p *Pack) giveSkills(seed int64, l *Level) {
 	const roomBits = 48
-	rng := rand.New(rand.NewPCG(uint64(seed)^uint64(p.Room+1<<8)<<roomBits, l.stream(skillStream))) //nolint:gosec // a game's foes, not a secret
+	rng := rand.New(rand.NewPCG(uint64(seed)^uint64(p.source()+1<<8)<<roomBits, l.stream(skillStream))) //nolint:gosec // a game's foes, not a secret
 	depth := min(l.Depth, MaxDepth)
 	// What is left of the division is the chance that one more has a skill.
 	n, left := (len(p.Enemies)-1)*(depth-1)/(MaxDepth-1), (len(p.Enemies)-1)*(depth-1)%(MaxDepth-1)

@@ -322,7 +322,7 @@ type Chest struct {
 
 // chestsOf returns the chests of level l, whose foes are packs: each in a
 // room of its own, but for the one the party comes in by, at a wall. They are in the dead ends
-// first, so that nobody goes there for nothing; the stairs are worth the way
+// and in the lair first, so that nobody goes there for nothing; the stairs are worth the way
 // themselves. The same level always has the same chests.
 func chestsOf(l *Level, packs []Pack) []Chest {
 	rng := rand.New(rand.NewPCG(uint64(l.Seed), uint64(l.Depth)<<32|chestStream)) //nolint:gosec // a game's chests, not a secret
@@ -335,10 +335,11 @@ func chestsOf(l *Level, packs []Pack) []Chest {
 	}
 
 	var ends, others []int
+	roles := rolesOf(l)
 	for _, i := range rng.Perm(len(l.Rooms)) {
 		switch center := l.Rooms[i].Center; {
 		case center == l.Start:
-		case center != l.Exit && l.deadEnd(i):
+		case center != l.Exit && (l.deadEnd(i) || roles[i] == roleLair):
 			ends = append(ends, i)
 		default:
 			others = append(others, i)
@@ -368,7 +369,7 @@ func chestsOf(l *Level, packs []Pack) []Chest {
 
 // dropsOf returns what the foes of pack p, beaten on level l, leave.
 func dropsOf(l *Level, p Pack) []ItemID {
-	rng := rand.New(rand.NewPCG(uint64(l.Seed)+uint64(p.Room), uint64(l.Depth)<<32|dropStream)) //nolint:gosec // a game's loot, not a secret
+	rng := rand.New(rand.NewPCG(uint64(l.Seed)+uint64(p.source()), uint64(l.Depth)<<32|dropStream)) //nolint:gosec // a game's loot, not a secret
 	var drops []ItemID
 	for range p.size() {
 		if rng.IntN(100) < dropChance { //nolint:mnd

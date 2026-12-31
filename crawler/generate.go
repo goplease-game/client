@@ -49,7 +49,7 @@ const (
 	loopChance = 0.3
 	// hexRoomChance is the chance a room is a round hall instead of a
 	// rectangle.
-	hexRoomChance = 0.3
+	hexRoomChance = 0.25
 	// smallRoom is how many cells at most a small room has: it gets a pillar
 	// for each pillarArea of them. In a larger one, one cell in rockShare is
 	// rock: pillars, walls and islands of up to maxRock cells.
@@ -117,38 +117,19 @@ func generate(rng *rand.Rand, seed int64, depth int) *Level {
 
 	l := &Level{Depth: depth, Seed: seed, Floor: make(map[ds.HexCoord]bool), Rocks: make(map[ds.HexCoord]bool)}
 
-	corners := rand.New(rand.NewPCG(uint64(seed), uint64(depth)<<32|cornerStream)) //nolint:gosec // a game's map, not a secret
-	var boxes []rect
-	if l.HasBoss() { // the first of the rooms: see placeStairs
-		room, box := hallOf(rng, cols, rows)
-		boxes = append(boxes, box)
-		l.Rooms = append(l.Rooms, room)
-		for _, c := range room.Cells {
-			l.Floor[c] = true
-		}
+	rooms := &layout{
+		l: l, rng: rng, cols: cols, rows: rows,
+		corners: rand.New(rand.NewPCG(uint64(seed), uint64(depth)<<32|cornerStream)), //nolint:gosec // a game's map, not a secret
 	}
-	for try := 0; try < placeTries && len(l.Rooms) < want; try++ {
-		room, box, ok := randomRoom(rng, size, cols, rows)
-		if !ok || slices.ContainsFunc(boxes, func(b rect) bool { return b.overlaps(box, roomMargin) }) {
-			continue
-		}
-		boxes = append(boxes, box)
-		room.cutCorners(corners, box)
-		l.Rooms = append(l.Rooms, room)
-		for _, c := range room.Cells {
-			l.Floor[c] = true
-		}
-	}
+	rooms.placeRooms(size, want)
 	if len(l.Rooms) < 2 { //nolint:mnd
 		return nil
 	}
 
-	for _, e := range connections(rng, l.Rooms) {
-		l.carveCorridor(rng, l.Rooms[e[0]].Center, l.Rooms[e[1]].Center)
-	}
+	rooms.join()
 
-	l.addRocks(rng)
-	l.joinRocks(rand.New(rand.NewPCG(uint64(seed), uint64(depth)<<32|cragStream))) //nolint:gosec // a game's map, not a secret
+	set := l.addRocks(rng)
+	l.joinRocks(rand.New(rand.NewPCG(uint64(seed), uint64(depth)<<32|cragStream)), set) //nolint:gosec // a game's map, not a secret
 	l.placeStairs(rng)
 	if !l.digVaults(cols, rows) {
 		return nil
@@ -157,57 +138,27 @@ func generate(rng *rand.Rand, seed int64, depth int) *Level {
 	return l
 }
 
-// randomRoom makes a room of random shape and size inside a cols×rows map,
-// with a cell of rock around it for the walls, and its bounding box.
-func randomRoom(rng *rand.Rand, depth, cols, rows int) (Room, rect, bool) {
-	if rng.Float64() < hexRoomChance {
-		radius := hallRadius + rng.IntN(hallSpread+depth/4) //nolint:mnd
-		cx := radius + 1 + rng.IntN(max(1, cols-2*radius-2))
-		cy := radius + 1 + rng.IntN(max(1, rows-2*radius-2))
-		box := rect{cx - radius, cy - radius, cx + radius, cy + radius}
-		if box.x0 < 1 || box.y0 < 1 || box.x1 > cols-2 || box.y1 > rows-2 {
-			return Room{}, rect{}, false
-		}
-
-		center := toAxial(cx, cy)
-		var cells []ds.HexCoord
-		for y := box.y0; y <= box.y1; y++ {
-			for x := box.x0 - 1; x <= box.x1+1; x++ {
-				if c := toAxial(x, y); grid.Distance(c, center) <= radius {
-					cells = append(cells, c)
-				}
-			}
-		}
-
-		return Room{Cells: cells, Center: center}, box, true
-	}
-
-	w := roomW + rng.IntN(roomWSpread+depth/3) //nolint:mnd
-	h := roomH + rng.IntN(roomHSpread+depth/4) //nolint:mnd
-	x0 := 1 + rng.IntN(max(1, cols-w-2))
-	y0 := 1 + rng.IntN(max(1, rows-h-2))
-	box := rect{x0, y0, x0 + w - 1, y0 + h - 1}
-	if box.x1 > cols-2 || box.y1 > rows-2 {
-		return Room{}, rect{}, false
-	}
-
-	cells := make([]ds.HexCoord, 0, w*h)
-	for y := box.y0; y <= box.y1; y++ {
-		for x := box.x0; x <= box.x1; x++ {
-			cells = append(cells, toAxial(x, y))
-		}
-	}
-
-	return Room{Cells: cells, Center: toAxial((box.x0+box.x1)/2, (box.y0+box.y1)/2)}, box, true //nolint:mnd
+// joined reports whether edges has one between a and b.
+func joined(edges [][2]int, a, b int) bool {
+	return slices.Contains(edges, [2]int{a, b}) || slices.Contains(edges, [2]int{b, a})
 }
 
-// connections picks which rooms corridors join: a minimum spanning tree
+// connections picks which rooms are joined: a minimum spanning tree
 // of the rooms by distance, so every room can be reached, and a few more
-// to near rooms, for loops.
-func connections(rng *rand.Rand, rooms []Room) [][2]int {
-	dist := func(a, b int) int { return grid.Distance(rooms[a].Center, rooms[b].Center) }
-	joined := func(edges [][2]int, a, b int) bool {
-		return slices.Contains(edges, [2]int{a, b}) || slices.Contains(edges, [2]int{b, a})
+// to near rooms, for loops. The rooms of doors have a doorway between them
+// already, and are all among those it returns; the rest need corridors. Between
+// two wings, by what wing says of each room, there is one way and no more.
+func connections(rng *rand.Rand, rooms []Room, doors [][2]int, wing func(i int) int) [][2]int {
+	dist := func(a, b int) int {
+		if joined(doors, a, b) {
+			return 0
+		}
+		d := grid.Distance(rooms[a].Center, rooms[b].Center)
+		if wing(a) != wing(b) {
+			d += farApart
+		}
+
+		return d
 	}
 
 	// Prim's algorithm: grow the tree from room 0 by its nearest room out.
@@ -240,7 +191,7 @@ func connections(rng *rand.Rand, rooms []Room) [][2]int {
 		// The nearest room a is not joined to yet.
 		near := -1
 		for b := range rooms {
-			if b != a && !joined(edges, a, b) && (near < 0 || dist(a, b) < dist(a, near)) {
+			if b != a && wing(a) == wing(b) && !joined(edges, a, b) && (near < 0 || dist(a, b) < dist(a, near)) {
 				near = b
 			}
 		}
@@ -369,9 +320,19 @@ func walkLine(leg [4]int, visit func(x, y int)) {
 // addRocks stands rock in the rooms: pillars, and in the larger ones walls
 // and islands too, cover and something to walk round. Rock never cuts the
 // level in two, nor stands on or next to a room's middle, where the stairs
-// go.
-func (l *Level) addRocks(rng *rand.Rand) {
-	for _, room := range l.Rooms {
+// go. In some rooms it makes a pattern: it returns which, by their numbers.
+func (l *Level) addRocks(rng *rand.Rand) (set map[int]bool) {
+	set = map[int]bool{}
+	for i, room := range l.Rooms {
+		if len(room.Cells) > smallRoom && rng.Float64() < patternChance {
+			for _, rock := range l.patternIn(rng, room) {
+				l.stand(rock)
+				set[i] = true
+			}
+			if set[i] {
+				continue
+			}
+		}
 		// left is how many more cells of rock the room is to get, in pieces of
 		// up to most cells.
 		left, most := len(room.Cells)/pillarArea, 1
@@ -379,6 +340,7 @@ func (l *Level) addRocks(rng *rand.Rand) {
 			left, most = len(room.Cells)/rockShare, maxRock
 		}
 
+		inside := cellsOf(room)
 		spots := slices.Clone(room.Cells)
 		rng.Shuffle(len(spots), func(i, j int) { spots[i], spots[j] = spots[j], spots[i] })
 		// First whole pieces only; then, if there is room for no more of them,
@@ -393,19 +355,26 @@ func (l *Level) addRocks(rng *rand.Rand) {
 				n = 2 + rng.IntN(most-1) //nolint:mnd
 			}
 			rock := rockShape(rng, c, min(left, n))
-			for len(rock) > 0 && !l.rockFits(rock, room.Center) {
+			for len(rock) > 0 && !l.rockFits(rock, inside, room.Center) {
 				if whole {
 					rock = nil
 				} else {
 					rock = rock[:len(rock)-1]
 				}
 			}
-			for _, r := range rock {
-				delete(l.Floor, r)
-				l.Rocks[r] = true
-			}
+			l.stand(rock)
 			left -= len(rock)
 		}
+	}
+
+	return set
+}
+
+// stand makes rock of floor cells.
+func (l *Level) stand(rock []ds.HexCoord) {
+	for _, c := range rock {
+		delete(l.Floor, c)
+		l.Rocks[c] = true
 	}
 }
 
@@ -455,12 +424,13 @@ func rockShape(rng *rand.Rand, c ds.HexCoord, n int) []ds.HexCoord {
 	return rock
 }
 
-// rockFits reports whether rock may stand in the room with its middle at
-// center: on floor, with floor all round it. Walking round it, the level
-// stays in one piece.
-func (l *Level) rockFits(rock []ds.HexCoord, center ds.HexCoord) bool {
+// rockFits reports whether rock may stand in the room of cells inside with its
+// middle at center: on its floor, with floor all round it. Walking round it, the
+// level stays in one piece. It does not reach out of the room through a wide
+// doorway: it might end up in the middle of the next one.
+func (l *Level) rockFits(rock []ds.HexCoord, inside map[ds.HexCoord]bool, center ds.HexCoord) bool {
 	for _, c := range rock {
-		if !l.Floor[c] || grid.Distance(c, center) <= 1 {
+		if !inside[c] || !l.Floor[c] || grid.Distance(c, center) <= 1 {
 			return false
 		}
 		for _, nb := range c.Neighbors() {

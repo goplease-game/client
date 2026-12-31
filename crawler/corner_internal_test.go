@@ -14,7 +14,7 @@ func TestSomeRoomsHaveTheirCornersCut(t *testing.T) {
 	rng := rand.New(rand.NewPCG(1, 2)) //nolint:gosec // a test
 	rooms, cut := 0, 0
 	for range 5000 {
-		room, box, ok := randomRoom(rng, 5, 100, 80)
+		room, box, ok := randomShape(rng, 5).anywhere(rng, 100, 80)
 		if !ok {
 			continue
 		}

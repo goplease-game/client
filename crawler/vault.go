@@ -211,7 +211,7 @@ func (r *Run) dropKey(p Pack) {
 	if r.keyFound {
 		return
 	}
-	rng := rand.New(rand.NewPCG(uint64(r.Seed)+uint64(p.Room), uint64(r.Level.Depth)<<32|keyStream)) //nolint:gosec // a game's loot, not a secret
+	rng := rand.New(rand.NewPCG(uint64(r.Seed)+uint64(p.source()), uint64(r.Level.Depth)<<32|keyStream)) //nolint:gosec // a game's loot, not a secret
 	found := !slices.ContainsFunc(r.packs, func(p Pack) bool { return !p.hidden })
 	for range p.size() {
 		found = found || rng.IntN(100) < keyChance //nolint:mnd

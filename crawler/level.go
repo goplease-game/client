@@ -106,6 +106,25 @@ func (l *Level) HasBoss() bool { return l.Depth%MaxDepth == 0 }
 // deadEnd reports whether there is only one way into room i, so that whoever goes there has to
 // come back by it. The way to a locked door is not counted: it may never be opened.
 func (l *Level) deadEnd(i int) bool {
+	mouth := l.mouth(i)
+	if len(mouth) == 0 {
+		return false
+	}
+	// What lies side by side is one way in.
+	way := mouth[:1:1]
+	for k := 0; k < len(way); k++ {
+		for _, n := range way[k].Neighbors() {
+			if slices.Contains(mouth, n) && !slices.Contains(way, n) {
+				way = append(way, n)
+			}
+		}
+	}
+
+	return len(way) == len(mouth)
+}
+
+// mouth returns the floor just outside of room i, but for the ways to locked doors.
+func (l *Level) mouth(i int) []ds.HexCoord {
 	room := l.Rooms[i].Cells
 	inside := make(map[ds.HexCoord]bool, len(room))
 	for _, c := range room {
@@ -117,7 +136,6 @@ func (l *Level) deadEnd(i int) bool {
 		}
 	}
 
-	// The floor just outside of the room: what lies side by side is one way in.
 	var mouth []ds.HexCoord
 	for _, c := range room {
 		if !l.Floor[c] {
@@ -129,19 +147,8 @@ func (l *Level) deadEnd(i int) bool {
 			}
 		}
 	}
-	if len(mouth) == 0 {
-		return false
-	}
-	way := mouth[:1:1]
-	for k := 0; k < len(way); k++ {
-		for _, n := range way[k].Neighbors() {
-			if slices.Contains(mouth, n) && !slices.Contains(way, n) {
-				way = append(way, n)
-			}
-		}
-	}
 
-	return len(way) == len(mouth)
+	return mouth
 }
 
 // walls returns the cells round the floor that are not floor themselves. A

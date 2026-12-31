@@ -188,14 +188,14 @@ func TestChestsStandWhereTheyCanBeOpened(t *testing.T) {
 			l := Generate(seed, depth)
 			packs := Packs(l)
 			chests := chestsOf(l, packs)
-			ends := 0
+			ends, roles := 0, rolesOf(l)
 			for i, room := range l.Rooms {
-				if room.Center == l.Start || room.Center == l.Exit || !l.deadEnd(i) {
+				if room.Center == l.Start || room.Center == l.Exit || !l.deadEnd(i) && roles[i] != roleLair {
 					continue
 				}
 				ends++
 				if !slices.ContainsFunc(chests, func(c Chest) bool { return l.RoomAt(c.Cell) == i }) {
-					t.Errorf("seed %d depth %d: there is nothing in the dead end at %v", seed, depth, room.Center)
+					t.Errorf("seed %d depth %d: there is nothing in the dead end or lair at %v", seed, depth, room.Center)
 				}
 			}
 			if want := max(baseChests+(depth-1)/chestStep, ends); len(chests) != want {
