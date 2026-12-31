@@ -145,8 +145,9 @@ func caveShape(rng *rand.Rand, _ int) shape {
 			form = append(form, c)
 		}
 	}
-	middles := []ds.HexCoord{{}}
-	for range minBlobs + rng.IntN(blobSpread) {
+	blobs := minBlobs + rng.IntN(blobSpread)
+	middles := make([]ds.HexCoord, 1, blobs+1)
+	for range blobs {
 		radius := blobRadius + rng.IntN(2) //nolint:mnd
 		at := along(middles[rng.IntN(len(middles))], ring[rng.IntN(hexSides)], radius+rng.IntN(2)+1)
 		middles = append(middles, at)

@@ -285,10 +285,10 @@ func (p *layout) digSpine() {
 		if beside[i] {
 			continue
 		}
-		x, y := toOffset(room.Center)
+		x, _ := toOffset(room.Center)
 		mouth := p.mouthTo(i, toAxial(x, middle))
-		x, y = toOffset(mouth)
-		lane, second := squareLegs(toAxial(x, y), toAxial(x, middle), false)
+		x, _ = toOffset(mouth)
+		lane, second := squareLegs(mouth, toAxial(x, middle), false)
 		for _, c := range slices.Concat(lane, second) {
 			p.l.Floor[c] = true
 		}
