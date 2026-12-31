@@ -20,8 +20,9 @@ func init() {
 }
 
 var (
-	volume      = 1.0
-	musicVolume = 1.0
+	volume        = 1.0
+	musicVolume   = 1.0
+	effectsVolume = 1.0
 
 	// activeTracks keeps track of all currently playing music tracks to allow global volume updates.
 	activeTracks   = make(map[*MusicTrack]struct{})
@@ -36,22 +37,51 @@ type MusicTrack struct {
 	isClosed bool
 }
 
-// Volume returns the current global sound volume in range [0, 1].
+// Volume returns the general sound volume in range [0, 1].
 func Volume() float64 {
 	return volume
 }
 
-// SetVolume sets the global sound volume, clamping the value to [0, 1].
+// MusicVolume returns the music volume in range [0, 1], which the general volume scales.
+func MusicVolume() float64 {
+	return musicVolume
+}
+
+// EffectsVolume returns the effects volume in range [0, 1], which the general volume scales.
+func EffectsVolume() float64 {
+	return effectsVolume
+}
+
+// SetVolume sets the general sound volume, clamping the value to [0, 1].
 // It dynamically updates the volume of all currently active music tracks.
 func SetVolume(v float64) {
+	volume = clamp01(v)
+	updateActiveTracks()
+}
+
+// SetMusicVolume sets the music volume, clamping the value to [0, 1].
+// It dynamically updates the volume of all currently active music tracks.
+func SetMusicVolume(v float64) {
+	musicVolume = clamp01(v)
+	updateActiveTracks()
+}
+
+// SetEffectsVolume sets the volume of the sound effects played from now on, clamping the value to [0, 1].
+func SetEffectsVolume(v float64) {
+	effectsVolume = clamp01(v)
+}
+
+func clamp01(v float64) float64 {
 	switch {
 	case v < 0:
-		v = 0
+		return 0
 	case v > 1:
-		v = 1
+		return 1
 	}
-	volume = v
+	return v
+}
 
+func updateActiveTracks() {
 	activeTracksMu.Lock()
 	defer activeTracksMu.Unlock()
 	for track := range activeTracks {
@@ -79,7 +109,7 @@ func Play(name string) {
 		return
 	}
 
-	p.SetVolume(volume)
+	p.SetVolume(volume * effectsVolume)
 	p.Play()
 }
 

@@ -26,8 +26,7 @@ type SettingsScreen struct {
 	bg         backdrop.Backdrop
 	nextScreen game.Screen
 
-	volumeSlider *widget.Slider
-	volumeLabel  *widget.Text
+	volumes []volumeSetting
 
 	fullscreenCheckbox        *widget.Checkbox
 	showGameLogCheckbox       *widget.Checkbox
@@ -38,6 +37,14 @@ type SettingsScreen struct {
 
 	// Holds references to buttons mapped by their config key pointers
 	bindingButtons map[**ebiten.Key]*widget.Button
+}
+
+// volumeSetting is one sound volume slider, its label, and the config value it edits.
+type volumeSetting struct {
+	slider *widget.Slider
+	label  *widget.Text
+	value  *float64
+	apply  func(float64)
 }
 
 // NewSettingsScreen creates the settings screen. previous is the screen
@@ -242,37 +249,50 @@ func (s *SettingsScreen) buildGeneralTab() *widget.Container {
 	})
 	addRow("Fullscreen", "", s.fullscreenCheckbox)
 
-	// --- Sound volume ---
-	s.volumeLabel = widget.NewText(
-		widget.TextOpts.Text(volumeLabelText(sfx.Volume()), &labelFace, color.White),
-	)
-	s.volumeSlider = widget.NewSlider(
-		widget.SliderOpts.Orientation(widget.DirectionHorizontal),
-		widget.SliderOpts.MinMax(0, 100),
-		widget.SliderOpts.Images(sliderTrackImage(), sliderHandleImage()),
-		// The slider's height is MinHandleSize plus the track padding.
-		widget.SliderOpts.MinHandleSize(8),
-		widget.SliderOpts.FixedHandleSize(14),
-		widget.SliderOpts.TrackPadding(widget.NewInsetsSimple(2)),
-		widget.SliderOpts.WidgetOpts(widget.WidgetOpts.MinSize(180, 0)),
-		widget.SliderOpts.ChangedHandler(func(args *widget.SliderChangedEventArgs) {
-			volume := float64(args.Current) / 100
-			sfx.SetVolume(volume)
-			s.volumeLabel.Label = volumeLabelText(volume)
-			config.Get().Volume = volume
-		}),
-	)
-	s.volumeSlider.Current = int(sfx.Volume() * 100)
+	// --- Sound volumes ---
+	s.volumes = nil
+	for _, v := range []struct {
+		name  string
+		value *float64
+		apply func(float64)
+	}{
+		{"General volume", &cfg.SoundVolume.General, sfx.SetVolume},
+		{"Music volume", &cfg.SoundVolume.Music, sfx.SetMusicVolume},
+		{"Effects volume", &cfg.SoundVolume.Effects, sfx.SetEffectsVolume},
+	} {
+		setting := volumeSetting{value: v.value, apply: v.apply}
+		setting.label = widget.NewText(
+			widget.TextOpts.Text(volumeLabelText(*v.value), &labelFace, color.White),
+		)
+		setting.slider = widget.NewSlider(
+			widget.SliderOpts.Orientation(widget.DirectionHorizontal),
+			widget.SliderOpts.MinMax(0, 100),
+			widget.SliderOpts.Images(sliderTrackImage(), sliderHandleImage()),
+			// The slider's height is MinHandleSize plus the track padding.
+			widget.SliderOpts.MinHandleSize(8),
+			widget.SliderOpts.FixedHandleSize(14),
+			widget.SliderOpts.TrackPadding(widget.NewInsetsSimple(2)),
+			widget.SliderOpts.WidgetOpts(widget.WidgetOpts.MinSize(180, 0)),
+			widget.SliderOpts.ChangedHandler(func(args *widget.SliderChangedEventArgs) {
+				volume := float64(args.Current) / 100
+				setting.apply(volume)
+				setting.label.Label = volumeLabelText(volume)
+				*setting.value = volume
+			}),
+		)
+		setting.slider.Current = int(*v.value * 100)
 
-	volumeControl := widget.NewContainer(
-		widget.ContainerOpts.Layout(widget.NewRowLayout(
-			widget.RowLayoutOpts.Direction(widget.DirectionVertical),
-			widget.RowLayoutOpts.Spacing(4),
-		)),
-	)
-	volumeControl.AddChild(s.volumeLabel)
-	volumeControl.AddChild(s.volumeSlider)
-	addRow("Sound volume", "", volumeControl)
+		volumeControl := widget.NewContainer(
+			widget.ContainerOpts.Layout(widget.NewRowLayout(
+				widget.RowLayoutOpts.Direction(widget.DirectionVertical),
+				widget.RowLayoutOpts.Spacing(4),
+			)),
+		)
+		volumeControl.AddChild(setting.label)
+		volumeControl.AddChild(setting.slider)
+		addRow(v.name, "", volumeControl)
+		s.volumes = append(s.volumes, setting)
+	}
 
 	// --- Show game log ---
 	s.showGameLogCheckbox = settingsCheckbox(cfg.ShowGameLog, func(checked bool) {
@@ -498,21 +518,24 @@ func (s *SettingsScreen) resetToDefaults() {
 	cfg := config.Get()
 
 	cfg.Fullscreen = false
-	cfg.Volume = 0.5
+	cfg.SoundVolume = config.SoundVolume{General: 0.5, Music: 0.5, Effects: 0.5}
 	cfg.ShowGameLog = true
 	cfg.AutoShowInfoPanel = true
 	resetTutorial(cfg)
 	s.refreshTutorialRow()
 
 	ebiten.SetFullscreen(cfg.Fullscreen)
-	sfx.SetVolume(cfg.Volume)
 
 	setCheckboxState(s.fullscreenCheckbox, cfg.Fullscreen)
 	setCheckboxState(s.showGameLogCheckbox, cfg.ShowGameLog)
 	setCheckboxState(s.autoShowInfoPanelCheckbox, cfg.AutoShowInfoPanel)
 
-	s.volumeSlider.Current = int(cfg.Volume * 100)
-	s.volumeLabel.Label = volumeLabelText(cfg.Volume)
+	for i := range s.volumes {
+		v := &s.volumes[i]
+		v.apply(*v.value)
+		v.slider.Current = int(*v.value * 100)
+		v.label.Label = volumeLabelText(*v.value)
+	}
 }
 
 // refreshTutorialRow shows the Tutorial reset row only when the tutorial has
@@ -540,7 +563,7 @@ func resetTutorial(cfg *config.Config) {
 }
 
 func volumeLabelText(volume float64) string {
-	return fmt.Sprintf("Volume: %d%%", int(volume*100))
+	return fmt.Sprintf("%d%%", int(volume*100))
 }
 
 func sliderTrackImage() *widget.SliderTrackImage {

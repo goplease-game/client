@@ -13,8 +13,11 @@ content_server:
   addr: localhost:8080
   secure: false
 
-# Sound volume
-volume: 1
+# Sound volume: the general volume scales music and effects
+sound_volume:
+  general: 1
+  music: 1
+  effects: 1
 
 show_game_log: true
 auto_show_info_panel: true

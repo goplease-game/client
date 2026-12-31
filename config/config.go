@@ -58,8 +58,12 @@ type Config struct {
 		Secure bool   `yaml:"secure"`
 	} `yaml:"content_server"`
 
-	// Volume is the audio volume level.
-	Volume float64 `yaml:"volume"`
+	// SoundVolume is the volume of music and effects, scaled by the general volume.
+	SoundVolume SoundVolume `yaml:"sound_volume"`
+
+	// Volume is the single volume that configs saved before SoundVolume hold,
+	// which normalizeConfig moves into SoundVolume.
+	Volume float64 `yaml:"volume,omitempty"`
 
 	ShowGameLog       bool `yaml:"show_game_log"`
 	AutoShowInfoPanel bool `yaml:"auto_show_info_panel"`
@@ -91,6 +95,14 @@ type Config struct {
 		MockClient  bool `yaml:"mock_client"`
 		LogProtocol bool `yaml:"log_protocol"`
 	} `yaml:"dev_mode"`
+}
+
+// SoundVolume holds the volumes of the kinds of sound, each in [0, 1]. The
+// general volume scales both of the others.
+type SoundVolume struct {
+	General float64 `yaml:"general"`
+	Music   float64 `yaml:"music"`
+	Effects float64 `yaml:"effects"`
 }
 
 // Window is the size of the game window the player chose. Width and Height
@@ -287,6 +299,11 @@ func normalizeConfig(conf *Config) {
 
 	conf.GameServer = defConf.GameServer
 	conf.ContentServer = defConf.ContentServer
+
+	if conf.Volume > 0 && conf.SoundVolume == (SoundVolume{}) {
+		conf.SoundVolume = SoundVolume{General: conf.Volume, Music: conf.Volume, Effects: conf.Volume}
+	}
+	conf.Volume = 0
 
 	conf.TutorialsCompleted = migrateTutorials(conf.TutorialsCompleted)
 }
